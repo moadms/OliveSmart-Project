@@ -21,11 +21,21 @@ public record DetectedTreeDto(
     @JsonProperty("lng_min") @JsonAlias({"lng_min", "lngMin"}) Double lngMin,
     @JsonProperty("lng_max") @JsonAlias({"lng_max", "lngMax"}) Double lngMax,
     @JsonProperty("widthMeters") @JsonAlias({"widthMeters", "width_m"}) Double widthMeters,
-    @JsonProperty("heightMeters") @JsonAlias({"heightMeters", "height_m"}) Double heightMeters
+    @JsonProperty("heightMeters") @JsonAlias({"heightMeters", "height_m"}) Double heightMeters,
+    @JsonProperty("isUncertain") @JsonAlias({"isUncertain", "uncertain"}) Boolean isUncertain,
+    @JsonProperty("uncertaintyType") String uncertaintyType,
+    @JsonProperty("uncertaintyReason") String uncertaintyReason,
+    @JsonProperty("treeConfidence") Double treeConfidence,
+    @JsonProperty("healthConfidence") Double healthConfidence
 ) {
+    // Constructeur rétro-compatible à 16 arguments
+    public DetectedTreeDto(long id, String healthStatus, double confidence, double crownDiameterMeters, double lat, double lng, int estimatedAgeYears, String ageCategory, double crownAreaM2, double pathologyRiskPercentage, Double latMin, Double latMax, Double lngMin, Double lngMax, Double widthMeters, Double heightMeters) {
+        this(id, healthStatus, confidence, crownDiameterMeters, lat, lng, estimatedAgeYears, ageCategory, crownAreaM2, pathologyRiskPercentage, latMin, latMax, lngMin, lngMax, widthMeters, heightMeters, false, "NONE", "", confidence, confidence);
+    }
+
     // Constructeur rétro-compatible à 10 arguments
     public DetectedTreeDto(long id, String healthStatus, double confidence, double crownDiameterMeters, double lat, double lng, int estimatedAgeYears, String ageCategory, double crownAreaM2, double pathologyRiskPercentage) {
-        this(id, healthStatus, confidence, crownDiameterMeters, lat, lng, estimatedAgeYears, ageCategory, crownAreaM2, pathologyRiskPercentage, null, null, null, null, null, null);
+        this(id, healthStatus, confidence, crownDiameterMeters, lat, lng, estimatedAgeYears, ageCategory, crownAreaM2, pathologyRiskPercentage, null, null, null, null, null, null, false, "NONE", "", confidence, confidence);
     }
 
     // Constructeur rétro-compatible à 6 arguments
@@ -41,7 +51,8 @@ public record DetectedTreeDto(
             calculateAgeCategory(crownDiameterMeters),
             Math.round(Math.PI * Math.pow(crownDiameterMeters / 2.0, 2) * 10.0) / 10.0,
             calculatePathologyRisk(healthStatus, confidence),
-            null, null, null, null, null, null
+            null, null, null, null, null, null,
+            false, "NONE", "", confidence, confidence
         );
     }
 

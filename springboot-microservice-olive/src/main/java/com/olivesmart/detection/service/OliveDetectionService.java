@@ -53,8 +53,11 @@ public class OliveDetectionService {
                     .timeout(Duration.ofSeconds(60))
                     .block();
 
-            System.out.println("[OliveDetectionService] Received response from Python AI Service: " + (response != null ? response.totalTrees() : 0) + " trees.");
-            return response;
+            System.out.println("[OliveDetectionService] Received response from Python AI Service: " + (response != null ? response.totalTrees() : "null") + " trees.");
+            if (response != null) {
+                return response;
+            }
+            throw new IllegalStateException("Empty response received from Python AI Service");
         } catch (Exception ex) {
             System.err.println("[OliveDetectionService ERROR calling Python AI]: " + ex.getMessage());
             ex.printStackTrace();

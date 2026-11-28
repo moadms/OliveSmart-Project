@@ -203,10 +203,13 @@
                     </button>
                 </div>
                 
-                <!-- Contrôles Vidéo (Play / Pause / Rejouer) -->
-                <div id="videoPlayControls" class="hidden flex items-center gap-2">
+                <!-- Contrôles Vidéo (Play / Pause / Rejouer / Caméra Live) -->
+                <div id="videoPlayControls" class="hidden flex items-center gap-2 flex-wrap">
                     <button id="btnVideoTogglePlay" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
                         <span id="videoPlayIcon">▶️</span> <span id="videoPlayText">Lancer la Vidéo</span>
+                    </button>
+                    <button id="btnLiveCamera" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm" title="Activer la caméra en direct (flux drone / webcam)">
+                        <span>📡</span> <span id="liveCamText">Caméra / Live</span>
                     </button>
                     <button id="btnVideoRestart" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm">
                         <span>🔄</span> Recommencer
@@ -262,35 +265,38 @@
                     <canvas id="imageRoiCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
                     
                     <div id="imageRoiBanner" class="absolute top-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs font-medium z-20 flex items-center gap-2 border border-emerald-500/50 shadow-lg">
-                        <span class="text-emerald-400 font-bold">📍 Étape 1 :</span> Cliquez sur l'image pour tracer les points (S1..Sn) puis cliquez sur <strong>Lancer l'analyse</strong>
+                        <span class="text-emerald-400 font-bold">📍 Image Drone :</span> Tracez une zone (ou laissez vide pour toute l'image) puis cliquez <strong>Lancer l'analyse</strong>
                     </div>
 
-                    <div class="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] font-mono z-20 flex items-center gap-3 border border-gray-700 shadow-lg">
+                    <div class="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] font-mono z-20 flex items-center gap-3 border border-gray-700 shadow-lg flex-wrap">
                         <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> <strong>Sains</strong></span>
                         <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> <strong>Stress</strong></span>
                         <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> <strong>Suspects</strong></span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-dashed border-[#e879f9] bg-[#e879f9]/25 inline-block"></span> <strong>? Incertain</strong></span>
                     </div>
                 </div>
 
-                <!-- 4. VUE TEST VIDÉO DRONE (TRACÉ DES POINTS AVANT DE LANCER LA VIDÉO) -->
+                <!-- 4. VUE TEST VIDÉO DRONE (TRACKING RÉEL BoT-SORT + FLUX OPTIQUE) -->
                 <div id="videoUploadContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-[#0d1117]">
                     <video id="videoPlayer" src="demo_drone_flight.mp4" class="max-w-full max-h-full object-contain" playsinline preload="auto" muted loop></video>
                     <canvas id="videoRoiCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
                     
-                    <div id="videoRoiBanner" class="absolute top-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs font-medium z-20 flex items-center gap-2 border border-amber-500/50 shadow-lg">
-                        <span class="text-amber-400 font-bold">⚠️ Étape Obligatoire :</span> Tracez les points sur la vidéo AVANT de la lancer, puis cliquez sur <strong>Lancer le test vidéo</strong>
+                    <div id="videoRoiBanner" class="absolute top-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs font-medium z-20 flex items-center gap-2 border border-emerald-500/50 shadow-lg">
+                        <span class="text-emerald-400 font-bold">🛰️ Vidéo / Live Drone :</span> Tracez une zone ROI (ou plein écran) puis lancez le suivi en mouvement
                     </div>
 
                     <div id="videoHud" class="absolute top-3 right-3 bg-black/85 backdrop-blur-md text-emerald-400 px-3 py-1.5 rounded-xl text-xs z-20 font-mono border border-emerald-500/40 flex items-center gap-3 shadow-lg">
-                        <span>🛰️ ByteTrack + Kalman</span>
-                        <span>• <strong id="videoFps">30 FPS</strong></span>
-                        <span>• <strong id="videoTrackingCount">0</strong> Arbres Suivis</span>
+                        <span>🛰️ BoT-SORT + Flow</span>
+                        <span>• <strong id="videoFps">-- FPS</strong></span>
+                        <span>• En vue: <strong id="videoTrackingCount">0</strong></span>
+                        <span class="text-amber-300">• Uniques: <strong id="videoUniqueCount">0</strong></span>
                     </div>
 
-                    <div class="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] font-mono z-20 flex items-center gap-3 border border-gray-700 shadow-lg">
+                    <div class="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] font-mono z-20 flex items-center gap-3 border border-gray-700 shadow-lg flex-wrap">
                         <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> <strong>Sains</strong></span>
                         <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> <strong>Stress</strong></span>
                         <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> <strong>Suspects</strong></span>
+                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-dashed border-[#e879f9] bg-[#e879f9]/25 inline-block"></span> <strong>? Incertain</strong></span>
                     </div>
                 </div>
             </div>
@@ -337,8 +343,8 @@
                     </div>
                 </div>
 
-                <!-- 3 Badges d'État Sanitaire (Sains, Stress, Suspects) -->
-                <div class="grid grid-cols-3 gap-2 mt-3">
+                <!-- 4 Badges d'État Sanitaire (Sains, Stress, Suspects, Incertains) -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
                     <div class="bg-[#2c391c] rounded-xl p-2.5 border-b-4 border-[#00c853]">
                         <div class="text-xs text-gray-300 font-semibold flex items-center gap-1">
                             <span>✅</span> Sains
@@ -359,6 +365,13 @@
                         </div>
                         <div id="resSuspects" class="text-2xl font-black text-[#ff5252] mt-0.5">10</div>
                         <div class="text-[10px] text-red-300/80 mt-0.5">Risque maladie</div>
+                    </div>
+                    <div class="bg-[#2c391c] rounded-xl p-2.5 border-b-4 border-[#e879f9]">
+                        <div class="text-xs text-gray-300 font-semibold flex items-center gap-1">
+                            <span>❔</span> Incertains
+                        </div>
+                        <div id="resUncertain" class="text-2xl font-black text-[#f0abfc] mt-0.5">0</div>
+                        <div class="text-[10px] text-fuchsia-200/80 mt-0.5">À vérifier</div>
                     </div>
                 </div>
 
@@ -5493,8 +5506,13 @@
         let isImageAnalyzed = false;
         let isVideoRunning = false;
         let imageDetectedTrees = [];
-        let videoAnimLoopActive = false;
-        let videoSeedTrees = [];
+        let selectedMediaTreeId = null;
+        let videoSessionId = 'vid_' + Math.random().toString(36).slice(2, 10);
+        let liveMediaStream = null;
+        let inFlightTrackReq = false;
+        let lastVideoTime = 0;
+        let lastTrackSendMs = 0;
+        let lastTrackRes = null;
 
         let map = null;
         let polygonLayer = null;
@@ -5530,6 +5548,9 @@
             document.getElementById('resSains').innerText = "--";
             document.getElementById('resStress').innerText = "--";
             document.getElementById('resSuspects').innerText = "--";
+            if (document.getElementById('resUncertain')) {
+                document.getElementById('resUncertain').innerText = "--";
+            }
             if (document.getElementById('resJeunes')) {
                 document.getElementById('resJeunes').innerHTML = '🌱 <strong>--</strong> Jeunes';
             }
@@ -5559,7 +5580,7 @@
 
             const btn = document.getElementById('btnAnalyzeYolo');
             if (btn) {
-                btn.innerHTML = '<span id="btnAnalyzeIcon" class="text-xl animate-pulse">🚀</span><span id="btnAnalyzeText" class="font-extrabold tracking-wide">Lancer l&#39;analyse IA de la surface sélectionnée (YOLOv8m) →</span>';
+                btn.innerHTML = '<span id="btnAnalyzeIcon" class="text-xl animate-pulse">🚀</span><span id="btnAnalyzeText" class="font-extrabold tracking-wide">Lancer l&#39;analyse IA de la surface sélectionnée (YOLO11s) →</span>';
             }
         }
 
@@ -5615,13 +5636,15 @@
 
                 const isSelected = tree.id === selectedTreeId;
                 const selectedClass = isSelected ? 'selected' : '';
+                const dashAttr = tree.isUncertain ? 'stroke-dasharray="4,2" ' : '';
+                const labelTxt = '#' + tree.id + (tree.isUncertain ? '?' : '');
 
-                // Rectangle ajusté et élargi pour englober tout le houppier
                 html += '<rect id="svg-tree-' + tree.id + '" class="tree-bbox ' + selectedClass + '" ' +
                     'x="' + rx1 + '" y="' + ry1 + '" width="' + width + '" height="' + height + '" ' +
-                    'stroke="' + strokeColor + '" stroke-width="2" fill="' + fillColor + '" ' +
+                    'stroke="' + (tree.isUncertain && tree.uncertaintyType === 'ARBRE_INCERTAIN' ? '#e879f9' : strokeColor) + '" stroke-width="2" ' + dashAttr + 'fill="' + fillColor + '" ' +
                     'rx="3" ry="3" onclick="selectTreeById(' + tree.id + ')" />' +
-                    '<circle cx="' + cx + '" cy="' + cy + '" r="2" fill="#ffffff" stroke="' + strokeColor + '" stroke-width="1.5" pointer-events="none" />';
+                    '<circle cx="' + cx + '" cy="' + cy + '" r="2" fill="#ffffff" stroke="' + strokeColor + '" stroke-width="1.5" pointer-events="none" />' +
+                    '<text x="' + rx1 + '" y="' + Math.max(10, ry1 - 2) + '" fill="' + (tree.isUncertain ? '#f0abfc' : '#ffffff') + '" font-size="9" font-weight="bold" font-family="monospace" pointer-events="none">' + labelTxt + '</text>';
             });
 
             svg.innerHTML = html;
@@ -5651,7 +5674,7 @@
                     entry.rect.setStyle({
                         color: entry.color,
                         weight: 2,
-                        dashArray: null,
+                        dashArray: entry.isUncertain ? '5, 3' : null,
                         fillOpacity: 0.18
                     });
                 }
@@ -5679,21 +5702,37 @@
                 alertBg = 'bg-red-50/80 border-red-300 text-red-900';
             }
 
-            let latDisplay = tree.lat !== undefined ? tree.lat : (tree.x !== undefined ? (tree.x * 100).toFixed(1) + '% px' : '31.63380');
-            let lngDisplay = tree.lng !== undefined ? tree.lng : (tree.y !== undefined ? (tree.y * 100).toFixed(1) + '% px' : '-7.96520');
+            let latDisplay = tree.lat !== undefined ? tree.lat : (tree.x !== undefined ? (tree.x * 100).toFixed(1) + '% X' : '31.63380');
+            let lngDisplay = tree.lng !== undefined ? tree.lng : (tree.y !== undefined ? (tree.y * 100).toFixed(1) + '% Y' : '-7.96520');
+            const treeConfPct = ((tree.treeConfidence !== undefined ? tree.treeConfidence : (tree.conf || 0.90)) * 100).toFixed(0);
+            const healthConfPct = ((tree.healthConfidence !== undefined ? tree.healthConfidence : (tree.conf || 0.89)) * 100).toFixed(0);
+
+            let uncertaintyBanner = '';
+            if (tree.isUncertain) {
+                const isTreeUnc = tree.uncertaintyType === 'ARBRE_INCERTAIN';
+                uncertaintyBanner =
+                    '<div class="mb-2.5 p-2 rounded-lg border-2 border-dashed ' + (isTreeUnc ? 'border-fuchsia-400 bg-fuchsia-50 text-fuchsia-950' : 'border-amber-400 bg-amber-50 text-amber-950') + ' text-[11px]">' +
+                        '<div class="font-extrabold flex items-center gap-1">' +
+                            '<span>' + (isTreeUnc ? '🔍 Arbre Incertain — Vérification recommandée' : '⚖️ Santé Incertaine — État intermédiaire') + '</span>' +
+                        '</div>' +
+                        '<div class="mt-0.5 text-[10px]">' + (tree.uncertaintyReason || 'Score proche du seuil de décision IA.') + '</div>' +
+                    '</div>';
+            }
 
             container.innerHTML = 
                 '<div class="border-2 border-[#5b732d] p-3 rounded-xl shadow-sm bg-[#fafbfa]">' +
                     '<div class="flex items-center justify-between mb-2">' +
                         '<div class="flex items-center gap-1.5">' +
                             '<span class="text-base">🫒</span>' +
-                            '<span class="text-sm font-extrabold text-gray-900">Diagnostic Olivier #' + tree.id + '</span>' +
+                            '<span class="text-sm font-extrabold text-gray-900">Diagnostic Olivier #' + tree.id + (tree.trackId ? ' (TRK-' + tree.trackId + ')' : '') + '</span>' +
                         '</div>' +
-                        '<div class="flex items-center gap-1">' +
+                        '<div class="flex items-center gap-1 flex-wrap">' +
+                            (tree.isUncertain ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full border border-fuchsia-300 bg-fuchsia-100 text-fuchsia-800">❔ INCERTAIN</span>' : '') +
                             '<span class="text-[10px] font-black px-2 py-0.5 rounded-full border bg-blue-50 text-blue-800 border-blue-200">' + ageCategory + '</span>' +
                             '<span class="text-[10px] font-black px-2 py-0.5 rounded-full border ' + badgeClass + '">' + tree.health + '</span>' +
                         '</div>' +
                     '</div>' +
+                    uncertaintyBanner +
                     '<div class="grid grid-cols-2 gap-1.5 text-xs text-gray-600 font-medium mb-2.5">' +
                         '<div class="bg-white p-2 rounded border border-gray-100"><strong>Latitude / X :</strong><br><span class="font-mono text-gray-800">' + latDisplay + '</span></div>' +
                         '<div class="bg-white p-2 rounded border border-gray-100"><strong>Longitude / Y :</strong><br><span class="font-mono text-gray-800">' + lngDisplay + '</span></div>' +
@@ -5707,9 +5746,9 @@
                         '</div>' +
                         '<div><strong>Action préconisée :</strong> ' + (tree.action || 'Surveillance régulière') + '</div>' +
                     '</div>' +
-                    '<div class="mt-2 flex items-center justify-between text-[11px] text-gray-500 font-mono">' +
-                        '<span>Cadre YOLO : <strong>' + (tree.bw || 32) + 'x' + (tree.bh || 32) + ' px</strong></span>' +
-                        '<span>Confiance IA : <strong class="text-emerald-700">' + (((tree.conf || 0.89) * 100).toFixed(1)) + '%</strong></span>' +
+                    '<div class="mt-2 flex items-center justify-between text-[11px] text-gray-500 font-mono flex-wrap gap-1">' +
+                        '<span>Arbre: <strong class="text-gray-800">' + treeConfPct + '%</strong> • Santé: <strong class="text-emerald-700">' + healthConfPct + '%</strong></span>' +
+                        '<span>Confiance Globale : <strong class="text-emerald-700">' + (((tree.conf || 0.89) * 100).toFixed(1)) + '%</strong></span>' +
                     '</div>' +
                 '</div>';
         }
@@ -5915,32 +5954,50 @@
                 }
 
                 const isSelected = tree.id === selectedTreeId;
+                const boxColor = (tree.isUncertain && tree.uncertaintyType === 'ARBRE_INCERTAIN') ? '#e879f9' : color;
+                const dashStyle = isSelected ? '4, 4' : (tree.isUncertain ? '5, 3' : null);
 
                 // 1. Rectangle géodésique encadrant la couronne de l'olivier
                 const rect = L.rectangle(bounds, {
-                    color: isSelected ? '#ffffff' : color,
+                    color: isSelected ? '#ffffff' : boxColor,
                     weight: isSelected ? 4 : 2,
-                    dashArray: isSelected ? '4, 4' : null,
-                    fillColor: color,
+                    dashArray: dashStyle,
+                    fillColor: boxColor,
                     fillOpacity: isSelected ? 0.38 : 0.18,
                     className: 'tree-bbox-leaflet'
                 }).addTo(leafletBoxesLayer);
 
-                leafletRectanglesMap.set(tree.id, { rect: rect, color: color, isSelected: isSelected });
+                leafletRectanglesMap.set(tree.id, { rect: rect, color: boxColor, isSelected: isSelected, isUncertain: !!tree.isUncertain });
 
                 // 2. Point central exact du tronc
                 const centerDot = L.circleMarker([tree.lat, tree.lng], {
-                    radius: 3,
+                    radius: 2.5,
                     fillColor: '#ffffff',
-                    color: color,
+                    color: boxColor,
                     weight: 2,
                     fillOpacity: 1
                 }).addTo(leafletBoxesLayer);
 
+                // 3. Badge numérique explicite #1..#N (avec ? si incertitude Arbre ou Santé)
+                const numLabel = '#' + tree.id + (tree.isUncertain ? '?' : '');
+                const numIcon = L.divIcon({
+                    className: 'olive-num-label',
+                    html: '<div style="display:inline-block;padding:0 4px;border-radius:4px;background:rgba(15,23,42,0.82);border:1px solid ' + boxColor + ';color:' + (tree.isUncertain ? '#f0abfc' : '#ffffff') + ';font-family:monospace;font-size:9px;font-weight:800;line-height:13px;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,0.6);">' + numLabel + '</div>',
+                    iconSize: [28, 14],
+                    iconAnchor: [14, 7]
+                });
+                const labelAnchorLat = bounds[1][0];
+                const labelAnchorLng = tree.lng;
+                const numMarker = L.marker([labelAnchorLat, labelAnchorLng], { icon: numIcon, interactive: true }).addTo(leafletBoxesLayer);
+
                 // Tooltip moderne haute lisibilité
+                const uncLine = tree.isUncertain
+                    ? '<div style="color:#c026d3;font-size:10px;font-weight:700;">❔ ' + (tree.uncertaintyType === 'ARBRE_INCERTAIN' ? 'Arbre à confirmer' : 'Santé incertaine') + '</div>'
+                    : '';
                 const tooltipHtml = 
                     '<div style="font-family:sans-serif;font-size:11px;line-height:1.4;">' +
                         '<div style="font-weight:800;color:' + color + ';">🫒 Olivier #' + tree.id + ' • ' + tree.health + '</div>' +
+                        uncLine +
                         '<div style="color:#64748b;font-size:10px;">Ø <strong>' + (tree.diam || tree.crownDiameterMeters || 4.2) + 'm</strong> • Confiance <strong>' + Math.round((tree.conf || tree.confidence || 0.90) * 100) + '%</strong></div>' +
                     '</div>';
                 rect.bindTooltip(tooltipHtml, { sticky: true, opacity: 0.95 });
@@ -5952,13 +6009,16 @@
                 });
                 rect.on('mouseout', () => {
                     if (tree.id !== selectedTreeId) {
-                        rect.setStyle({ weight: 2, fillOpacity: 0.18, color: color, dashArray: null });
+                        rect.setStyle({ weight: 2, fillOpacity: 0.18, color: boxColor, dashArray: tree.isUncertain ? '5, 3' : null });
                     }
                 });
                 rect.on('click', () => {
                     selectTreeById(tree.id);
                 });
                 centerDot.on('click', () => {
+                    selectTreeById(tree.id);
+                });
+                numMarker.on('click', () => {
                     selectTreeById(tree.id);
                 });
             });
@@ -5970,6 +6030,7 @@
             const sains = trees.filter(t => t.health === 'SAIN').length;
             const stress = trees.filter(t => t.health === 'STRESS').length;
             const suspects = trees.filter(t => t.health === 'SUSPECT').length;
+            const incertains = trees.filter(t => t.isUncertain).length;
 
             const resTotal = document.getElementById('resTotalTrees');
             if (resTotal) resTotal.innerText = total + " oliviers";
@@ -5983,13 +6044,15 @@
             const elSuspects = document.getElementById('resSuspects');
             if (elSuspects) elSuspects.innerText = suspects;
 
-            const badgeCount = document.getElementById('yoloHdCountBadge');
-            if (badgeCount) badgeCount.innerText = '| ' + total + ' arbres dans la surface';
+            const elUncertain = document.getElementById('resUncertain');
+            if (elUncertain) elUncertain.innerText = incertains;
 
-            // Jeunes, Adultes, Centenaires
-            const jeunes = trees.filter(t => t.age_cat === 'Jeune').length;
-            const adultes = trees.filter(t => t.age_cat === 'Adulte').length;
-            const centenaires = trees.filter(t => t.age_cat === 'Centenaire').length;
+            const badgeCount = document.getElementById('yoloHdCountBadge');
+            if (badgeCount) badgeCount.innerText = '| ' + total + ' arbres numérotés (#1..#' + total + ')';
+
+            const jeunes = trees.filter(t => (t.age_cat === 'Jeune' || t.ageCategory === 'JEUNE')).length;
+            const adultes = trees.filter(t => (t.age_cat === 'Adulte' || t.ageCategory === 'ADULTE')).length;
+            const centenaires = trees.filter(t => (t.age_cat === 'Centenaire' || t.ageCategory === 'CENTENAIRE')).length;
 
             const elJ = document.getElementById('resJeunes');
             if (elJ) elJ.innerHTML = '🌱 <strong>' + jeunes + '</strong> Jeunes';
@@ -5997,6 +6060,20 @@
             if (elA) elA.innerHTML = '🌳 <strong>' + adultes + '</strong> Adultes';
             const elC = document.getElementById('resCentenaires');
             if (elC) elC.innerHTML = '🏛️ <strong>' + centenaires + '</strong> Centenaires';
+
+            if (total > 0) {
+                const meanConf = trees.reduce((acc, t) => acc + (t.conf || 0.9), 0) / total;
+                const elConf = document.getElementById('resConfidence');
+                if (elConf) elConf.innerText = (meanConf * 100).toFixed(1) + '%';
+                const meanDiam = trees.reduce((acc, t) => acc + (t.diam || 4.2), 0) / total;
+                const elDiam = document.getElementById('resDiameter');
+                if (elDiam) elDiam.innerHTML = '🌳 <strong>' + meanDiam.toFixed(1) + ' m</strong>';
+            } else {
+                const elConf = document.getElementById('resConfidence');
+                if (elConf) elConf.innerText = '0.0%';
+                const elDiam = document.getElementById('resDiameter');
+                if (elDiam) elDiam.innerHTML = '🌳 <strong>0 m</strong>';
+            }
         }
 
         // 6. Appel API REST Microservice Spring Boot & Moteur IA Satellite
@@ -6049,8 +6126,8 @@
                 console.warn("Spring Boot non joignable, tentative directe Python AI :8000...", e);
             }
 
-            // Essai 2 : Fallback direct sur le serveur IA Python :8000 si Spring Boot est hors-ligne
-            if (!responsePayload || !responsePayload.trees || responsePayload.trees.length === 0) {
+            // Essai 2 : Fallback direct sur le serveur IA Python :8000 uniquement si Spring Boot est hors-ligne ou invalide
+            if (!responsePayload || !Array.isArray(responsePayload.trees)) {
                 try {
                     const pyRes = await fetch('http://localhost:8000/api/v1/analyze-parcel', {
                         method: 'POST',
@@ -6069,8 +6146,8 @@
 
             const elapsed = Math.round(performance.now() - startTime);
 
-            if (responsePayload && responsePayload.trees && responsePayload.trees.length > 0) {
-                // Mappage dynamique des arbres détectés STRICTEMENT pour ce polygone
+            if (responsePayload && Array.isArray(responsePayload.trees)) {
+                // Mappage dynamique des arbres détectés STRICTEMENT pour ce polygone (y compris 0 sur sol nu)
                 dynamicTrees = responsePayload.trees.map((t, idx) => {
                     const health = t.healthStatus || t.health || 'SAIN';
                     const diam = t.crownDiameterMeters || t.diam || 4.2;
@@ -6095,6 +6172,11 @@
                         healthStatus: health,
                         conf: conf,
                         confidence: conf,
+                        treeConfidence: t.treeConfidence !== undefined ? t.treeConfidence : conf,
+                        healthConfidence: t.healthConfidence !== undefined ? t.healthConfidence : conf,
+                        isUncertain: Boolean(t.isUncertain),
+                        uncertaintyType: t.uncertaintyType || 'NONE',
+                        uncertaintyReason: t.uncertaintyReason || '',
                         ageCategory: ageCat,
                         age: t.age || (ageYears + ' ans (' + ageCat + ')'),
                         estimatedAgeYears: ageYears,
@@ -6103,11 +6185,8 @@
                         action: t.action || (health === 'SUSPECT' ? "Prélèvement d'échantillons foliaires pour analyse PCR et isolement immédiat" : (health === 'STRESS' ? 'Vérifier le débit du goutte-à-goutte et apporter un engrais potassique' : 'Maintien de la conduite culturale standard'))
                     };
                 });
-            } else if (responsePayload && responsePayload.totalTrees === 0) {
-                // Cadre tracé sur une surface vide (ex: route, terre nue, désert)
-                dynamicTrees = [];
             } else {
-                // Fallback autonome si serveur indisponible
+                // Fallback autonome si les deux serveurs sont hors-ligne
                 dynamicTrees = ALL_TREES_DATABASE.filter(tree => 
                     isPointInPolygon(tree.lat, tree.lng, currentVertices)
                 );
@@ -6176,7 +6255,7 @@
         }
 
         // ===============================================================
-        // MODULE GESTION UPLOAD IMAGE & VIDÉO DRONE AVEC TRACÉ ROI AVANT TEST
+        // MODULE GESTION UPLOAD IMAGE & VIDÉO DRONE RÉEL (YOLO11s + BoT-SORT)
         // ===============================================================
 
         function isPointInRelativePolygon(px, py, points) {
@@ -6192,8 +6271,38 @@
             return inside;
         }
 
+        // Géométrie exacte du média affiché dans un conteneur object-contain (supprime tout décalage letterbox)
+        function getRenderedMediaRect(mediaEl, canvas) {
+            const cw = canvas ? canvas.clientWidth : 1;
+            const ch = canvas ? canvas.clientHeight : 1;
+            if (!mediaEl || cw <= 0 || ch <= 0) {
+                return { rx: 0, ry: 0, rw: Math.max(1, cw), rh: Math.max(1, ch) };
+            }
+            const natW = mediaEl.naturalWidth || mediaEl.videoWidth || cw;
+            const natH = mediaEl.naturalHeight || mediaEl.videoHeight || ch;
+            if (!natW || !natH) {
+                return { rx: 0, ry: 0, rw: cw, rh: ch };
+            }
+            const mediaAspect = natW / natH;
+            const boxAspect = cw / ch;
+            let rw, rh, rx, ry;
+            if (mediaAspect > boxAspect) {
+                rw = cw;
+                rh = cw / mediaAspect;
+                rx = 0;
+                ry = (ch - rh) / 2.0;
+            } else {
+                rh = ch;
+                rw = ch * mediaAspect;
+                ry = 0;
+                rx = (cw - rw) / 2.0;
+            }
+            return { rx, ry, rw, rh };
+        }
+
         function redrawImageCanvas() {
             const canvas = document.getElementById('imageRoiCanvas');
+            const img = document.getElementById('imageViewerImg');
             if (!canvas) return;
             const w = canvas.clientWidth, h = canvas.clientHeight;
             if (w === 0 || h === 0) return;
@@ -6202,17 +6311,19 @@
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, w, h);
 
-            // 1. Dessin du polygone ROI
+            const rect = getRenderedMediaRect(img, canvas);
+
+            // 1. Dessin du polygone ROI (dans le repère exact de l'image affichée)
             if (imageRoiPoints.length >= 3) {
                 ctx.beginPath();
-                ctx.moveTo(imageRoiPoints[0].x * w, imageRoiPoints[0].y * h);
+                ctx.moveTo(rect.rx + imageRoiPoints[0].x * rect.rw, rect.ry + imageRoiPoints[0].y * rect.rh);
                 for (let i = 1; i < imageRoiPoints.length; i++) {
-                    ctx.lineTo(imageRoiPoints[i].x * w, imageRoiPoints[i].y * h);
+                    ctx.lineTo(rect.rx + imageRoiPoints[i].x * rect.rw, rect.ry + imageRoiPoints[i].y * rect.rh);
                 }
                 ctx.closePath();
-                ctx.fillStyle = 'rgba(46, 125, 50, 0.18)';
+                ctx.fillStyle = 'rgba(46, 125, 50, 0.14)';
                 ctx.fill();
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 2.5;
                 ctx.strokeStyle = '#00e676';
                 ctx.setLineDash([6, 6]);
                 ctx.stroke();
@@ -6221,12 +6332,12 @@
 
             // 2. Dessin des sommets modifiables
             imageRoiPoints.forEach((pt, i) => {
-                const px = pt.x * w, py = pt.y * h;
+                const px = rect.rx + pt.x * rect.rw, py = rect.ry + pt.y * rect.rh;
                 ctx.beginPath();
-                ctx.arc(px, py, 7, 0, 2 * Math.PI);
+                ctx.arc(px, py, 6.5, 0, 2 * Math.PI);
                 ctx.fillStyle = '#ffffff';
                 ctx.fill();
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 2.5;
                 ctx.strokeStyle = '#1b5e20';
                 ctx.stroke();
 
@@ -6234,33 +6345,43 @@
                 ctx.font = 'bold 11px sans-serif';
                 ctx.shadowColor = '#000000';
                 ctx.shadowBlur = 4;
-                ctx.fillText('S' + (i + 1), px + 10, py - 6);
+                ctx.fillText('S' + (i + 1), px + 9, py - 5);
                 ctx.shadowBlur = 0;
             });
 
-            // 3. Dessin des rectangles d'arbres détectés si l'analyse a été lancée
+            // 3. Dessin des rectangles YOLO11s-Drone détectés + numérotation #1..#N + ? incertitude
             if (isImageAnalyzed && imageDetectedTrees) {
                 imageDetectedTrees.forEach(tree => {
-                    const bx = tree.x * w, by = tree.y * h, bw = tree.w * w, bh = tree.h * h;
-                    ctx.lineWidth = 2;
-                    ctx.strokeStyle = tree.color;
-                    ctx.fillStyle = tree.color + '26';
+                    const bx = rect.rx + tree.x * rect.rw;
+                    const by = rect.ry + tree.y * rect.rh;
+                    const bw = tree.w * rect.rw;
+                    const bh = tree.h * rect.rh;
+                    const isSelected = (selectedMediaTreeId === tree.id);
+                    const strokeCol = (tree.isUncertain && tree.uncertaintyType === 'ARBRE_INCERTAIN') ? '#e879f9' : tree.color;
+
+                    ctx.save();
+                    ctx.lineWidth = isSelected ? 3.5 : 2;
+                    ctx.strokeStyle = isSelected ? '#ffffff' : strokeCol;
+                    ctx.fillStyle = strokeCol + (isSelected ? '44' : '22');
+                    if (tree.isUncertain) ctx.setLineDash([5, 3]);
                     ctx.fillRect(bx, by, bw, bh);
                     ctx.strokeRect(bx, by, bw, bh);
+                    ctx.restore();
 
-                    // Label de détection YOLO
-                    ctx.fillStyle = tree.color;
+                    const badge = '#' + tree.id + (tree.isUncertain ? '?' : '');
                     ctx.font = 'bold 10px monospace';
-                    ctx.shadowColor = '#000000';
-                    ctx.shadowBlur = 3;
-                    ctx.fillText('#' + tree.id + ' ' + tree.health + ' (' + tree.diam + 'm)', bx, by - 4);
-                    ctx.shadowBlur = 0;
+                    const tw = ctx.measureText(badge).width + 6;
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                    ctx.fillRect(bx, Math.max(0, by - 14), tw, 13);
+                    ctx.fillStyle = tree.isUncertain ? '#f0abfc' : strokeCol;
+                    ctx.fillText(badge, bx + 3, Math.max(10, by - 4));
                 });
             }
         }
 
-        function redrawVideoCanvas() {
+        function redrawVideoCanvas(tracksList) {
             const canvas = document.getElementById('videoRoiCanvas');
+            const video = document.getElementById('videoPlayer');
             if (!canvas) return;
             const w = canvas.clientWidth, h = canvas.clientHeight;
             if (w === 0 || h === 0) return;
@@ -6269,31 +6390,33 @@
             const ctx = canvas.getContext('2d');
             ctx.clearRect(0, 0, w, h);
 
-            // 1. Dessin du polygone ROI
+            const rect = getRenderedMediaRect(video, canvas);
+
+            // 1. Dessin du polygone ROI dans le repère vidéo exact
             if (videoRoiPoints.length >= 3) {
                 ctx.beginPath();
-                ctx.moveTo(videoRoiPoints[0].x * w, videoRoiPoints[0].y * h);
+                ctx.moveTo(rect.rx + videoRoiPoints[0].x * rect.rw, rect.ry + videoRoiPoints[0].y * rect.rh);
                 for (let i = 1; i < videoRoiPoints.length; i++) {
-                    ctx.lineTo(videoRoiPoints[i].x * w, videoRoiPoints[i].y * h);
+                    ctx.lineTo(rect.rx + videoRoiPoints[i].x * rect.rw, rect.ry + videoRoiPoints[i].y * rect.rh);
                 }
                 ctx.closePath();
-                ctx.fillStyle = isVideoRunning ? 'rgba(0, 230, 118, 0.12)' : 'rgba(255, 179, 0, 0.18)';
+                ctx.fillStyle = isVideoRunning ? 'rgba(0, 230, 118, 0.08)' : 'rgba(255, 179, 0, 0.14)';
                 ctx.fill();
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 2.5;
                 ctx.strokeStyle = isVideoRunning ? '#00e676' : '#ffb300';
-                ctx.setLineDash(isVideoRunning ? [4, 4] : [8, 8]);
+                ctx.setLineDash(isVideoRunning ? [5, 5] : [8, 8]);
                 ctx.stroke();
                 ctx.setLineDash([]);
             }
 
             // 2. Sommets modifiables
             videoRoiPoints.forEach((pt, i) => {
-                const px = pt.x * w, py = pt.y * h;
+                const px = rect.rx + pt.x * rect.rw, py = rect.ry + pt.y * rect.rh;
                 ctx.beginPath();
-                ctx.arc(px, py, 7, 0, 2 * Math.PI);
+                ctx.arc(px, py, 6.5, 0, 2 * Math.PI);
                 ctx.fillStyle = '#ffffff';
                 ctx.fill();
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 2.5;
                 ctx.strokeStyle = isVideoRunning ? '#00c853' : '#e65100';
                 ctx.stroke();
 
@@ -6301,40 +6424,80 @@
                 ctx.font = 'bold 11px sans-serif';
                 ctx.shadowColor = '#000000';
                 ctx.shadowBlur = 4;
-                ctx.fillText('P' + (i + 1), px + 10, py - 6);
+                ctx.fillText('P' + (i + 1), px + 9, py - 5);
                 ctx.shadowBlur = 0;
+            });
+
+            // 3. Boîtes BoT-SORT temps réel en mouvement
+            const activeTracks = tracksList || (lastTrackRes && lastTrackRes.tracks) || [];
+            activeTracks.forEach(tr => {
+                const bx = rect.rx + tr.x * rect.rw;
+                const by = rect.ry + tr.y * rect.rh;
+                const bw = tr.w * rect.rw;
+                const bh = tr.h * rect.rh;
+                const col = (tr.isUncertain && tr.uncertaintyType === 'ARBRE_INCERTAIN') ? '#e879f9' : (tr.color || '#00e676');
+
+                ctx.save();
+                ctx.lineWidth = 2.2;
+                ctx.strokeStyle = col;
+                ctx.fillStyle = col + '1F';
+                if (tr.isUncertain) ctx.setLineDash([5, 3]);
+                ctx.fillRect(bx, by, bw, bh);
+                ctx.strokeRect(bx, by, bw, bh);
+                ctx.restore();
+
+                // Point central du houppier suivi
+                ctx.beginPath();
+                ctx.arc(rect.rx + tr.cx * rect.rw, rect.ry + tr.cy * rect.rh, 2.5, 0, 2 * Math.PI);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+
+                const label = '#' + tr.id + (tr.trackId ? ' (T' + tr.trackId + ')' : '') + (tr.isUncertain ? '?' : '') + ' ' + tr.health;
+                ctx.font = 'bold 10px monospace';
+                const lw = ctx.measureText(label).width + 6;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.fillRect(bx, Math.max(0, by - 14), lw, 13);
+                ctx.fillStyle = tr.isUncertain ? '#f0abfc' : col;
+                ctx.fillText(label, bx + 3, Math.max(10, by - 4));
             });
         }
 
-        // Configuration interactive pour déplacer ou ajouter des sommets sur un canvas ROI
-        function setupRoiInteraction(canvasId, getPts, setPts, onRedraw) {
+        // Interaction Canvas ROI + Inspection au clic sur les détections
+        function setupRoiInteraction(canvasId, mediaId, getPts, setPts, onRedraw, onInspectClick) {
             const canvas = document.getElementById(canvasId);
             if (!canvas) return;
             let dragIdx = -1;
 
             canvas.addEventListener('mousedown', (e) => {
-                const rect = canvas.getBoundingClientRect();
-                const mx = e.clientX - rect.left;
-                const my = e.clientY - rect.top;
-                const w = canvas.width, h = canvas.height;
+                const cRect = canvas.getBoundingClientRect();
+                const mx = e.clientX - cRect.left;
+                const my = e.clientY - cRect.top;
+                const mediaEl = document.getElementById(mediaId);
+                const mRect = getRenderedMediaRect(mediaEl, canvas);
+                const nx = Math.max(0.01, Math.min(0.99, (mx - mRect.rx) / Math.max(1, mRect.rw)));
+                const ny = Math.max(0.01, Math.min(0.99, (my - mRect.ry) / Math.max(1, mRect.rh)));
+
                 const pts = getPts();
                 dragIdx = -1;
 
-                // Vérifier si clic près d'un point existant (< 18px)
+                // 1. Proche d'un sommet existant (< 16px) -> déplacer
                 for (let i = 0; i < pts.length; i++) {
-                    const vx = pts[i].x * w, vy = pts[i].y * h;
-                    if (Math.hypot(mx - vx, my - vy) < 18) {
+                    const vx = mRect.rx + pts[i].x * mRect.rw;
+                    const vy = mRect.ry + pts[i].y * mRect.rh;
+                    if (Math.hypot(mx - vx, my - vy) < 16) {
                         dragIdx = i;
-                        break;
+                        return;
                     }
                 }
 
-                // Si pas de sommet cliqué, ajouter un nouveau sommet
-                if (dragIdx === -1 && pts.length < 15) {
-                    pts.push({
-                        x: Math.max(0.02, Math.min(0.98, mx / w)),
-                        y: Math.max(0.02, Math.min(0.98, my / h))
-                    });
+                // 2. Clic sur un olivier déjà détecté -> afficher la fiche diagnostic
+                if (onInspectClick && onInspectClick(nx, ny)) {
+                    return;
+                }
+
+                // 3. Sinon ajouter un sommet ROI
+                if (pts.length < 15) {
+                    pts.push({ x: nx, y: ny });
                     setPts(pts);
                     onRedraw();
                 }
@@ -6342,14 +6505,15 @@
 
             canvas.addEventListener('mousemove', (e) => {
                 if (dragIdx !== -1) {
-                    const rect = canvas.getBoundingClientRect();
-                    const mx = e.clientX - rect.left;
-                    const my = e.clientY - rect.top;
-                    const w = canvas.width, h = canvas.height;
+                    const cRect = canvas.getBoundingClientRect();
+                    const mx = e.clientX - cRect.left;
+                    const my = e.clientY - cRect.top;
+                    const mediaEl = document.getElementById(mediaId);
+                    const mRect = getRenderedMediaRect(mediaEl, canvas);
                     const pts = getPts();
                     pts[dragIdx] = {
-                        x: Math.max(0.02, Math.min(0.98, mx / w)),
-                        y: Math.max(0.02, Math.min(0.98, my / h))
+                        x: Math.max(0.01, Math.min(0.99, (mx - mRect.rx) / Math.max(1, mRect.rw))),
+                        y: Math.max(0.01, Math.min(0.99, (my - mRect.ry) / Math.max(1, mRect.rh)))
                     };
                     setPts(pts);
                     onRedraw();
@@ -6361,120 +6525,170 @@
             });
         }
 
-        // Analyse de l'image perso à l'intérieur du polygone tracé
-        function runImageAnalysis() {
-            if (imageRoiPoints.length < 3) {
-                alert("Veuillez tracer au moins 3 points sur l'image pour délimiter la zone à analyser.");
-                return;
-            }
+        // Capture réelle d'image / frame en Base64 JPEG
+        function captureMediaToBase64(mediaEl, maxDim = 960, quality = 0.88) {
+            if (!mediaEl) return null;
+            const srcW = mediaEl.naturalWidth || mediaEl.videoWidth || 0;
+            const srcH = mediaEl.naturalHeight || mediaEl.videoHeight || 0;
+            if (srcW < 16 || srcH < 16) return null;
+            const scale = Math.min(1.0, maxDim / Math.max(srcW, srcH));
+            const outW = Math.max(32, Math.round(srcW * scale));
+            const outH = Math.max(32, Math.round(srcH * scale));
+            const off = document.createElement('canvas');
+            off.width = outW;
+            off.height = outH;
+            const octx = off.getContext('2d');
+            octx.drawImage(mediaEl, 0, 0, outW, outH);
+            return off.toDataURL('image/jpeg', quality);
+        }
+
+        // Analyse RÉELLE d'image drone via YOLO11s-Drone + YOLO11s-cls (:8000/api/v1/analyze-image)
+        async function runImageAnalysis() {
+            const img = document.getElementById('imageViewerImg');
+            if (!img) return;
 
             const btn = document.getElementById('btnAnalyzeYolo');
             const icon = document.getElementById('btnAnalyzeIcon');
             const text = document.getElementById('btnAnalyzeText');
             if (icon) icon.innerText = '⏳';
-            if (text) text.innerText = 'Inférence YOLOv8m sur l&#39;image en cours...';
+            if (text) text.innerText = 'Inférence YOLO11s-Drone réelle en cours...';
             if (btn) btn.disabled = true;
 
-            setTimeout(() => {
-                // Générer les arbres réels détectés dans le polygone tracé
-                imageDetectedTrees = [];
-                const cols = 7, rows = 6;
-                let idCounter = 1;
-
-                for (let r = 0; r < rows; r++) {
-                    for (let c = 0; c < cols; c++) {
-                        // Position avec petite gigue naturelle
-                        const rx = 0.22 + (c / (cols - 1)) * 0.58 + (Math.sin(c * 2 + r) * 0.02);
-                        const ry = 0.24 + (r / (rows - 1)) * 0.54 + (Math.cos(r * 2 + c) * 0.02);
-
-                        if (isPointInRelativePolygon(rx, ry, imageRoiPoints)) {
-                            const isSuspect = (idCounter % 9 === 0);
-                            const isStress = (!isSuspect && idCounter % 5 === 0);
-                            const health = isSuspect ? 'SUSPECT' : (isStress ? 'STRESS' : 'SAIN');
-                            const color = isSuspect ? '#ff5252' : (isStress ? '#ffb300' : '#00e676');
-                            const diam = Number((3.8 + (Math.sin(idCounter) + 1.0) * 1.8).toFixed(1));
-                            const bw = (diam * 0.009);
-                            const bh = bw * 0.95;
-
-                            imageDetectedTrees.push({
-                                id: idCounter,
-                                x: rx - bw / 2,
-                                y: ry - bh / 2,
-                                w: bw,
-                                h: bh,
-                                diam: diam,
-                                health: health,
-                                color: color,
-                                conf: Number((0.86 + (idCounter % 10) * 0.012).toFixed(2)),
-                                ageCategory: diam < 3.5 ? 'JEUNE' : (diam < 6.8 ? 'ADULTE' : 'CENTENAIRE'),
-                                age: (diam < 3.5 ? '4 ans (Jeune)' : (diam < 6.8 ? '16 ans (Adulte)' : '65 ans (Centenaire)')),
-                                diagnostic: isSuspect ? 'Suspicion pathologique : Flétrissement critique (risque Verticillium / Xylella)' : (isStress ? 'Stress hydrique ou carence minérale : Fermeture stomatique et début de chlorose' : 'Arbre vigoureux : Indice foliaire optimal, photosynthèse active'),
-                                action: isSuspect ? 'Prélèvement foliaire immédiat pour analyse PCR et isolement' : (isStress ? 'Vérifier débit goutte-à-goutte et fertilisation potassique' : 'Conduite culturale normale')
-                            });
-                            idCounter++;
-                        }
-                    }
+            try {
+                const imgB64 = captureMediaToBase64(img, 1024, 0.90);
+                if (!imgB64) {
+                    throw new Error("Image non encore chargée.");
                 }
-
+                const roiToSend = (imageRoiPoints.length >= 3) ? imageRoiPoints : [];
+                const res = await fetch('http://localhost:8000/api/v1/analyze-image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        image_base64: imgB64,
+                        roi_points: roiToSend
+                    })
+                });
+                if (!res.ok) {
+                    throw new Error('HTTP ' + res.status);
+                }
+                const data = await res.json();
+                imageDetectedTrees = (data.trees || []).map((t, i) => ({
+                    ...t,
+                    id: t.id || (i + 1)
+                }));
                 isImageAnalyzed = true;
                 activeTreesList = imageDetectedTrees;
+                selectedMediaTreeId = imageDetectedTrees.length > 0 ? imageDetectedTrees[0].id : null;
                 redrawImageCanvas();
 
-                // Mettre à jour les statistiques
                 updateStatisticsDisplay(imageDetectedTrees);
-                document.getElementById('resSubtitle').innerText = imageDetectedTrees.length + " oliviers détectés dans le cadre de l&#39;image";
-                document.getElementById('resInferenceTime').innerHTML = '⏱️ 38 ms <span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-mono font-bold">Image YOLOv8m</span>';
-
-                if (icon) icon.innerText = '🤖';
-                if (text) text.innerText = "♻️ Relancer l&#39;analyse de cette image";
-                if (btn) btn.disabled = false;
+                const subEl = document.getElementById('resSubtitle');
+                if (subEl) {
+                    subEl.innerText = imageDetectedTrees.length + ' oliviers numérotés (#1..#' + imageDetectedTrees.length + ') sur image drone';
+                }
+                const infEl = document.getElementById('resInferenceTime');
+                if (infEl) {
+                    infEl.innerHTML = '⏱️ ' + (data.inferenceTimeMs || 120) + ' ms <span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-mono font-bold">YOLO11s-Drone Réel</span>';
+                }
 
                 if (imageDetectedTrees.length > 0) {
                     showTreeDetails(imageDetectedTrees[0]);
+                } else {
+                    const container = document.getElementById('treeDetailContainer');
+                    if (container) {
+                        container.innerHTML = '<div class="border-2 border-dashed border-amber-300 p-4 rounded-xl text-center bg-amber-50/50 text-xs font-bold text-amber-800">0 olivier détecté dans cette zone (sol nu / hors couvert).</div>';
+                    }
                 }
-            }, 450);
+            } catch (err) {
+                console.error("[Drone Image AI Error]", err);
+                showToastNotification("Erreur serveur IA Image (:8000) : " + err.message, "warning");
+            } finally {
+                if (icon) icon.innerText = '🤖';
+                if (text) text.innerText = "♻️ Relancer l'analyse réelle de cette image →";
+                if (btn) btn.disabled = false;
+            }
         }
 
-        // Tracking temps réel sur flux vidéo drone (ByteTrack + Kalman)
-        function toggleVideoTest() {
-            if (videoRoiPoints.length < 3) {
-                alert("⚠️ Veuillez tracer au moins 3 points sur la vidéo AVANT de la lancer pour délimiter la zone de tracking !");
+        async function resetVideoTrackerServer() {
+            lastTrackRes = null;
+            inFlightTrackReq = false;
+            lastVideoTime = 0;
+            try {
+                await fetch('http://localhost:8000/api/v1/reset-video-tracker', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: videoSessionId })
+                });
+            } catch (e) {
+                // ignore if offline
+            }
+        }
+
+        function stopLiveCameraStream() {
+            const video = document.getElementById('videoPlayer');
+            if (liveMediaStream) {
+                liveMediaStream.getTracks().forEach(t => t.stop());
+                liveMediaStream = null;
+            }
+            if (video && video.srcObject) {
+                video.srcObject = null;
+            }
+            const camBtnText = document.getElementById('liveCamText');
+            if (camBtnText) camBtnText.innerText = 'Caméra / Live';
+        }
+
+        async function startLiveCameraStream() {
+            const video = document.getElementById('videoPlayer');
+            if (!video) return;
+            if (liveMediaStream) {
+                stopLiveCameraStream();
+                video.src = 'demo_drone_flight.mp4';
+                restartVideoTest();
                 return;
             }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showToastNotification("Flux caméra non disponible dans ce navigateur.", "warning");
+                return;
+            }
+            try {
+                liveMediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                await resetVideoTrackerServer();
+                video.removeAttribute('src');
+                video.srcObject = liveMediaStream;
+                await video.play();
+                isVideoRunning = true;
+                const camBtnText = document.getElementById('liveCamText');
+                if (camBtnText) camBtnText.innerText = 'Stopper Caméra';
+                document.getElementById('videoPlayIcon').innerText = '⏸️';
+                document.getElementById('videoPlayText').innerText = 'Pause';
+                document.getElementById('btnAnalyzeIcon').innerText = '⏸️';
+                document.getElementById('btnAnalyzeText').innerText = 'Mettre en pause le Live Caméra';
+                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-sky-400 font-bold">📡 Live Caméra Actif</span> • BoT-SORT + Optical Flow (Comptage Unique)';
+                startVideoTrackingLoop();
+            } catch (camErr) {
+                showToastNotification("Impossible d'ouvrir la caméra : " + camErr.message + ". Utilisez la vidéo drone démo ou importez un fichier MP4.", "warning");
+            }
+        }
 
+        // Tracking temps réel RÉEL sur flux vidéo drone (BoT-SORT + Flux Optique + YOLO11s-cls)
+        async function toggleVideoTest() {
             const video = document.getElementById('videoPlayer');
             if (!video) return;
 
             if (video.paused) {
-                video.play();
+                if (!lastTrackRes) {
+                    await resetVideoTrackerServer();
+                }
+                await video.play();
                 isVideoRunning = true;
                 document.getElementById('videoPlayIcon').innerText = '⏸️';
                 document.getElementById('videoPlayText').innerText = 'Pause';
                 document.getElementById('btnAnalyzeIcon').innerText = '⏸️';
                 document.getElementById('btnAnalyzeText').innerText = 'Mettre en pause le tracking vidéo';
-                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-emerald-400 font-bold">▶️ Tracking IA Actif</span> • Suivi ByteTrack + Kalman sur les arbres dans la zone';
-
-                // Initialiser les graines d'arbres pour le survol drone
-                if (videoSeedTrees.length === 0) {
-                    for (let i = 1; i <= 35; i++) {
-                        const isSuspect = (i === 7 || i === 22);
-                        const isStress = (!isSuspect && (i % 4 === 0));
-                        const health = isSuspect ? 'SUSPECT' : (isStress ? 'STRESS' : 'SAIN');
-                        const color = isSuspect ? '#ff5252' : (isStress ? '#ffb300' : '#00e676');
-                        videoSeedTrees.push({
-                            id: i,
-                            baseX: 0.10 + ((i * 17) % 80) / 100.0,
-                            baseY: -0.20 + (i * 0.045),
-                            speedX: 0.015,
-                            speedY: 0.045,
-                            diam: Number((4.0 + (i % 5) * 0.7).toFixed(1)),
-                            health: health,
-                            color: color,
-                            conf: Number((0.88 + (i % 8) * 0.014).toFixed(2))
-                        });
-                    }
-                }
-
+                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-emerald-400 font-bold">▶️ BoT-SORT Réel Actif</span> • Suivi en mouvement sans double comptage';
                 startVideoTrackingLoop();
             } else {
                 video.pause();
@@ -6482,22 +6696,29 @@
                 document.getElementById('videoPlayIcon').innerText = '▶️';
                 document.getElementById('videoPlayText').innerText = 'Reprendre';
                 document.getElementById('btnAnalyzeIcon').innerText = '▶️';
-                document.getElementById('btnAnalyzeText').innerText = 'Reprendre le test vidéo (YOLO + Tracking)';
-                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-amber-400 font-bold">⏸️ Vidéo en Pause</span> • Modifiez vos points si souhaité puis reprenez';
+                document.getElementById('btnAnalyzeText').innerText = 'Reprendre le tracking vidéo (YOLO11s + BoT-SORT)';
+                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-amber-400 font-bold">⏸️ Vidéo en Pause</span> • Tracez ou ajustez la ROI puis reprenez';
             }
         }
 
         function restartVideoTest() {
             const video = document.getElementById('videoPlayer');
+            resetVideoTrackerServer();
             if (video) {
-                video.currentTime = 0;
-                if (!video.paused) video.pause();
+                if (!liveMediaStream) {
+                    video.currentTime = 0;
+                    if (!video.paused) video.pause();
+                }
                 isVideoRunning = false;
                 document.getElementById('videoPlayIcon').innerText = '▶️';
                 document.getElementById('videoPlayText').innerText = 'Lancer la Vidéo';
                 document.getElementById('btnAnalyzeIcon').innerText = '▶️';
-                document.getElementById('btnAnalyzeText').innerText = 'Lancer le test vidéo (YOLO + Tracking)';
-                redrawVideoCanvas();
+                document.getElementById('btnAnalyzeText').innerText = 'Lancer le test vidéo (YOLO11s + Tracking) →';
+                const hudCount = document.getElementById('videoTrackingCount');
+                const hudUnique = document.getElementById('videoUniqueCount');
+                if (hudCount) hudCount.innerText = '0';
+                if (hudUnique) hudUnique.innerText = '0';
+                redrawVideoCanvas([]);
             }
         }
 
@@ -6506,113 +6727,88 @@
             const canvas = document.getElementById('videoRoiCanvas');
             if (!video || !canvas) return;
 
+            async function sendFrameToTracker() {
+                if (inFlightTrackReq || video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
+                const frameB64 = captureMediaToBase64(video, 640, 0.78);
+                if (!frameB64) return;
+                inFlightTrackReq = true;
+                lastTrackSendMs = performance.now();
+                try {
+                    const roiToSend = (videoRoiPoints.length >= 3) ? videoRoiPoints : [];
+                    const res = await fetch('http://localhost:8000/api/v1/track-video-frame', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            session_id: videoSessionId,
+                            image_base64: frameB64,
+                            roi_points: roiToSend
+                        })
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        lastTrackRes = data;
+                        activeTreesList = data.tracks || [];
+
+                        const hudCount = document.getElementById('videoTrackingCount');
+                        if (hudCount) hudCount.innerText = data.inFrameCount ?? 0;
+                        const hudUnique = document.getElementById('videoUniqueCount');
+                        if (hudUnique) hudUnique.innerText = data.cumulativeUniqueTrees ?? 0;
+                        const hudFps = document.getElementById('videoFps');
+                        if (hudFps) hudFps.innerText = (data.fps || 10) + ' FPS IA';
+
+                        const resTot = document.getElementById('resTotalTrees');
+                        if (resTot) resTot.innerText = (data.cumulativeUniqueTrees ?? 0) + ' oliviers uniques (En vue: ' + (data.inFrameCount ?? 0) + ')';
+                        const resSub = document.getElementById('resSubtitle');
+                        if (resSub) resSub.innerText = 'Tracking BoT-SORT + sparseOptFlow • Comptage cumulé sans doublons';
+                        const elS = document.getElementById('resSains');
+                        if (elS) elS.innerText = data.cumulativeHealthy ?? 0;
+                        const elSt = document.getElementById('resStress');
+                        if (elSt) elSt.innerText = data.cumulativeStress ?? 0;
+                        const elSu = document.getElementById('resSuspects');
+                        if (elSu) elSu.innerText = data.cumulativeSuspect ?? 0;
+                        const elUn = document.getElementById('resUncertain');
+                        if (elUn) elUn.innerText = data.cumulativeUncertain ?? 0;
+                        const elConf = document.getElementById('resConfidence');
+                        if (elConf && data.meanConfidence !== undefined) elConf.innerText = (data.meanConfidence * 100).toFixed(1) + '%';
+                        const elInf = document.getElementById('resInferenceTime');
+                        if (elInf) {
+                            elInf.innerHTML = '⏱️ ' + (data.inferenceTimeMs || 65) + ' ms <span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-mono font-bold">BoT-SORT Réel</span>';
+                        }
+                    }
+                } catch (err) {
+                    console.warn('[Video Tracker Warn]', err);
+                } finally {
+                    inFlightTrackReq = false;
+                }
+            }
+
             function frameLoop() {
                 if (video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
 
-                const w = canvas.clientWidth, h = canvas.clientHeight;
-                canvas.width = w; canvas.height = h;
-                const ctx = canvas.getContext('2d');
-                ctx.clearRect(0, 0, w, h);
+                if (!liveMediaStream && video.currentTime + 0.4 < lastVideoTime) {
+                    resetVideoTrackerServer();
+                }
+                lastVideoTime = video.currentTime;
 
-                // 1. Tracer le polygone ROI de l'utilisateur
-                if (videoRoiPoints.length >= 3) {
-                    ctx.beginPath();
-                    ctx.moveTo(videoRoiPoints[0].x * w, videoRoiPoints[0].y * h);
-                    for (let i = 1; i < videoRoiPoints.length; i++) {
-                        ctx.lineTo(videoRoiPoints[i].x * w, videoRoiPoints[i].y * h);
-                    }
-                    ctx.closePath();
-                    ctx.fillStyle = 'rgba(0, 230, 118, 0.12)';
-                    ctx.fill();
-                    ctx.lineWidth = 3;
-                    ctx.strokeStyle = '#00e676';
-                    ctx.shadowColor = '#00e676';
-                    ctx.shadowBlur = 8;
-                    ctx.stroke();
-                    ctx.shadowBlur = 0;
+                redrawVideoCanvas((lastTrackRes && lastTrackRes.tracks) ? lastTrackRes.tracks : []);
+
+                if (!inFlightTrackReq && (performance.now() - lastTrackSendMs >= 85)) {
+                    sendFrameToTracker();
                 }
 
-                // 2. Calculer le mouvement des oliviers dans le flux vidéo (Déplacement caméra drone)
-                const t = video.currentTime;
-                let inRoiCount = 0;
-                let activeTracked = [];
-
-                videoSeedTrees.forEach(st => {
-                    // Position simulée du houppier selon le défilement du drone
-                    const currY = (st.baseY + t * 0.08) % 1.25 - 0.15;
-                    const currX = (st.baseX - t * 0.02) % 1.1;
-
-                    if (currX >= 0.02 && currX <= 0.98 && currY >= 0.02 && currY <= 0.98) {
-                        const inRoi = isPointInRelativePolygon(currX, currY, videoRoiPoints);
-                        if (inRoi) {
-                            inRoiCount++;
-                            const bx = (currX - 0.035) * w;
-                            const by = (currY - 0.035) * h;
-                            const bw = 0.07 * w;
-                            const bh = 0.07 * h;
-
-                            // Rectangle avec coins de visée style HUD
-                            ctx.lineWidth = 2.5;
-                            ctx.strokeStyle = st.color;
-                            ctx.strokeRect(bx, by, bw, bh);
-
-                            // Point central
-                            ctx.beginPath();
-                            ctx.arc(currX * w, currY * h, 3, 0, 2 * Math.PI);
-                            ctx.fillStyle = '#ffffff';
-                            ctx.fill();
-
-                            // Label ByteTrack
-                            ctx.fillStyle = st.color;
-                            ctx.font = 'bold 11px monospace';
-                            ctx.shadowColor = '#000000';
-                            ctx.shadowBlur = 4;
-                            ctx.fillText('#TRK-' + st.id + ' ' + st.health, bx, by - 5);
-                            ctx.shadowBlur = 0;
-
-                            activeTracked.push(st);
-                        }
+                if (!liveMediaStream) {
+                    const curM = Math.floor(video.currentTime / 60);
+                    const curS = Math.floor(video.currentTime % 60);
+                    const durM = Math.floor((video.duration || 6) / 60);
+                    const durS = Math.floor((video.duration || 6) % 60);
+                    const timeEl = document.getElementById('videoTimeDisplay');
+                    if (timeEl) {
+                        timeEl.innerText = (curM < 10 ? '0' : '') + curM + ':' + (curS < 10 ? '0' : '') + curS + ' / ' +
+                                           (durM < 10 ? '0' : '') + durM + ':' + (durS < 10 ? '0' : '') + durS;
                     }
-                });
-
-                // Sommets du polygone
-                videoRoiPoints.forEach((pt, i) => {
-                    const px = pt.x * w, py = pt.y * h;
-                    ctx.beginPath();
-                    ctx.arc(px, py, 6, 0, 2 * Math.PI);
-                    ctx.fillStyle = '#ffffff';
-                    ctx.fill();
-                    ctx.lineWidth = 2.5;
-                    ctx.strokeStyle = '#00c853';
-                    ctx.stroke();
-                });
-
-                // Mettre à jour le HUD
-                const hudCount = document.getElementById('videoTrackingCount');
-                if (hudCount) hudCount.innerText = inRoiCount;
-
-                // Mettre à jour l'affichage de temps
-                const curM = Math.floor(video.currentTime / 60);
-                const curS = Math.floor(video.currentTime % 60);
-                const durM = Math.floor((video.duration || 6) / 60);
-                const durS = Math.floor((video.duration || 6) % 60);
-                const timeEl = document.getElementById('videoTimeDisplay');
-                if (timeEl) {
-                    timeEl.innerText = (curM < 10 ? '0' : '') + curM + ':' + (curS < 10 ? '0' : '') + curS + ' / ' +
-                                       (durM < 10 ? '0' : '') + durM + ':' + (durS < 10 ? '0' : '') + durS;
-                }
-
-                // Statistiques en direct dans la barre latérale
-                if (activeTracked.length > 0) {
-                    document.getElementById('resTotalTrees').innerText = inRoiCount + " oliviers";
-                    document.getElementById('resSubtitle').innerText = "Traqués en temps réel (ByteTrack + Kalman - 30 FPS)";
-                    const sains = activeTracked.filter(t => t.health === 'SAIN').length;
-                    const stress = activeTracked.filter(t => t.health === 'STRESS').length;
-                    const suspects = activeTracked.filter(t => t.health === 'SUSPECT').length;
-                    document.getElementById('resSains').innerText = sains;
-                    document.getElementById('resStress').innerText = stress;
-                    document.getElementById('resSuspects').innerText = suspects;
-                    document.getElementById('resInferenceTime').innerHTML = '⏱️ 33 ms (30 FPS) <span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-mono font-bold">Vidéo ByteTrack</span>';
+                } else {
+                    const timeEl = document.getElementById('videoTimeDisplay');
+                    if (timeEl) timeEl.innerText = 'LIVE STREAM';
                 }
 
                 requestAnimationFrame(frameLoop);
@@ -6650,6 +6846,10 @@
 
             const video = document.getElementById('videoPlayer');
             if (video && !video.paused) video.pause();
+            if (tab !== 'UPLOAD_VIDEO' && typeof stopLiveCameraStream === 'function' && liveMediaStream) {
+                stopLiveCameraStream();
+                if (video) video.src = 'demo_drone_flight.mp4';
+            }
 
             // Cacher tous les conteneurs
             if (yoloEl) yoloEl.classList.add('hidden');
@@ -6716,9 +6916,9 @@
                 document.getElementById('videoPlayControls').classList.add('hidden');
                 document.getElementById('uploadLabelText').innerText = 'Importer une Image';
                 document.getElementById('demoBtnText').innerText = 'Image Drone Démo';
-                document.getElementById('mediaHelpText').innerText = '📍 Tracez les points (S1..Sn) sur l&#39;image puis cliquez sur Analyser l&#39;image';
+                document.getElementById('mediaHelpText').innerText = '📍 Tracez les points (S1..Sn) sur l\'image (ou laissez vide) puis cliquez sur Analyser l\'image';
                 if (mainBtnIcon) mainBtnIcon.innerText = '🚀';
-                if (mainBtnText) mainBtnText.innerText = 'Lancer l&#39;analyse de l&#39;image (YOLOv8m) →';
+                if (mainBtnText) mainBtnText.innerText = 'Lancer l\'analyse de l\'image (YOLO11s-Drone) →';
                 setTimeout(redrawImageCanvas, 100);
             } else if (tab === 'UPLOAD_VIDEO') {
                 if (btnVid) btnVid.className = activeClass;
@@ -6728,10 +6928,10 @@
                 document.getElementById('videoPlayControls').classList.remove('hidden');
                 document.getElementById('uploadLabelText').innerText = 'Importer une Vidéo';
                 document.getElementById('demoBtnText').innerText = 'Vidéo Drone Démo';
-                document.getElementById('mediaHelpText').innerText = '⚠️ Tracez les points sur la vidéo AVANT de la lancer, puis cliquez sur Lancer le test !';
+                document.getElementById('mediaHelpText').innerText = '🛰️ Tracez une zone ROI (ou plein écran) puis lancez la vidéo ou la caméra live !';
                 if (mainBtnIcon) mainBtnIcon.innerText = '▶️';
-                if (mainBtnText) mainBtnText.innerText = 'Lancer le test vidéo (YOLO + Tracking) →';
-                setTimeout(redrawVideoCanvas, 100);
+                if (mainBtnText) mainBtnText.innerText = 'Lancer le suivi vidéo (YOLO11s + BoT-SORT) →';
+                setTimeout(() => redrawVideoCanvas(), 100);
             } else if (tab === 'YOLO_HD') {
                 btnHd.className = activeClass;
                 yoloEl.classList.remove('hidden');
@@ -6778,17 +6978,15 @@
                 const isVideo = file.type.startsWith('video/') || file.name.match(/.(mp4|mov|webm|avi|mkv)$/i);
                 if (isVideo) {
                     switchTab('UPLOAD_VIDEO');
+                    stopLiveCameraStream();
+                    resetVideoTrackerServer();
                     const video = document.getElementById('videoPlayer');
                     video.src = URL.createObjectURL(file);
                     video.currentTime = 0;
                     video.pause();
-                    videoRoiPoints = [
-                        { x: 0.20, y: 0.25 },
-                        { x: 0.80, y: 0.22 },
-                        { x: 0.85, y: 0.80 },
-                        { x: 0.15, y: 0.82 }
-                    ];
-                    setTimeout(redrawVideoCanvas, 150);
+                    isVideoRunning = false;
+                    videoRoiPoints = [];
+                    setTimeout(() => redrawVideoCanvas([]), 150);
                 } else {
                     switchTab('UPLOAD_IMAGE');
                     const reader = new FileReader();
@@ -6797,12 +6995,9 @@
                         img.src = evt.target.result;
                         img.onload = () => {
                             isImageAnalyzed = false;
-                            imageRoiPoints = [
-                                { x: 0.18, y: 0.22 },
-                                { x: 0.82, y: 0.20 },
-                                { x: 0.85, y: 0.78 },
-                                { x: 0.16, y: 0.80 }
-                            ];
+                            imageDetectedTrees = [];
+                            selectedMediaTreeId = null;
+                            imageRoiPoints = [];
                             redrawImageCanvas();
                         };
                     };
@@ -6816,27 +7011,32 @@
         if (btnDemo) {
             btnDemo.addEventListener('click', () => {
                 if (currentActiveTab === 'UPLOAD_VIDEO') {
+                    stopLiveCameraStream();
+                    resetVideoTrackerServer();
                     const video = document.getElementById('videoPlayer');
                     video.src = 'demo_drone_flight.mp4';
                     video.currentTime = 0;
                     video.pause();
+                    isVideoRunning = false;
                     videoRoiPoints = [
-                        { x: 0.20, y: 0.25 },
-                        { x: 0.80, y: 0.22 },
-                        { x: 0.85, y: 0.80 },
-                        { x: 0.15, y: 0.82 }
+                        { x: 0.12, y: 0.12 },
+                        { x: 0.88, y: 0.12 },
+                        { x: 0.88, y: 0.88 },
+                        { x: 0.12, y: 0.88 }
                     ];
-                    setTimeout(redrawVideoCanvas, 150);
+                    setTimeout(() => redrawVideoCanvas([]), 150);
                 } else {
                     const img = document.getElementById('imageViewerImg');
                     img.src = 'demo_drone_orthophoto.jpg';
                     img.onload = () => {
                         isImageAnalyzed = false;
+                        imageDetectedTrees = [];
+                        selectedMediaTreeId = null;
                         imageRoiPoints = [
-                            { x: 0.18, y: 0.22 },
-                            { x: 0.82, y: 0.20 },
-                            { x: 0.85, y: 0.78 },
-                            { x: 0.16, y: 0.80 }
+                            { x: 0.10, y: 0.10 },
+                            { x: 0.90, y: 0.10 },
+                            { x: 0.90, y: 0.90 },
+                            { x: 0.10, y: 0.90 }
                         ];
                         redrawImageCanvas();
                     };
@@ -6854,21 +7054,57 @@
                 } else {
                     imageRoiPoints = [];
                     isImageAnalyzed = false;
+                    imageDetectedTrees = [];
                     redrawImageCanvas();
                 }
             });
         }
 
-        // Video Play / Pause & Restart
+        // Video Play / Pause, Live Camera & Restart
         const btnVidPlay = document.getElementById('btnVideoTogglePlay');
         if (btnVidPlay) btnVidPlay.addEventListener('click', toggleVideoTest);
+
+        const btnLiveCam = document.getElementById('btnLiveCamera');
+        if (btnLiveCam) btnLiveCam.addEventListener('click', startLiveCameraStream);
 
         const btnVidRestart = document.getElementById('btnVideoRestart');
         if (btnVidRestart) btnVidRestart.addEventListener('click', restartVideoTest);
 
-        // Setup Canvas interaction for both Image and Video
-        setupRoiInteraction('imageRoiCanvas', () => imageRoiPoints, (pts) => { imageRoiPoints = pts; }, redrawImageCanvas);
-        setupRoiInteraction('videoRoiCanvas', () => videoRoiPoints, (pts) => { videoRoiPoints = pts; }, redrawVideoCanvas);
+        // Setup Canvas interaction for both Image (with box click-to-inspect) and Video
+        setupRoiInteraction(
+            'imageRoiCanvas',
+            'imageViewerImg',
+            () => imageRoiPoints,
+            (pts) => { imageRoiPoints = pts; },
+            redrawImageCanvas,
+            (nx, ny) => {
+                if (!isImageAnalyzed || !imageDetectedTrees || imageDetectedTrees.length === 0) return false;
+                const hit = imageDetectedTrees.find(t => nx >= t.x && nx <= (t.x + t.w) && ny >= t.y && ny <= (t.y + t.h));
+                if (hit) {
+                    selectedMediaTreeId = hit.id;
+                    showTreeDetails(hit);
+                    redrawImageCanvas();
+                    return true;
+                }
+                return false;
+            }
+        );
+        setupRoiInteraction(
+            'videoRoiCanvas',
+            'videoPlayer',
+            () => videoRoiPoints,
+            (pts) => { videoRoiPoints = pts; },
+            () => redrawVideoCanvas(),
+            (nx, ny) => {
+                if (!lastTrackRes || !lastTrackRes.tracks) return false;
+                const hit = lastTrackRes.tracks.find(t => nx >= t.x && nx <= (t.x + t.w) && ny >= t.y && ny <= (t.y + t.h));
+                if (hit) {
+                    showTreeDetails(hit);
+                    return true;
+                }
+                return false;
+            }
+        );
 
         // --- GESTION DES 6 POINTS (DESSIN AU CLIC, SAISIE GPS & PARCELLES PRÉDÉFINIES) ---
 

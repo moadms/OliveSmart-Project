@@ -1,0 +1,252 @@
+{
+  "kfold": [
+    {
+      "precision": 90.45,
+      "recall": 81.76,
+      "f1": 85.89,
+      "ap50": 86.73,
+      "mae": 9.21,
+      "best_conf_th": 0.25,
+      "total_gt": 2051,
+      "n_images": 28,
+      "fold": 1
+    },
+    {
+      "precision": 89.39,
+      "recall": 79.15,
+      "f1": 83.96,
+      "ap50": 84.95,
+      "mae": 8.0,
+      "best_conf_th": 0.26,
+      "total_gt": 1597,
+      "n_images": 28,
+      "fold": 2
+    },
+    {
+      "precision": 89.63,
+      "recall": 82.49,
+      "f1": 85.92,
+      "ap50": 86.39,
+      "mae": 12.11,
+      "best_conf_th": 0.24,
+      "total_gt": 2662,
+      "n_images": 28,
+      "fold": 3
+    },
+    {
+      "precision": 90.0,
+      "recall": 82.27,
+      "f1": 85.96,
+      "ap50": 85.74,
+      "mae": 11.54,
+      "best_conf_th": 0.25,
+      "total_gt": 2746,
+      "n_images": 28,
+      "fold": 4
+    },
+    {
+      "precision": 85.04,
+      "recall": 79.44,
+      "f1": 82.15,
+      "ap50": 82.33,
+      "mae": 10.46,
+      "best_conf_th": 0.21,
+      "total_gt": 1868,
+      "n_images": 28,
+      "fold": 5
+    }
+  ],
+  "kfold_summary": {
+    "precision_mean": 88.9,
+    "precision_std": 1.96,
+    "recall_mean": 81.02,
+    "recall_std": 1.43,
+    "f1_mean": 84.78,
+    "f1_std": 1.52,
+    "ap50_mean": 85.23,
+    "ap50_std": 1.57,
+    "mae_mean": 10.26,
+    "mae_std": 1.5
+  },
+  "generalization_gap": {
+    "train": {
+      "precision": 90.47,
+      "recall": 82.13,
+      "f1": 86.1,
+      "ap50": 86.92,
+      "mae": 8.67,
+      "best_conf_th": 0.25,
+      "total_gt": 2138,
+      "n_images": 30
+    },
+    "val": {
+      "precision": 90.0,
+      "recall": 82.27,
+      "f1": 85.96,
+      "ap50": 85.74,
+      "mae": 11.54,
+      "best_conf_th": 0.25,
+      "total_gt": 2746,
+      "n_images": 28
+    },
+    "test": {
+      "precision": 85.04,
+      "recall": 79.44,
+      "f1": 82.15,
+      "ap50": 82.33,
+      "mae": 10.46,
+      "best_conf_th": 0.21,
+      "total_gt": 1868,
+      "n_images": 28,
+      "fold": 5
+    }
+  },
+  "models_benchmark": [
+    {
+      "label": "HSV / ExG Threshold",
+      "short": "HSV/ExG",
+      "precision": 8.54,
+      "recall": 1.19,
+      "f1": 2.1,
+      "ap50": 1.5,
+      "mae": 68.0,
+      "params_m": 0.0,
+      "gflops": 0.1
+    },
+    {
+      "label": "DeepForest (RetinaNet)",
+      "short": "DeepForest",
+      "precision": 15.96,
+      "recall": 1.05,
+      "f1": 1.98,
+      "ap50": 1.4,
+      "mae": 73.83,
+      "params_m": 34.0,
+      "gflops": 146.0
+    },
+    {
+      "label": "Faster R-CNN (ResNet50)",
+      "short": "FasterRCNN",
+      "precision": 90.64,
+      "recall": 62.61,
+      "f1": 74.06,
+      "ap50": 69.8,
+      "mae": 24.78,
+      "params_m": 41.5,
+      "gflops": 180.2
+    },
+    {
+      "label": "YOLO11s (Ours Fusion)",
+      "short": "YOLO11s-Det",
+      "precision": 85.04,
+      "recall": 79.44,
+      "f1": 82.15,
+      "ap50": 82.33,
+      "mae": 10.46,
+      "domain_precision": 85.04,
+      "domain_recall": 79.44,
+      "domain_f1": 82.15,
+      "domain_ap50": 82.33,
+      "params_m": 9.4,
+      "gflops": 21.4
+    },
+    {
+      "label": "YOLO11s-Drone (UAV)",
+      "short": "YOLO11s-UAV",
+      "precision": 92.0,
+      "recall": 76.98,
+      "f1": 83.82,
+      "ap50": 80.26,
+      "mae": 9.79,
+      "domain_precision": 94.08,
+      "domain_recall": 88.65,
+      "domain_f1": 91.28,
+      "domain_ap50": 91.12,
+      "params_m": 9.4,
+      "gflops": 21.4
+    },
+    {
+      "label": "YOLO11s-Satellite",
+      "short": "YOLO11s-Sat",
+      "precision": 70.1,
+      "recall": 32.39,
+      "f1": 44.31,
+      "ap50": 30.89,
+      "mae": 43.04,
+      "domain_precision": 75.35,
+      "domain_recall": 63.28,
+      "domain_f1": 68.79,
+      "domain_ap50": 63.59,
+      "params_m": 9.4,
+      "gflops": 21.4
+    },
+    {
+      "label": "YOLOv8n Fine-Tuned",
+      "short": "YOLOv8n",
+      "precision": 89.06,
+      "recall": 76.28,
+      "f1": 82.18,
+      "ap50": 79.74,
+      "mae": 12.57,
+      "domain_precision": 89.06,
+      "domain_recall": 76.28,
+      "domain_f1": 82.18,
+      "domain_ap50": 79.74,
+      "params_m": 3.0,
+      "gflops": 8.1
+    }
+  ],
+  "health_eval": {
+    "n_crowns": 4604,
+    "accuracy": 68.57,
+    "mean_conf": 88.15,
+    "confusion_matrix": [
+      [
+        643,
+        420,
+        11
+      ],
+      [
+        252,
+        1331,
+        545
+      ],
+      [
+        5,
+        214,
+        1183
+      ]
+    ],
+    "per_class": {
+      "Healthy (Sain)": {
+        "precision": 71.44,
+        "recall": 59.87,
+        "f1": 65.15,
+        "support": 1074
+      },
+      "Water Stress": {
+        "precision": 67.74,
+        "recall": 62.55,
+        "f1": 65.04,
+        "support": 2128
+      },
+      "Suspect": {
+        "precision": 68.03,
+        "recall": 84.38,
+        "f1": 75.33,
+        "support": 1402
+      }
+    }
+  },
+  "qualitative": {
+    "haouz_count": 96,
+    "menara_tarmac_control_count": 0
+  },
+  "figures": [
+    "c:\\Users\\hp\\Pictures\\Olive-Project\\figures\\article_v3\\fig1_kfold_cross_validation.png",
+    "c:\\Users\\hp\\Pictures\\Olive-Project\\figures\\article_v3\\fig2_loss_and_overfitting_check.png",
+    "c:\\Users\\hp\\Pictures\\Olive-Project\\figures\\article_v3\\fig3_models_comparison_curves.png",
+    "c:\\Users\\hp\\Pictures\\Olive-Project\\figures\\article_v3\\fig4_health_confusion_matrix.png",
+    "c:\\Users\\hp\\Pictures\\Olive-Project\\figures\\article_v3\\fig5_qualitative_detections.png"
+  ]
+}

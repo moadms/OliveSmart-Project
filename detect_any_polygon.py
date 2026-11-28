@@ -7,8 +7,8 @@ import cv2
 import numpy as np
 import torch
 
-# Optimize PyTorch CPU inference
-torch.set_num_threads(6)
+# Optimize PyTorch CPU inference while keeping virtual memory footprint compact
+torch.set_num_threads(4)
 
 # Cache directory for satellite tiles
 CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tile_cache')
@@ -94,28 +94,51 @@ def lat_lng_to_tile(lat, lng, zoom=19):
 def tile_to_lat_lng(x, y, zoom=19):
     n = 2.0 ** zoom
     lng = x / n * 360.0 - 180.0
-    lat_rad = math.atan(math.sinh(math.pi * (1.0 - 2.0 * tile_y / n)))
+    lat_rad = math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / n)))
     lat = math.degrees(lat_rad)
     return lat, lng
 
+def _is_esri_placeholder(img: np.ndarray) -> bool:
+    if img is None or img.size == 0:
+        return True
+    b_c = img[:, :, 0].astype(np.int32)
+    r_c = img[:, :, 2].astype(np.int32)
+    chroma = float(np.mean(np.abs(r_c - b_c)))
+    return chroma < 2.2 and float(np.std(img)) < 22.0
+
+
 def fetch_tile(x, y, zoom=19):
     cache_path = os.path.join(CACHE_DIR, f"{zoom}_{y}_{x}.jpg")
+    img = None
     if os.path.exists(cache_path):
-        img = cv2.imread(cache_path)
-        if img is not None and img.shape[0] == 256 and img.shape[1] == 256:
-            return img
+        cached = cv2.imread(cache_path)
+        if cached is not None and cached.shape[0] == 256 and cached.shape[1] == 256:
+            img = cached
 
-    url = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
-    req = urllib.request.Request(url, headers={'User-Agent': 'OliveSmart-Detector/4.0'})
-    try:
-        with urllib.request.urlopen(req, timeout=6) as response:
-            arr = np.asarray(bytearray(response.read()), dtype=np.uint8)
-            img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-            if img is not None:
-                cv2.imwrite(cache_path, img)
-                return img
-    except Exception as e:
-        pass
+    if img is None:
+        url = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
+        req = urllib.request.Request(url, headers={'User-Agent': 'OliveSmart-Detector/4.0'})
+        try:
+            with urllib.request.urlopen(req, timeout=6) as response:
+                arr = np.asarray(bytearray(response.read()), dtype=np.uint8)
+                decoded = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                if decoded is not None and decoded.shape[0] == 256 and decoded.shape[1] == 256:
+                    img = decoded
+                    cv2.imwrite(cache_path, img)
+        except Exception:
+            pass
+
+    if img is not None:
+        if zoom >= 19 and _is_esri_placeholder(img):
+            parent = fetch_tile(x // 2, y // 2, zoom - 1)
+            if parent is not None and not _is_esri_placeholder(parent):
+                qx = (x % 2) * 128
+                qy = (y % 2) * 128
+                quad = parent[qy:qy + 128, qx:qx + 128]
+                up = cv2.resize(quad, (256, 256), interpolation=cv2.INTER_CUBIC)
+                cv2.imwrite(cache_path, up)
+                return up
+        return img
     return np.full((256, 256, 3), 128, dtype=np.uint8)
 
 def detect_trees_in_polygon(vertices, zoom=19):
@@ -218,36 +241,44 @@ def detect_trees_in_polygon(vertices, zoom=19):
                     break
 
         raw_tile_boxes = []
+        valid_tiles = []
         for (tx1, ty1, tx2, ty2) in tiles_coords:
             tile_crop = crop[ty1:ty2, tx1:tx2]
             if tile_crop.shape[0] < 20 or tile_crop.shape[1] < 20:
                 continue
+            valid_tiles.append((tx1, ty1, tx2, ty2, np.ascontiguousarray(tile_crop)))
+
+        BATCH_SIZE_TILES = 8
+        for b_start in range(0, len(valid_tiles), BATCH_SIZE_TILES):
+            batch_slice = valid_tiles[b_start:b_start + BATCH_SIZE_TILES]
+            batch_imgs = [item[4] for item in batch_slice]
             try:
-                # Confiance 0.18 et NMS IoU 0.40 conformes à l'article Atlas Oliva
-                res = yolo_model.predict(tile_crop, imgsz=416, conf=0.18, iou=0.45, verbose=False)
-                for box in res[0].boxes:
-                    b = box.xyxy[0].tolist()
-                    conf = float(box.conf[0])
-                    gx1 = b[0] + tx1 + c_x1
-                    gy1 = b[1] + ty1 + c_y1
-                    gx2 = b[2] + tx1 + c_x1
-                    gy2 = b[3] + ty1 + c_y1
-                    gcx = (gx1 + gx2) / 2.0
-                    gcy = (gy1 + gy2) / 2.0
-                    # Strictement à l'intérieur du polygone tracé (évite les faux positifs sur les pistes/bordures)
-                    if cv2.pointPolygonTest(poly_px, (gcx, gcy), True) >= -2.0:
-                        raw_tile_boxes.append((gcx, gcy, gx1, gy1, gx2, gy2, conf))
+                # Inférence batchée SAHI 416x416 (élimine le goulot CPU séquentiel)
+                res_list = yolo_model.predict(batch_imgs, imgsz=416, conf=0.18, iou=0.45, batch=len(batch_imgs), verbose=False)
+                for (tx1, ty1, tx2, ty2, _), res_item in zip(batch_slice, res_list):
+                    for box in res_item.boxes:
+                        b = box.xyxy[0].tolist()
+                        conf = float(box.conf[0])
+                        gx1 = b[0] + tx1 + c_x1
+                        gy1 = b[1] + ty1 + c_y1
+                        gx2 = b[2] + tx1 + c_x1
+                        gy2 = b[3] + ty1 + c_y1
+                        gcx = (gx1 + gx2) / 2.0
+                        gcy = (gy1 + gy2) / 2.0
+                        # Strictement à l'intérieur du polygone tracé (évite les faux positifs sur les pistes/bordures)
+                        if cv2.pointPolygonTest(poly_px, (gcx, gcy), True) >= -2.0:
+                            raw_tile_boxes.append((gcx, gcy, gx1, gy1, gx2, gy2, conf, "YOLO"))
             except Exception as pred_err:
-                print(f"[YOLO Tile Predict Error]: {pred_err}")
+                print(f"[YOLO Tile Batch Predict Error]: {pred_err}")
 
         # NMS Global inter-tuiles pour éliminer les doublons aux raccords de tuiles
         raw_tile_boxes.sort(key=lambda item: -item[6])
         for t in raw_tile_boxes:
-            tgcx, tgcy, tgx1, tgy1, tgx2, tgy2, tconf = t
+            tgcx, tgcy, tgx1, tgy1, tgx2, tgy2, tconf, tsrc = t
             tbox = (tgx1, tgy1, tgx2, tgy2)
             duplicate = False
             for y in yolo_trees:
-                ygcx, ygcy, ygx1, ygy1, ygx2, ygy2, yconf = y
+                ygcx, ygcy, ygx1, ygy1, ygx2, ygy2, yconf, _ = y
                 ybox = (ygx1, ygy1, ygx2, ygy2)
                 ix1, iy1 = max(tbox[0], ybox[0]), max(tbox[1], ybox[1])
                 ix2, iy2 = min(tbox[2], ybox[2]), min(tbox[3], ybox[3])
@@ -300,16 +331,44 @@ def detect_trees_in_polygon(vertices, zoom=19):
     recovered_trees = []
     min_dist_px = 13.0  # Évite tout doublon tout en récupérant les arbres moyens manqués
 
-    for pcx, pcy, d_val in raw_peaks:
-        # Vérifier que ce sommet n'est pas déjà couvert par une boîte YOLO
-        if all(math.hypot(pcx - ycx, pcy - ycy) >= min_dist_px for ycx, ycy, _, _, _, _, _ in yolo_trees):
-            if all(math.hypot(pcx - rcx, pcy - rcy) >= min_dist_px for rcx, rcy, _, _, _, _, _ in recovered_trees):
-                rad = max(6, min(13, int(round(d_val * 1.08))))
-                rx1 = max(0, int(pcx - rad))
-                rx2 = min(W_mos - 1, int(pcx + rad))
-                ry1 = max(0, int(pcy - rad))
-                ry2 = min(H_mos - 1, int(pcy + rad))
-                recovered_trees.append((pcx, pcy, rx1, ry1, rx2, ry2, 0.88))
+    # Sécurité anti-hallucinations sur tarmac, routes ou désert :
+    # La récupération morphologique ne s'active que dans un verger confirmé par YOLO (>= 2 détections)
+    if len(yolo_trees) >= 2:
+        for pcx, pcy, d_val in raw_peaks:
+            # 1. Rayon de houppier borné (exclut les grandes plaques uniformes d'asphalte d_val > 11.5)
+            if not (2.9 <= d_val <= 11.5):
+                continue
+            # 2. Proximité d'un verger confirmé par YOLO (<= 48 px)
+            if not any(math.hypot(pcx - ycx, pcy - ycy) <= 48.0 for ycx, ycy, _, _, _, _, _, _ in yolo_trees):
+                continue
+            # 3. Contraste couronne-sol local et absence de dalle continue
+            ix_p, iy_p = max(0, min(W_mos - 1, int(round(pcx)))), max(0, min(H_mos - 1, int(round(pcy))))
+            y_lo, y_hi = max(0, iy_p - 17), min(H_mos, iy_p + 18)
+            x_lo, x_hi = max(0, ix_p - 17), min(W_mos, ix_p + 18)
+            patch_g = gray[y_lo:y_hi, x_lo:x_hi]
+            patch_f = foliage_clean[y_lo:y_hi, x_lo:x_hi]
+            if patch_g.size < 25 or (float(np.count_nonzero(patch_f)) / float(patch_f.size)) >= 0.78:
+                continue
+            cy_loc, cx_loc = iy_p - y_lo, ix_p - x_lo
+            yy_g, xx_g = np.ogrid[:patch_g.shape[0], :patch_g.shape[1]]
+            rr2 = (xx_g - cx_loc) ** 2 + (yy_g - cy_loc) ** 2
+            core_px = patch_g[rr2 <= 16]
+            ring_px = patch_g[(rr2 >= 121) & (rr2 <= 289)]
+            if core_px.size == 0 or ring_px.size == 0:
+                continue
+            if float(np.mean(ring_px)) - float(np.mean(core_px)) < 12.0:
+                continue
+
+            # Vérifier que ce sommet n'est pas déjà couvert par une boîte YOLO ou déjà récupéré
+            if all(math.hypot(pcx - ycx, pcy - ycy) >= min_dist_px for ycx, ycy, _, _, _, _, _, _ in yolo_trees):
+                if all(math.hypot(pcx - rcx, pcy - rcy) >= min_dist_px for rcx, rcy, _, _, _, _, _, _ in recovered_trees):
+                    rad = max(6, min(13, int(round(d_val * 1.08))))
+                    rx1 = max(0, int(pcx - rad))
+                    rx2 = min(W_mos - 1, int(pcx + rad))
+                    ry1 = max(0, int(pcy - rad))
+                    ry2 = min(H_mos - 1, int(pcy + rad))
+                    rec_conf = round(min(0.86, max(0.55, 0.54 + 0.065 * d_val)), 3)
+                    recovered_trees.append((pcx, pcy, rx1, ry1, rx2, ry2, rec_conf, "PEAK_RECOVERY"))
 
     # Fusion des détections initiales
     all_raw = yolo_trees + recovered_trees
@@ -318,14 +377,14 @@ def detect_trees_in_polygon(vertices, zoom=19):
     # A. Exiger une véritable couronne foliaire (>= 48 px² et >= 22% de remplissage végétal)
     foliage_filtered = []
     for t in all_raw:
-        cx, cy, x1, y1, x2, y2, conf = t
+        cx, cy, x1, y1, x2, y2, conf, src_type = t
         bx1, by1 = max(0, int(x1)), max(0, int(y1))
         bx2, by2 = min(W_mos, int(x2)), min(H_mos, int(y2))
         sub_mask = foliage_clean[by1:by2, bx1:bx2]
-        area = np.count_nonzero(sub_mask)
+        area = int(np.count_nonzero(sub_mask))
         box_area = max(1, (bx2 - bx1) * (by2 - by1))
         if area >= 48 and (area / box_area) >= 0.22:
-            foliage_filtered.append([float(cx), float(cy), float(x1), float(y1), float(x2), float(y2), float(conf), int(area)])
+            foliage_filtered.append([float(cx), float(cy), float(x1), float(y1), float(x2), float(y2), float(conf), area, src_type])
 
     # Helper: Calcul du chevauchement géométrique (IoU et IoMin)
     def compute_box_overlap(box_a, box_b):
@@ -357,14 +416,14 @@ def detect_trees_in_polygon(vertices, zoom=19):
     MAX_ALLOWABLE_CROWN_PX = 42.0  # Diamètre max biologique d'un grand olivier adulte
 
     for item in foliage_filtered:
-        cx, cy, x1, y1, x2, y2, conf, area = item
+        cx, cy, x1, y1, x2, y2, conf, area, src_type = item
         box = (x1, y1, x2, y2)
 
         matched_idx = -1
         best_dist = 9999.0
 
         for idx, m in enumerate(merged_trees):
-            mcx, mcy, mx1, my1, mx2, my2, mconf = m
+            mcx, mcy, mx1, my1, mx2, my2, mconf, marea, msrc = m
             m_box = (mx1, my1, mx2, my2)
 
             dist_centers = math.hypot(cx - mcx, cy - mcy)
@@ -387,8 +446,9 @@ def detect_trees_in_polygon(vertices, zoom=19):
                     matched_idx = idx
 
         if matched_idx >= 0:
-            mcx, mcy, mx1, my1, mx2, my2, mconf = merged_trees[matched_idx]
+            mcx, mcy, mx1, my1, mx2, my2, mconf, marea, msrc = merged_trees[matched_idx]
             nconf = max(mconf, conf)
+            nsrc = "YOLO" if (msrc == "YOLO" or src_type == "YOLO") else "PEAK_RECOVERY"
 
             # Sommet de canopée le plus élevé (distance transform locale)
             sub_x1 = max(0, int(min(mx1, x1)))
@@ -420,8 +480,9 @@ def detect_trees_in_polygon(vertices, zoom=19):
             ny1 = max(0.0, ncy - rh)
             nx2 = min(float(W_mos), ncx + rw)
             ny2 = min(float(H_mos), ncy + rh)
+            narea = max(marea, area, int(np.count_nonzero(foliage_clean[int(ny1):int(ny2), int(nx1):int(nx2)])))
 
-            merged_trees[matched_idx] = (ncx, ncy, nx1, ny1, nx2, ny2, nconf)
+            merged_trees[matched_idx] = (ncx, ncy, nx1, ny1, nx2, ny2, nconf, narea, nsrc)
         else:
             # Recentrage exact sur l'apex du houppier (sommet de dist_smooth dans la boîte)
             sub_x1 = max(0, int(round(x1)))
@@ -449,20 +510,21 @@ def detect_trees_in_polygon(vertices, zoom=19):
             ny1 = max(0.0, cy - rh)
             nx2 = min(float(W_mos), cx + rw)
             ny2 = min(float(H_mos), cy + rh)
-            merged_trees.append((cx, cy, nx1, ny1, nx2, ny2, conf))
+            narea = max(area, int(np.count_nonzero(foliage_clean[int(ny1):int(ny2), int(nx1):int(nx2)])))
+            merged_trees.append((cx, cy, nx1, ny1, nx2, ny2, conf, narea, src_type))
 
     # C. Déduplication finale post-recentrage : garantit 1 seul cadre par arbre (jamais 2 points sur le même tronc)
     merged_trees.sort(key=lambda t: -t[6])
     unique_trees = []
     for t in merged_trees:
-        tcx, tcy, tx1, ty1, tx2, ty2, tconf = t
+        tcx, tcy, tx1, ty1, tx2, ty2, tconf, tarea, tsrc = t
         iy, ix = max(0, min(H_mos - 1, int(round(tcy)))), max(0, min(W_mos - 1, int(round(tcx))))
         d_apex = float(dist_smooth[iy, ix])
         apex_exg = float(np.mean(exg[max(0, iy-2):min(H_mos, iy+3), max(0, ix-2):min(W_mos, ix+3)]))
         if d_apex < 2.2 or apex_exg < 1.5:
-            continue # Rejette les ombres sur sol nu / terre brune (pas de chlorophylle)
+            continue  # Rejette les ombres sur sol nu / terre brune (pas de chlorophylle)
         if all(math.hypot(tcx - u[0], tcy - u[1]) >= 13.0 for u in unique_trees):
-            unique_trees.append(t)
+            unique_trees.append((tcx, tcy, tx1, ty1, tx2, ty2, tconf, tarea, tsrc, d_apex, apex_exg))
     merged_trees = unique_trees
 
     # Tri du Nord au Sud
@@ -495,10 +557,43 @@ def detect_trees_in_polygon(vertices, zoom=19):
     exg_med = float(np.median(parcel_exgs)) if parcel_exgs else 12.0
     exg_std = max(3.5, float(np.std(parcel_exgs)) if parcel_exgs else 5.0)
 
-    detected_trees = []
+    # Inférence batchée Stage-2 (YOLO11s-cls sur tous les houppiers détectés en une passe)
     h_model = get_health_model()
+    batched_cls_probs = [None] * len(merged_trees)
+    if h_model is not None:
+        try:
+            crops_128 = []
+            crop_indices = []
+            for i_tree, t in enumerate(merged_trees):
+                _, _, x1, y1, x2, y2, _, _, _, _, _ = t
+                c_patch = mosaic_gw[max(0, int(y1)):min(H_mos, int(y2)), max(0, int(x1)):min(W_mos, int(x2))]
+                if c_patch.size > 0 and c_patch.shape[0] >= 4 and c_patch.shape[1] >= 4:
+                    crops_128.append(cv2.resize(c_patch, (128, 128), interpolation=cv2.INTER_AREA))
+                    crop_indices.append(i_tree)
+            for b_start in range(0, len(crops_128), 64):
+                sub_crops = crops_128[b_start:b_start + 64]
+                sub_idxs = crop_indices[b_start:b_start + 64]
+                cls_results = h_model.predict(source=sub_crops, imgsz=128, batch=len(sub_crops), verbose=False)
+                for tree_i, cls_res in zip(sub_idxs, cls_results):
+                    raw_p = cls_res.probs.data.tolist()
+                    names_map = cls_res.names
+                    p_sain, p_stress, p_suspect = 0.34, 0.33, 0.33
+                    for k_idx, prob_v in enumerate(raw_p):
+                        cname = str(names_map.get(k_idx, "")).upper()
+                        if "SAIN" in cname or "HEALTH" in cname:
+                            p_sain = float(prob_v)
+                        elif "STRESS" in cname:
+                            p_stress = float(prob_v)
+                        elif "SUSPECT" in cname or "DISEASE" in cname or "PEACOCK" in cname:
+                            p_suspect = float(prob_v)
+                    batched_cls_probs[tree_i] = (p_sain, p_stress, p_suspect)
+        except Exception as cls_err:
+            print(f"[Health Batch Classifier Warning]: {cls_err}")
+            h_model = None
+
+    detected_trees = []
     for idx, t in enumerate(merged_trees, start=1):
-        cx, cy, x1, y1, x2, y2, conf = t
+        cx, cy, x1, y1, x2, y2, conf, tarea, tsrc, d_apex, apex_exg = t
 
         icx, icy = int(round(cx)), int(round(cy))
         # Fenêtre d'analyse spectrale du houppier
@@ -533,45 +628,74 @@ def detect_trees_in_polygon(vertices, zoom=19):
 
         crown_area_m2 = round(math.pi * ((diam_m / 2.0) ** 2), 1)
 
-        # Diagnostic de santé agronomique hybride (YOLO11s-cls sur image normalisée Gray-World + Z-score VARI/ExG)
-        if h_model is not None:
-            try:
-                crop_gw = mosaic_gw[max(0, int(y1)):min(H_mos, int(y2)), max(0, int(x1)):min(W_mos, int(x2))]
-                if crop_gw.size > 0:
-                    cls_res = h_model.predict(source=crop_gw, imgsz=128, verbose=False)[0]
-                    probs = cls_res.probs.data.tolist()  # [p_sain, p_stress, p_suspect]
-                    p_sain, p_stress, p_suspect = probs[0], probs[1], probs[2]
-                    # Correction anti-biais spectral : si vigueur foliaire locale forte (z_exg >= -0.35 et vari >= 0.02), ne pas classer suspect
-                    if z_exg >= -0.35 and vari >= 0.02 and p_sain + p_stress > 0.20:
-                        if p_sain >= p_stress or sub_exg >= 9.0:
-                            health, class_id = "SAIN", 0
-                            tree_conf = round(max(0.84, min(0.98, 0.55 * p_sain + 0.45 * min(1.0, max(0.0, (sub_exg + 5) / 30.0)))), 2)
-                        else:
-                            health, class_id = "STRESS", 1
-                            tree_conf = round(max(0.78, min(0.94, 0.6 * p_stress + 0.35)), 2)
-                    else:
-                        c_name = cls_res.names[cls_res.probs.top1].upper()
-                        health = "SAIN" if "SAIN" in c_name else ("STRESS" if "STRESS" in c_name else "SUSPECT")
-                        class_id = 0 if health == "SAIN" else (1 if health == "STRESS" else 2)
-                        tree_conf = round(float(cls_res.probs.top1conf), 2)
-                else:
-                    health, class_id, tree_conf = "SAIN", 0, 0.88
-            except Exception:
-                h_model = None
+        # Diagnostic de santé agronomique hybride + Quantification d'incertitude double
+        cls_tuple = batched_cls_probs[idx - 1]
+        raw_margin = 0.50
+        raw_top1 = 0.88
+        p_sain, p_stress, p_suspect = 0.85, 0.10, 0.05
 
-        if h_model is None:
-            if sub_exg >= 9.0 and gcc >= 0.352:
-                health = "SAIN"
-                class_id = 0
-                tree_conf = round(min(0.95, max(0.85, 0.82 + (sub_exg / 80.0) * 0.13)), 2)
-            elif sub_exg >= 2.0 and gcc >= 0.320:
-                health = "STRESS"
-                class_id = 1
-                tree_conf = round(min(0.90, max(0.79, 0.77 + (gcc - 0.320) * 3.5)), 2)
+        if cls_tuple is not None:
+            p_sain, p_stress, p_suspect = cls_tuple
+            sorted_p = sorted([p_sain, p_stress, p_suspect], reverse=True)
+            raw_top1 = sorted_p[0]
+            raw_margin = sorted_p[0] - sorted_p[1]
+
+            if z_exg >= -0.35 and vari >= 0.02 and (p_sain + p_stress) > 0.20:
+                if p_sain >= p_stress or sub_exg >= 9.0:
+                    health, class_id = "SAIN", 0
+                    health_conf = max(0.76, min(0.98, 0.55 * p_sain + 0.45 * min(1.0, max(0.0, (sub_exg + 5) / 30.0))))
+                else:
+                    health, class_id = "STRESS", 1
+                    health_conf = max(0.68, min(0.94, 0.60 * p_stress + 0.32))
             else:
-                health = "SUSPECT"
-                class_id = 2
-                tree_conf = round(min(0.88, max(0.74, 0.72 + max(0.0, sub_exg) * 0.05)), 2)
+                if p_sain >= p_stress and p_sain >= p_suspect:
+                    health, class_id, health_conf = "SAIN", 0, p_sain
+                elif p_stress >= p_sain and p_stress >= p_suspect:
+                    health, class_id, health_conf = "STRESS", 1, p_stress
+                else:
+                    health, class_id, health_conf = "SUSPECT", 2, p_suspect
+        else:
+            if sub_exg >= 9.0 and gcc >= 0.352:
+                health, class_id = "SAIN", 0
+                health_conf = min(0.95, max(0.82, 0.80 + (sub_exg / 80.0) * 0.13))
+            elif sub_exg >= 2.0 and gcc >= 0.320:
+                health, class_id = "STRESS", 1
+                health_conf = min(0.90, max(0.72, 0.74 + (gcc - 0.320) * 3.5))
+            else:
+                health, class_id = "SUSPECT", 2
+                health_conf = min(0.88, max(0.68, 0.70 + max(0.0, sub_exg) * 0.05))
+            raw_top1 = health_conf
+            raw_margin = 0.28 if abs(sub_exg - 9.0) > 2.5 and abs(sub_exg - 2.0) > 1.8 else 0.16
+
+        tree_conf_det = round(min(0.99, max(0.18, float(conf))), 2)
+        health_conf = round(float(health_conf), 2)
+        combined_conf = round(0.55 * tree_conf_det + 0.45 * health_conf, 2)
+
+        # Quantification explicite de l'incertitude (Arbre incertain vs Santé incertaine)
+        is_uncertain = False
+        uncertainty_type = "NONE"
+        uncertainty_reason = ""
+
+        if (tsrc == "YOLO" and conf < 0.32):
+            is_uncertain = True
+            uncertainty_type = "ARBRE_INCERTAIN"
+            uncertainty_reason = f"Confiance de détection modérée ({int(round(conf*100))}%) — jeune plant ou buisson limitrophe à vérifier sur place."
+        elif (tsrc == "PEAK_RECOVERY" and d_apex < 3.3):
+            is_uncertain = True
+            uncertainty_type = "ARBRE_INCERTAIN"
+            uncertainty_reason = f"Couronne détectée par pic morphologique (rayon foliaire étroit {diam_m} m) — confirmer qu'il s'agit bien d'un olivier."
+        elif tarea < 58 or apex_exg < 3.2:
+            is_uncertain = True
+            uncertainty_type = "ARBRE_INCERTAIN"
+            uncertainty_reason = "Surface foliaire réduite ou faible signal chlorophyllien — distinction olivier / végétation adventice incertaine."
+        elif raw_margin < 0.22 or raw_top1 < 0.60:
+            is_uncertain = True
+            uncertainty_type = "SANTE_INCERTAINE"
+            uncertainty_reason = f"Signature sanitaire ambiguë (marge inter-classes {int(round(raw_margin*100))}%) — transition possible entre deux états physiologiques."
+        elif (-0.55 <= z_exg <= -0.20) and abs(p_sain - p_stress) < 0.20:
+            is_uncertain = True
+            uncertainty_type = "SANTE_INCERTAINE"
+            uncertainty_reason = "Indice spectral Z-ExG intermédiaire entre vigueur normale (Sain) et début de stress hydrique."
 
         # Catégorie d'âge
         if diam_m < 3.8:
@@ -602,10 +726,15 @@ def detect_trees_in_polygon(vertices, zoom=19):
             "crownAreaM2": crown_area_m2,
             "health": health,
             "healthStatus": health,
-            "conf": round(tree_conf, 2),
-            "confidence": round(tree_conf, 2),
+            "conf": combined_conf,
+            "confidence": combined_conf,
+            "treeConfidence": tree_conf_det,
+            "healthConfidence": health_conf,
+            "isUncertain": is_uncertain,
+            "uncertaintyType": uncertainty_type,
+            "uncertaintyReason": uncertainty_reason,
             "ageCategory": age_cat,
-            "detectionEngine": "YOLOv8s-Atlas-Oliva"
+            "detectionEngine": "YOLO11s-Atlas-Oliva-v3"
         })
 
     return detected_trees
