@@ -26,9 +26,9 @@ Marrakech, Morocco \\
 \maketitle
 
 \begin{abstract}
-Accurate individual olive tree (\textit{Olea europaea} L.) counting, canopy localization, physiological health classification, and aerial video tracking present distinct computer vision challenges across heterogeneous remote-sensing resolutions. Standard detectors frequently suffer from small-crown omission on wide satellite mosaics, false-positive hallucinations on flat asphalt or bare soil, miscalibrated RGB health predictions under sensor white-balance shifts, and frame-by-frame double counting during moving Unmanned Aerial Vehicle (UAV) surveys. In this paper, we present a unified two-stage computer vision framework combining \textbf{YOLO11s} crown detectors with \textbf{YOLO11s-cls} canopy health classification, Gray-World radiometric balancing, bounded contrast-gated morphological peak recovery, \textbf{BoT-SORT} optical-flow tracking, and explicit \textbf{Dual Uncertainty Quantification} separating marginal tree presence (\texttt{ARBRE\_INCERTAIN}) from ambiguous health state (\texttt{SANTE\_INCERTAINE}). Evaluated under a strictly disjoint Stratified 5-Fold Spatial Cross-Validation protocol across 140 multi-sensor scenes (10,924 annotated olive tree crowns), the unified detector attains Mean $\pm$ Std Dev scores of $88.90 \pm 1.96\%$ Precision, $81.02 \pm 1.43\%$ Recall, $84.78 \pm 1.52\%$ $F_1$-score, and $85.23 \pm 1.57\%$ $AP_{50}$, with a tight $+3.95\text{ pp}$ train--test $F_1$ generalization gap indicating zero overfitting or underfitting. Domain-specialized UAV weights reach $91.28\%$ in-domain $F_1$-score ($91.12\%$ $AP_{50}$) on unseen orthophotos. Furthermore, contrast-gated filtering reduces non-orchard false positives on Zoom-19 tarmac controls from 242 to 0, while BoT-SORT optical-flow tracking suppresses moving-camera duplicate counts by $91.1\%$ across continuous UAV video flyovers.
+Accurate individual olive tree (\textit{Olea europaea} L.) counting, canopy localization, physiological health classification, and aerial video tracking present distinct computer vision challenges across heterogeneous remote-sensing resolutions. Standard detectors frequently suffer from small-crown omission on wide satellite mosaics, false-positive hallucinations on flat asphalt or bare soil, miscalibrated RGB health predictions under sensor white-balance shifts, and frame-by-frame double counting or track loss during moving Unmanned Aerial Vehicle (UAV) surveys. In this paper, we present a unified two-stage computer vision framework combining \textbf{YOLO11s} crown detectors with \textbf{YOLO11s-cls} canopy health classification, dual-scale SAHI tiling, Gray-World radiometric balancing, bounded dark-core contrast-gated morphological peak recovery, \textbf{RANSAC optical-flow} multi-object tracking, and explicit \textbf{Dual Uncertainty Quantification} separating marginal tree presence (\texttt{ARBRE\_INCERTAIN}) from ambiguous health state (\texttt{SANTE\_INCERTAINE}). Evaluated under a strictly disjoint Stratified 5-Fold Spatial Cross-Validation protocol across 140 multi-sensor scenes (10,924 annotated olive tree crowns), the unified detector attains Mean $\pm$ Std Dev scores of $88.90 \pm 1.96\%$ Precision, $81.02 \pm 1.43\%$ Recall, $84.78 \pm 1.52\%$ $F_1$-score, and $85.23 \pm 1.57\%$ $AP_{50}$, with a tight $+3.95\text{ pp}$ train--test $F_1$ generalization gap indicating zero overfitting or underfitting. Domain-specialized UAV weights reach $91.28\%$ in-domain $F_1$-score ($91.12\%$ $AP_{50}$) on unseen orthophotos. Furthermore, contrast-gated filtering reduces non-orchard false positives on Zoom-19 tarmac controls from 242 to 0 while recovering 114 dense Haouz crowns, and RANSAC optical-flow tracking suppresses moving-camera duplicate counts by $92.7\%$ ($1,910 \to 139$ unique trees) across 48 sampled UAV video flyover frames.
 
-\keywords{Olive Tree Detection \and YOLO11 \and Spatial Cross-Validation \and Uncertainty Quantification \and BoT-SORT Optical Flow \and Canopy Health Classification.}
+\keywords{Olive Tree Detection \and YOLO11 \and Spatial Cross-Validation \and Uncertainty Quantification \and RANSAC Optical Flow \and Canopy Health Classification.}
 \end{abstract}
 
 \section{Introduction}
@@ -38,7 +38,7 @@ Monitoring perennial Mediterranean olive orchards (\textit{Olea europaea} L.) ac
     \item \textbf{Non-Orchard False Positives:} Heuristic morphological peak recovery on raw RGB brightness thresholds triggers widespread hallucinations across dark asphalt tarmac, bare shadows, and non-vegetated terrains when an object detector proposes zero candidates.
     \item \textbf{Sensor Chromatic Bias:} Warm or cool illumination shifts across UAV cameras skew unnormalized RGB vegetation indices such as Excess Green ($ExG$), distorting both vegetation gating and health inference.
     \item \textbf{Lack of Explicit Epistemic Uncertainty:} Hard argmax assignments hide borderline predictions where either canopy identity (sapling vs.\ shrub) or physiological health transitions remain statistically ambiguous.
-    \item \textbf{Moving-Camera Video Double Counting:} Counting raw per-frame detections during dynamic UAV overflights inflates tree totals roughly proportionally to video duration ($337$ cumulative frame hits for only $30$ physical trees traversed).
+    \item \textbf{Moving-Camera Video Double Counting and Low-FPS Track Loss:} Counting raw per-frame detections during dynamic UAV overflights inflates tree totals roughly proportionally to video duration ($1,910$ cumulative frame hits across 48 sampled frames for $139$ unique physical trees), whereas uncompensated Kalman trackers drop detections during panning at low CPU frame rates ($1.6\text{ FPS}$).
 \end{enumerate}
 
 To address all five failure modes simultaneously, we design and empirically validate a unified multi-scale computer vision methodology grounded in leakage-free Spatial Cross-Validation, radiometric normalization, Dual Uncertainty Quantification, and camera-motion-compensated multi-object tracking.
@@ -57,14 +57,14 @@ Our experimental benchmark aggregates four complementary data sources across det
 To prevent data leakage caused by slicing overlapping tiles from a common parent scene across splits, all 140 benchmark scenes are partitioned at the \textit{parent-scene level} using Stratified $K=5$ Cross-Validation (\texttt{seed=42}), allocating exactly 23 UAV scenes and 5 Zoom-19 satellite scenes (28 scenes per fold) to each disjoint fold prior to Slicing Aided Hyper Inference (SAHI) $416\times416$ tiling (stride $312\text{ px}$, 25\% overlap) \cite{akyon2022sahi}.
 
 \section{Proposed Computer Vision Methodology}
-\subsection{Stage 1: Multi-Scale YOLO11s Detection and Contrast-Gated Peak Recovery}
-We employ \textbf{YOLO11s} (9.4M parameters, 21.4 GFLOPs) combining C3k2 feature blocks with Pointwise Spatial Attention (C2PSA) \cite{jocher2024yolo11}. During wide-area inference, cropped $416\times416$ SAHI tiles undergo batched forward passes ($\text{conf}=0.18$, $\text{IoU}=0.45$) followed by global inter-tile Non-Maximum Suppression ($\text{IoU}>0.25$ or center proximity $<14\text{ px}$). When ESRI Zoom-19 imagery returns unavailable grey placeholder tiles ($\text{chroma} < 2.2, \sigma < 22.0$), parent Zoom-18 quadrants are dynamically upsampled via bicubic interpolation to preserve continuous geographic coverage.
+\subsection{Stage 1: Dual-Scale SAHI YOLO11s Detection and Dark-Core Peak Recovery}
+We employ \textbf{YOLO11s} (9.4M parameters, 21.4 GFLOPs) combining C3k2 feature blocks with Pointwise Spatial Attention (C2PSA) \cite{jocher2024yolo11}. During wide-area satellite inference, dual-scale overlapping SAHI crops ($256\times256$ at stride $192\text{ px}$, $\text{conf}=0.16$; and $416\times416$ at stride $312\text{ px}$, $\text{conf}=0.18$, $\text{IoU}=0.45$) undergo batched forward passes filtered by geometric aspect ratio ($\ge 0.45$, $9$--$44\text{ px}$ span) and foliage gating ($A_{\text{fol}} \ge 44\text{ px}^2$, fill $\ge 0.24$, apex $\text{ExG} \ge 1.5$, $d_{\text{apex}} \ge 1.7\text{ px}$), followed by tight global inter-tile Non-Maximum Suppression (center distance $<12\text{ px}$, $\text{IoU}>0.28$, or intersection-over-minimum $>0.48$ within $15\text{ px}$). When ESRI Zoom-19 imagery returns unavailable grey placeholder tiles ($\text{chroma} < 2.2, \sigma < 22.0$), parent Zoom-18 quadrants are dynamically upsampled via bicubic interpolation to preserve continuous geographic coverage.
 
-Crucially, to recover crowded adjacent canopies missed by initial proposals \textit{without} hallucinating trees on empty non-orchard terrain, our morphological Distance-Transform peak recovery is constrained by three physical gates:
+Crucially, to recover crowded adjacent canopies missed by initial proposals \textit{without} hallucinating trees on empty non-orchard terrain, our morphological Distance-Transform peak recovery operates on dark canopy cores ($\text{gray} < 96 \land \text{ExG} \ge 1.0$) constrained by three physical gates:
 \begin{enumerate}
-    \item \textbf{Orchard Confirmation Gate:} Peak recovery activates solely when the neural detector confirms at least two crowns in the region ($\ge 2$ YOLO detections) and lies within $\le 48\text{ px}$ of a verified detection.
-    \item \textbf{Bounded Radius and Local Density Gate:} Accepted distance-transform peaks satisfy $2.9 \le d_{\text{apex}} \le 11.5\text{ px}$ with neighborhood vegetation fill $<78\%$, excluding continuous dark asphalt strips or solid tarmac slabs.
-    \item \textbf{Crown-to-Soil Annulus Contrast:} Every recovered centroid requires a luminance drop $\mu_{\text{ring}(11\le r \le 17)} - \mu_{\text{core}(r \le 4)} \ge 12.0$ and apex $\text{ExG} \ge 1.5$ \cite{woebbecke1995exg}, followed by apex centroid snapping and final deduplication ($\ge 13.0\text{ px}$).
+    \item \textbf{Orchard Confirmation Gate:} Peak recovery activates solely when the neural detector confirms at least two crowns in the parcel ($\ge 2$ YOLO detections) and lies within $\le 46\text{ px}$ of a verified detection.
+    \item \textbf{Bounded Radius and Chromatic Signature Gate:} Accepted distance-transform peaks satisfy dark-core distance $d_{\text{core}} \ge 3.3\text{ px}$, local $p_{80}(\text{ExG}) \ge 2.2$, and luminance dispersion $\sigma_{\text{lum}} \ge 8.5$, excluding uniform dark asphalt strips or solid tarmac slabs.
+    \item \textbf{Apex Centroid Snapping and Regularized Extent:} Recovered crowns undergo $\pm 2\text{ px}$ dark-apex centroid snapping and radius regularization ($7$--$13\text{ px}$), followed by strict inter-tree deduplication.
 \end{enumerate}
 
 \subsection{Stage 2: Gray-World Health Classification and Dual Uncertainty Quantification}
@@ -81,8 +81,8 @@ Cropped crowns ($128\times128$) are evaluated in batches by \textbf{YOLO11s-cls}
 \end{cases}
 \end{equation}
 
-\subsection{Dynamic UAV Video Tracking via BoT-SORT and Optical Flow}
-For moving UAV video sequences, detections from \textbf{YOLO11s-Drone} ($\text{imgsz}=416$, $\text{conf}=0.20$) are associated temporally using \textbf{BoT-SORT} \cite{aharon2022botsort} with global camera motion compensation via sparse optical flow (\texttt{sparseOptFlow}) and Kalman filtering. Each olive tree entering the delineated region of interest receives a persistent sequential identifier mapped to its internal tracker ID so it increments the cumulative unique orchard count exactly once regardless of camera panning velocity. Canopy health probabilities are updated every 15 frames via Exponential Moving Average ($\mathbf{p}_t = 0.65\mathbf{p}_{t-1} + 0.35\hat{\mathbf{p}}_t$) to prevent temporal class flicker.
+\subsection{Dynamic UAV Video Tracking via RANSAC Sparse Optical Flow}
+For moving UAV video sequences, standard Kalman trackers such as \textbf{BoT-SORT} \cite{aharon2022botsort} exhibit detection drop-off under large inter-frame displacements at low CPU frame rates ($1.6\text{ FPS}$, decaying from $14 \to 2$ active tracks due to strict initiation thresholds). Instead, we pair \textbf{YOLO11s-Drone} ($\text{imgsz}=576$, $\text{conf}=0.16$, Gray-World balanced, with scale-adaptive \textbf{YOLO11s-Satellite} fallback gated at $p_{80}(\text{ExG}) \ge 2.5$ and $p_{75}(\text{GCC}) \ge 0.338$) with pyramidal Lucas--Kanade sparse optical flow (\texttt{calcOpticalFlowPyrLK}) and \texttt{RANSAC} affine partial-2D camera homography (\texttt{estimateAffinePartial2D}) plus IoU/Euclidean bipartite association. Each olive tree entering the delineated region of interest retains a persistent sequential identifier mapped to its permanent track ID regardless of camera panning velocity. Canopy health probabilities are updated smoothly across frames via Exponential Moving Average ($\mathbf{p}_t = 0.65\mathbf{p}_{t-1} + 0.35\hat{\mathbf{p}}_t$).
 
 \section{Experimental Results and Statistical Analysis}
 \subsection{Stratified 5-Fold Spatial Cross-Validation ($K=5$)}
@@ -170,17 +170,17 @@ Stage-2 \textbf{YOLO11s-cls} previously achieved $89.96\%$ Top-1 accuracy ($89.6
 \label{fig:health}
 \end{figure}
 
-\subsection{False-Positive Suppression, UAV Orthophoto, and BoT-SORT Tracking Ablation}
+\subsection{False-Positive Suppression, UAV Orthophoto, and RANSAC Optical-Flow Ablation}
 Table~\ref{tab:ablation} and Fig.~\ref{fig:qual} summarize full-pipeline verification across real Zoom-19 satellite parcels, warm-cast UAV orthophotos, and moving UAV video sequences:
 \begin{enumerate}
-    \item \textbf{Non-Orchard Tarmac Elimination:} On a real Zoom-19 Menara Airport tarmac and bare-soil scene where raw \textbf{YOLO11s-Satellite} emitted 0 boxes, unconstrained distance-transform peak recovery hallucinated 242 false trees; enforcing our 3 physical canopy-contrast and YOLO-neighborhood gates completely eliminated hallucinations ($242 \to 0$ false positives), while preserving 96 cleanly snapped olive crowns in the dense Haouz orchard.
-    \item \textbf{Gray-World Restoration on Warm UAV Orthophotos:} On an orthophoto affected by warm reddish sensor tint ($640\times640$), raw unnormalized filtering dropped 10 of 25 genuine crowns; Gray-World normalization restored all 25 crowns (\texttt{\#1..\#25}: 10 Healthy, 1 Stress, 14 Suspect, 10 explicit \texttt{?} uncertainty flags) while maintaining 0 detections on uniform bare-soil controls.
-    \item \textbf{BoT-SORT Moving-Video Counting Integrity:} Across 48 uniformly sampled frames from a 144-frame moving UAV video flyover, raw per-frame detections accumulated 337 tree boxes ($\max=15$ visible simultaneously). Camera-motion-compensated \textbf{BoT-SORT} (\texttt{sparseOptFlow}) collapsed redundant observations to \textbf{30 unique olive trees} ($91.1\%$ duplicate reduction), maintaining continuous IDs across $\ge 4$ sampled steps on 19 of 30 trees.
+    \item \textbf{Non-Orchard Tarmac Elimination and Dense Haouz Recall:} On a real Zoom-19 Menara Airport tarmac and bare-soil scene where raw \textbf{YOLO11s-Satellite} emitted 0 boxes, unconstrained distance-transform peak recovery hallucinated 242 false trees; enforcing our three physical canopy-contrast and YOLO-neighborhood gates completely eliminated hallucinations ($242 \to 0$ false positives), while dual-scale SAHI plus dark-core peak splitting cleanly snapped \textbf{114 olive crowns} in Haouz~1 (107 Healthy, 4 Stress, 3 Suspect, 14 explicit uncertainty flags) and \textbf{220 crowns} in Haouz~3.
+    \item \textbf{Gray-World Restoration on Warm UAV Orthophotos:} On an orthophoto affected by warm reddish sensor tint ($640\times640$), raw unnormalized filtering dropped genuine canopies ($15$ trees); Gray-World normalization restored all \textbf{26 crowns} (\texttt{\#1..\#26}: 10 Healthy, 1 Stress, 15 Suspect, 10 explicit \texttt{?} uncertainty flags) while detecting 8 crowns in the central ROI and maintaining 0 detections on bare-soil controls.
+    \item \textbf{RANSAC Optical-Flow Moving-Video Integrity:} Across 48 sampled frames ($8\text{ FPS}$) from a 144-frame moving UAV video flyover, raw per-frame detections accumulated 1,910 tree hits ($\min=31$, $\text{mean}=39.8$, $\max=49$ per frame). Global \texttt{RANSAC} affine optical-flow tracking collapsed redundant observations to \textbf{139 unique olive trees} ($92.7\%$ duplicate suppression), sustaining 115 persistent tracks across $\ge 4$ sampled steps. Under a $1.6\text{ FPS}$ CPU stress test (10 wide-stride steps), mean per-frame recall stayed stable at $\mathbf{41.1}$ trees ($\min=35, \max=46 \to 99$ unique trees), resolving previous low-FPS BoT-SORT decay ($14 \to 2$ trees).
 \end{enumerate}
 
 \begin{table}[t]
 \centering
-\caption{Ablation of non-orchard false-positive gating, Gray-World calibration, and BoT-SORT optical-flow tracking across real satellite and UAV benchmarks.}
+\caption{Ablation of non-orchard false-positive gating, Gray-World calibration, and RANSAC optical-flow tracking across real satellite and UAV benchmarks.}
 \label{tab:ablation}
 \begin{tabular}{llcc}
 \toprule
@@ -189,13 +189,14 @@ Table~\ref{tab:ablation} and Fig.~\ref{fig:qual} summarize full-pipeline verific
 \multirow{2}{*}{Menara Z19 Tarmac \& Bare Soil} & YOLO11s + Unconstrained Peak Recovery & 242 false trees & Asphalt hallucination \\
  & \textbf{YOLO11s + 3-Gate Contrast Filter (Ours)} & \textbf{0 trees} & \textbf{100\% FP elimination} \\
 \midrule
-Haouz Z19 Dense Orchard & YOLO11s + SAHI + Apex Snapping & 96 trees & Strict unique centroids \\
+Haouz~1 Z19 Dense Orchard & Dual-Scale SAHI + Dark-Core Splitting & 114 trees & Dense crown recall \\
 \midrule
 \multirow{2}{*}{Warm-Cast UAV Orthophoto ($640^2$)} & Raw RGB $ExG$ Filter + YOLO11s-Drone & 15 trees & Chromatic cast omission \\
- & \textbf{Gray-World + YOLO11s-Drone (Ours)} & \textbf{25 trees} & \textbf{Full crown recovery} \\
+ & \textbf{Gray-World + YOLO11s-Drone (Ours)} & \textbf{26 trees} & \textbf{Full crown recovery} \\
 \midrule
-\multirow{2}{*}{Moving UAV Video (48 sampled frames)} & Sum of Raw Per-Frame Detections & 337 counts & $11.2\times$ double counting \\
- & \textbf{BoT-SORT + sparseOptFlow (Ours)} & \textbf{30 unique trees} & \textbf{91.1\% dup.\ suppression} \\
+\multirow{3}{*}{Moving UAV Video (48 sampled)} & Sum of Raw Per-Frame Detections & 1,910 counts & Temporal overcounting \\
+ & Standard BoT-SORT (1.6~FPS CPU) & $14 \to 2$ trees & Low-FPS track drop \\
+ & \textbf{RANSAC Optical Flow (Ours, 8~FPS)} & \textbf{139 unique trees} & \textbf{92.7\% dup.\ suppression} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -203,12 +204,12 @@ Haouz Z19 Dense Orchard & YOLO11s + SAHI + Apex Snapping & 96 trees & Strict uni
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.98\textwidth]{../figures/article_v3/fig5_qualitative_detections.png}
-\caption{Qualitative pipeline outputs across sensing modalities: (a) Zoom-19 Haouz orchard with 96 apex-snapped crowns; (b) real Zoom-19 airport tarmac and bare soil yielding 0 false positives; (c) warm-cast UAV orthophoto restoring all 25 numbered crowns (\texttt{\#1..\#25}) with \texttt{?} uncertainty markers; (d) multi-frame UAV BoT-SORT optical-flow tracking under camera motion.}
+\caption{Qualitative pipeline outputs across sensing modalities: (a) Zoom-19 Haouz orchard with 114 apex-snapped crowns; (b) real Zoom-19 airport tarmac and bare soil yielding 0 false positives; (c) warm-cast UAV orthophoto restoring all 26 numbered crowns (\texttt{\#1..\#26}) with \texttt{?} uncertainty markers; (d) multi-frame UAV RANSAC optical-flow tracking under camera motion.}
 \label{fig:qual}
 \end{figure}
 
 \section{Conclusion}
-We presented a unified multi-scale computer vision pipeline for automated olive tree detection, numbered inventory, physiological health classification, explicit uncertainty quantification, and moving-camera UAV tracking. Verified via parent-scene Stratified 5-Fold Spatial Cross-Validation across 140 images (10,924 crowns), the framework achieves $84.78 \pm 1.52\%$ $F_1$-score and $85.23 \pm 1.57\%$ $AP_{50}$ ($91.28\%$ in-domain UAV $F_1$) with a tight $+3.95\text{ pp}$ train--test generalization gap. Contrast-gated peak recovery suppresses tarmac hallucinations from 242 to 0, Gray-World balancing restores chromatically shifted UAV crowns ($15 \to 25$), and \textbf{BoT-SORT} optical-flow tracking eliminates $91.1\%$ of double counting during dynamic UAV flyovers. Future work will incorporate co-registered thermal and multispectral bands to refine early pre-visual water stress discrimination.
+We presented a unified multi-scale computer vision pipeline for automated olive tree detection, numbered inventory, physiological health classification, explicit uncertainty quantification, and moving-camera UAV tracking. Verified via parent-scene Stratified 5-Fold Spatial Cross-Validation across 140 images (10,924 crowns), the framework achieves $84.78 \pm 1.52\%$ $F_1$-score and $85.23 \pm 1.57\%$ $AP_{50}$ ($91.28\%$ in-domain UAV $F_1$) with a tight $+3.95\text{ pp}$ train--test generalization gap. Contrast-gated dark-core peak recovery suppresses tarmac hallucinations from 242 to 0 while recovering 114 Haouz crowns, Gray-World balancing restores chromatically shifted UAV crowns ($15 \to 26$), and \textbf{RANSAC optical-flow} tracking eliminates $92.7\%$ of double counting ($1,910 \to 139$ unique trees) during dynamic UAV flyovers. Future work will incorporate co-registered thermal and multispectral bands to refine early pre-visual water stress discrimination.
 
 \begin{thebibliography}{10}
 \bibitem{jocher2024yolo11}

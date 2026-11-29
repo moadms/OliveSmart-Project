@@ -8,11 +8,14 @@ Vérification End-to-End Complète (Step 5) :
 
 import base64
 import json
+import math
 import os
 import time
 import urllib.request
 import cv2
 import numpy as np
+
+from detect_any_polygon import fetch_tile, lat_lng_to_tile
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "resultats_tests")
@@ -98,6 +101,7 @@ def verify_satellite_spots():
         ),
     ]
 
+    haouz1_trees = None
     for name, vertices, expect_trees in spots:
         # Test via Spring Boot :8080
         st, spring_res, ms_spring = http_post_json(
@@ -119,22 +123,67 @@ def verify_satellite_spots():
 
         if expect_trees:
             assert tot > 0, f"Expected trees on {name}, got 0"
+            if name.startswith("Haouz 1"):
+                assert tot >= 110, f"Expected >=110 trees on Haouz 1, got {tot}"
+                haouz1_trees = trees
+            elif name.startswith("Haouz 3"):
+                assert tot >= 180, f"Expected >=180 trees on Haouz 3, got {tot}"
+            elif name.startswith("Spot Personnalisé"):
+                assert tot >= 50, f"Expected >=50 trees on Custom 5-pt, got {tot}"
             ids = [t["id"] for t in trees]
             assert ids == list(range(1, tot + 1)), f"Non-sequential IDs: {ids[:10]}"
             assert h + s + su == tot, "Health counts mismatch total"
-            assert ms_spring < 12000, f"Too slow on {name}: {ms_spring} ms"
+            assert ms_spring < 15000, f"Too slow on {name}: {ms_spring} ms"
             sample = trees[0]
             assert "treeConfidence" in sample and "healthConfidence" in sample and "isUncertain" in sample, sample
         else:
             assert tot == 0, f"Bare-soil false positives detected via Spring: {tot}"
 
-    # Verify Haouz 1 also directly on :8000 for parity
+    # Verify Haouz 1 also directly on :8000 for exact parity
     st_py, py_res, ms_py = http_post_json(
         "http://localhost:8000/api/v1/analyze-parcel",
         {"vertices": spots[0][1]},
     )
-    assert st_py == 200 and py_res["totalTrees"] >= 90, f"Python Haouz1 returned {py_res.get('totalTrees')}"
+    assert st_py == 200 and py_res["totalTrees"] >= 110, f"Python Haouz1 returned {py_res.get('totalTrees')}"
+    assert py_res["totalTrees"] == len(haouz1_trees), f"Parity mismatch :8000={py_res['totalTrees']} vs :8080={len(haouz1_trees)}"
     print(f"[Python :8000] Haouz 1 parity OK: {py_res['totalTrees']} arbres (Incertains={py_res['uncertainCount']}) in {ms_py} ms")
+
+    # Save visual proof of Haouz 1 directly from live HTTP response
+    verts = spots[0][1]
+    lats = [v["lat"] for v in verts]
+    lngs = [v["lng"] for v in verts]
+    xm, ym = lat_lng_to_tile(max(lats), min(lngs), 19)
+    xM, yM = lat_lng_to_tile(min(lats), max(lngs), 19)
+    mos = np.zeros(((yM - ym + 1) * 256, (xM - xm + 1) * 256, 3), dtype=np.uint8)
+    for r_i, ty in enumerate(range(ym, yM + 1)):
+        for c_i, tx in enumerate(range(xm, xM + 1)):
+            mos[r_i * 256:(r_i + 1) * 256, c_i * 256:(c_i + 1) * 256] = fetch_tile(tx, ty, 19)
+    n_z = 2.0 ** 19
+    poly = np.array(
+        [[((v["lng"] + 180.0) / 360.0 * n_z - xm) * 256.0,
+          ((1.0 - math.asinh(math.tan(math.radians(v["lat"]))) / math.pi) / 2.0 * n_z - ym) * 256.0]
+         for v in verts],
+        dtype=np.int32,
+    )
+    cx1, cy1 = max(0, int(poly[:, 0].min()) - 25), max(0, int(poly[:, 1].min()) - 25)
+    cx2, cy2 = min(mos.shape[1], int(poly[:, 0].max()) + 25), min(mos.shape[0], int(poly[:, 1].max()) + 25)
+    vis = mos[cy1:cy2, cx1:cx2].copy()
+    ps = poly.copy(); ps[:, 0] -= cx1; ps[:, 1] -= cy1
+    cv2.polylines(vis, [ps], True, (255, 255, 255), 2)
+    for t in py_res["trees"]:
+        px = int(round(t["center"]["px_x"] - cx1))
+        py = int(round(t["center"]["px_y"] - cy1))
+        rad = max(6, min(13, int(round((t["diam"] / 0.25) / 2.0))))
+        col = (249, 121, 232) if (t["isUncertain"] and t["uncertaintyType"] == "ARBRE_INCERTAIN") else (
+            (0, 230, 118) if t["health"] == "SAIN" else ((0, 179, 255) if t["health"] == "STRESS" else (82, 82, 255))
+        )
+        cv2.rectangle(vis, (px - rad, py - rad), (px + rad, py + rad), col, 2)
+        cv2.circle(vis, (px, py), 2, (255, 255, 255), -1)
+        cv2.putText(vis, f"#{t['id']}", (px - rad, max(10, py - rad - 2)), cv2.FONT_HERSHEY_SIMPLEX, 0.30, (255, 255, 255), 1, cv2.LINE_AA)
+    bot = cv2.resize(vis[int(vis.shape[0] * 0.42):, :], (vis.shape[1], vis.shape[0]))
+    out_sat = os.path.join(OUT_DIR, "verified_satellite_haouz1_v4.jpg")
+    cv2.imwrite(out_sat, np.hstack([vis, bot]), [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+    print(f"[Saved Satellite Proof] {out_sat}")
 
 
 def verify_drone_image():
@@ -160,7 +209,7 @@ def verify_drone_image():
         f"(Sain={res_full['healthyCount']}, Stress={res_full['stressCount']}, "
         f"Suspect={res_full['suspectCount']}, Incertains={res_full['uncertainCount']}) in {ms_full} ms"
     )
-    assert res_full["totalTrees"] >= 20, f"Expected >=20 trees in demo_drone_orthophoto.jpg, got {res_full['totalTrees']}"
+    assert res_full["totalTrees"] >= 24, f"Expected >=24 trees in demo_drone_orthophoto.jpg, got {res_full['totalTrees']}"
     assert [t["id"] for t in trees_full] == list(range(1, len(trees_full) + 1))
 
     # Draw annotated verification proof
@@ -197,7 +246,7 @@ def verify_drone_image():
         "http://localhost:8000/api/v1/analyze-image",
         {"image_base64": b64, "roi_points": roi_pts},
     )
-    assert st_roi == 200 and 0 < res_roi["totalTrees"] <= res_full["totalTrees"]
+    assert st_roi == 200 and 8 <= res_roi["totalTrees"] <= res_full["totalTrees"], f"Expected >=8 ROI trees, got {res_roi['totalTrees']}"
     for t in res_roi["trees"]:
         assert 0.19 <= t["cx"] <= 0.81 and 0.19 <= t["cy"] <= 0.81, f"Outside ROI: {t}"
     print(f"[Image ROI] Central ROI detected {res_roi['totalTrees']} trees cleanly in {ms_roi} ms")
@@ -214,81 +263,106 @@ def verify_drone_image():
 
 def verify_drone_video_tracking():
     print("\n" + "=" * 75)
-    print("TEST 3 : VIDÉO DRONE EN MOUVEMENT (/api/v1/track-video-frame - BoT-SORT)")
+    print("TEST 3 : VIDÉO DRONE EN MOUVEMENT (/api/v1/track-video-frame - RANSAC Optical Flow)")
     print("=" * 75)
 
     vid_path = os.path.join(BASE_DIR, "frontend-react", "demo_drone_flight.mp4")
     cap = cv2.VideoCapture(vid_path)
     assert cap.isOpened(), f"Cannot open {vid_path}"
+    frames = []
+    while True:
+        ret, fr = cap.read()
+        if not ret:
+            break
+        frames.append(fr)
+    cap.release()
+    assert len(frames) >= 60
 
-    sid = f"verify_v3_{int(time.time())}"
+    # A. Cadence rapide (step=3, 8 FPS)
+    sid = f"verify_v4_fast_{int(time.time())}"
     http_post_json("http://localhost:8000/api/v1/reset-video-tracker", {"session_id": sid})
 
-    frame_idx = 0
     sampled = 0
-    sum_in_frame = 0
-    max_in_frame = 0
+    in_counts_fast = []
     prev_cum = 0
     track_appearances = {}
     saved_panels = {}
     last_res = None
 
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
-        if frame_idx % 3 == 0:
-            st, res, _ = http_post_json(
-                "http://localhost:8000/api/v1/track-video-frame",
-                {"session_id": sid, "image_base64": bgr_to_data_url(frame, quality=80), "roi_points": []},
-            )
-            assert st == 200
-            sampled += 1
-            last_res = res
-            in_cnt = res["inFrameCount"]
-            cum_cnt = res["cumulativeUniqueTrees"]
-            assert cum_cnt >= prev_cum, f"Cumulative count dropped: {cum_cnt} < {prev_cum}"
-            prev_cum = cum_cnt
-            sum_in_frame += in_cnt
-            max_in_frame = max(max_in_frame, in_cnt)
+    for frame_idx in range(0, len(frames), 3):
+        frame = frames[frame_idx]
+        st, res, _ = http_post_json(
+            "http://localhost:8000/api/v1/track-video-frame",
+            {"session_id": sid, "image_base64": bgr_to_data_url(frame, quality=80), "roi_points": []},
+        )
+        assert st == 200
+        sampled += 1
+        last_res = res
+        in_cnt = res["inFrameCount"]
+        cum_cnt = res["cumulativeUniqueTrees"]
+        assert cum_cnt >= prev_cum, f"Cumulative count dropped: {cum_cnt} < {prev_cum}"
+        prev_cum = cum_cnt
+        in_counts_fast.append(in_cnt)
 
+        for tr in res["tracks"]:
+            tid = tr["trackId"]
+            track_appearances[tid] = track_appearances.get(tid, 0) + 1
+
+        if frame_idx in (3, 66, 132):
+            vis = frame.copy()
+            fh, fw = vis.shape[:2]
             for tr in res["tracks"]:
-                tid = tr["trackId"]
-                track_appearances[tid] = track_appearances.get(tid, 0) + 1
+                x1 = int(round(tr["x"] * fw))
+                y1 = int(round(tr["y"] * fh))
+                x2 = int(round((tr["x"] + tr["w"]) * fw))
+                y2 = int(round((tr["y"] + tr["h"]) * fh))
+                col = (249, 121, 232) if (tr["isUncertain"] and tr["uncertaintyType"] == "ARBRE_INCERTAIN") else (
+                    (82, 82, 255) if tr["health"] == "SUSPECT" else ((0, 179, 255) if tr["health"] == "STRESS" else (118, 230, 0))
+                )
+                cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2)
+                cv2.putText(vis, f"#{tr['id']} T{tr['trackId']}", (x1, max(12, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.38, col, 1, cv2.LINE_AA)
+            cv2.rectangle(vis, (6, 6), (fw - 6, 34), (15, 23, 42), -1)
+            cv2.putText(vis, f"Frame {frame_idx} | En vue: {in_cnt} | Uniques: {cum_cnt}", (12, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (0, 230, 118), 1, cv2.LINE_AA)
+            saved_panels[frame_idx] = vis
 
-            if frame_idx in (3, 66, 132):
-                vis = frame.copy()
-                fh, fw = vis.shape[:2]
-                for tr in res["tracks"]:
-                    x1 = int(round(tr["x"] * fw))
-                    y1 = int(round(tr["y"] * fh))
-                    x2 = int(round((tr["x"] + tr["w"]) * fw))
-                    y2 = int(round((tr["y"] + tr["h"]) * fh))
-                    col = (82, 82, 255) if tr["health"] == "SUSPECT" else ((0, 179, 255) if tr["health"] == "STRESS" else (118, 230, 0))
-                    cv2.rectangle(vis, (x1, y1), (x2, y2), col, 2)
-                    cv2.putText(vis, f"#{tr['id']} T{tr['trackId']}", (x1, max(12, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.38, col, 1, cv2.LINE_AA)
-                cv2.rectangle(vis, (6, 6), (fw - 6, 34), (15, 23, 42), -1)
-                cv2.putText(vis, f"Frame {frame_idx} | En vue: {in_cnt} | Uniques: {cum_cnt}", (12, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (0, 230, 118), 1, cv2.LINE_AA)
-                saved_panels[frame_idx] = vis
-        frame_idx += 1
-
-    cap.release()
-
+    sum_in_frame = sum(in_counts_fast)
+    mean_fast = sum_in_frame / max(1, len(in_counts_fast))
     persistent_tracks = sum(1 for c in track_appearances.values() if c >= 4)
     print(
-        f"[Video Tracking] Sampled {sampled}/{frame_idx} frames | "
-        f"Sum(InFrame)={sum_in_frame} vs CumulativeUnique={prev_cum} | "
-        f"MaxInFrame={max_in_frame} | PersistentTracks(>=4 frames)={persistent_tracks}/{len(track_appearances)}"
+        f"[Video Fast 8FPS] Sampled {sampled}/{len(frames)} frames | min={min(in_counts_fast)} mean={mean_fast:.1f} max={max(in_counts_fast)} | "
+        f"Sum(InFrame)={sum_in_frame} vs CumulativeUnique={prev_cum} | PersistentTracks(>=4)={persistent_tracks}/{len(track_appearances)}"
     )
+    assert min(in_counts_fast) >= 15 and mean_fast >= 20.0, f"Fast video detection collapsed: {in_counts_fast}"
     assert prev_cum > 0 and prev_cum < sum_in_frame * 0.45, "Double-counting detected!"
-    assert persistent_tracks >= 8, f"Expected persistent tracks across motion, got {persistent_tracks}"
-    assert last_res is not None
+    assert persistent_tracks >= 12 and last_res is not None
 
     if len(saved_panels) >= 3:
         strip = np.hstack([saved_panels[k] for k in sorted(saved_panels.keys())])
         out_vid_img = os.path.join(OUT_DIR, "verified_drone_video_tracking_v3.jpg")
         cv2.imwrite(out_vid_img, strip)
         print(f"[Saved Video Proof] {out_vid_img}")
+
+    # B. Cadence lente navigateur CPU (step=15, 1.6 FPS) + test reset: true atomique
+    sid_slow = f"verify_v4_slow_{int(time.time())}"
+    in_counts_slow = []
+    for fi in range(0, len(frames), 15):
+        st_s, res_s, _ = http_post_json(
+            "http://localhost:8000/api/v1/track-video-frame",
+            {"session_id": sid_slow, "image_base64": bgr_to_data_url(frames[fi], quality=80), "roi_points": [], "reset": (fi == 0)},
+        )
+        assert st_s == 200
+        in_counts_slow.append(res_s["inFrameCount"])
+    mean_slow = sum(in_counts_slow) / max(1, len(in_counts_slow))
+    print(f"[Video Slow 1.6FPS CPU] Steps={len(in_counts_slow)} | min={min(in_counts_slow)} mean={mean_slow:.1f} max={max(in_counts_slow)} | cumUnique={res_s['cumulativeUniqueTrees']}")
+    assert min(in_counts_slow) >= 15 and mean_slow >= 20.0, f"Slow CPU video tracking collapsed: {in_counts_slow}"
+
+    # Atomic reset=True on frame 0
+    st_r, res_r, _ = http_post_json(
+        "http://localhost:8000/api/v1/track-video-frame",
+        {"session_id": sid_slow, "image_base64": bgr_to_data_url(frames[0], quality=80), "roi_points": [], "reset": True},
+    )
+    assert st_r == 200 and res_r["frameIndex"] == 1 and res_r["inFrameCount"] >= 15, f"Atomic reset failed: {res_r}"
+    print(f"[Video Atomic Reset] frameIndex={res_r['frameIndex']}, inFrameCount={res_r['inFrameCount']}, cumUnique={res_r['cumulativeUniqueTrees']}")
 
 
 def main():

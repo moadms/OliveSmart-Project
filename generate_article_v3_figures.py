@@ -680,9 +680,6 @@ def render_satellite_tile_mosaic(vertices, zoom=19):
 
 def make_fig5_qualitative():
     cache_p = os.path.join(FIG_DIR, "fig5_sat_cache.json")
-    with open(cache_p, "r", encoding="utf-8") as f:
-        sat_cache = json.load(f)
-
     v_haouz = [
         {"lat": 31.63443, "lng": -7.96550},
         {"lat": 31.63455, "lng": -7.96510},
@@ -691,30 +688,56 @@ def make_fig5_qualitative():
         {"lat": 31.63290, "lng": -7.96500},
         {"lat": 31.63380, "lng": -7.96530},
     ]
-    mos_h, poly_h = render_satellite_tile_mosaic(v_haouz)
-    trees_h = sat_cache["haouz"].get("trees", [])
-    vis_h = mos_h.copy()
-    cv2.polylines(vis_h, [poly_h], True, (255, 255, 255), 2)
-    for t in trees_h:
-        cx_px = int(round(t["center"]["px_x"]))
-        cy_px = int(round(t["center"]["px_y"]))
-        col = (0, 230, 118) if t["health"] == "SAIN" else ((0, 179, 255) if t["health"] == "STRESS" else (82, 82, 255))
-        if t.get("isUncertain") and t.get("uncertaintyType") == "ARBRE_INCERTAIN":
-            col = (249, 121, 232)
-        cv2.rectangle(vis_h, (cx_px - 9, cy_px - 9), (cx_px + 9, cy_px + 9), col, 2)
-        cv2.circle(vis_h, (cx_px, cy_px), 2, (255, 255, 255), -1)
-    xs, ys = poly_h[:, 0], poly_h[:, 1]
-    pad = 40
-    vis_h_crop = vis_h[max(0, ys.min()-pad):min(vis_h.shape[0], ys.max()+pad), max(0, xs.min()-pad):min(vis_h.shape[1], xs.max()+pad)]
-
     v_menara = [
         {"lat": 31.60750, "lng": -8.03200},
         {"lat": 31.60750, "lng": -8.03050},
         {"lat": 31.60650, "lng": -8.03050},
         {"lat": 31.60650, "lng": -8.03200},
     ]
+
+    if os.path.exists(cache_p):
+        with open(cache_p, "r", encoding="utf-8") as f:
+            sat_cache = json.load(f)
+        trees_h = sat_cache.get("haouz", {}).get("trees", [])
+        trees_m = sat_cache.get("menara", {}).get("trees", [])
+    else:
+        try:
+            def _post_parcel(verts):
+                body = json.dumps({"vertices": verts}).encode("utf-8")
+                req = urllib.request.Request(
+                    "http://localhost:8000/api/v1/analyze-parcel",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode("utf-8")).get("trees", [])
+            trees_h = _post_parcel(v_haouz)
+            trees_m = _post_parcel(v_menara)
+        except Exception:
+            from detect_any_polygon import detect_trees_in_polygon
+            res_h = detect_trees_in_polygon(v_haouz)
+            res_m = detect_trees_in_polygon(v_menara)
+            trees_h = res_h if isinstance(res_h, list) else res_h.get("trees", [])
+            trees_m = res_m if isinstance(res_m, list) else res_m.get("trees", [])
+
+    mos_h, poly_h = render_satellite_tile_mosaic(v_haouz)
+    vis_h = mos_h.copy()
+    cv2.polylines(vis_h, [poly_h], True, (255, 255, 255), 2)
+    for t in trees_h:
+        cx_px = int(round(t["center"]["px_x"]))
+        cy_px = int(round(t["center"]["px_y"]))
+        rad = max(6, min(12, int(round((t.get("diam", 4.5) / 0.25) / 2.0))))
+        col = (0, 230, 118) if t["health"] == "SAIN" else ((0, 179, 255) if t["health"] == "STRESS" else (82, 82, 255))
+        if t.get("isUncertain") and t.get("uncertaintyType") == "ARBRE_INCERTAIN":
+            col = (249, 121, 232)
+        cv2.rectangle(vis_h, (cx_px - rad, cy_px - rad), (cx_px + rad, cy_px + rad), col, 2)
+        cv2.circle(vis_h, (cx_px, cy_px), 2, (255, 255, 255), -1)
+    xs, ys = poly_h[:, 0], poly_h[:, 1]
+    pad = 40
+    vis_h_crop = vis_h[max(0, ys.min()-pad):min(vis_h.shape[0], ys.max()+pad), max(0, xs.min()-pad):min(vis_h.shape[1], xs.max()+pad)]
+
     mos_m, poly_m = render_satellite_tile_mosaic(v_menara)
-    trees_m = sat_cache.get("menara", {}).get("trees", [])
     vis_m = mos_m.copy()
     cv2.polylines(vis_m, [poly_m], True, (0, 255, 255), 3)
     xm_min, ym_min = poly_m[:, 0].min(), poly_m[:, 1].min()
@@ -728,8 +751,8 @@ def make_fig5_qualitative():
     panels = [
         (axes[0, 0], cv2.cvtColor(vis_h_crop, cv2.COLOR_BGR2RGB), f"(a) Zoom-19 Satellite (Haouz Orchard): {len(trees_h)} Apex-Snapped Crowns"),
         (axes[0, 1], cv2.cvtColor(vis_m_crop, cv2.COLOR_BGR2RGB), f"(b) Zoom-19 Tarmac & Bare-Soil Control: {len(trees_m)} False Positives"),
-        (axes[1, 0], cv2.cvtColor(img_c, cv2.COLOR_BGR2RGB), "(c) UAV Orthophoto: Numbered #1..#25 + Hybrid Health & Uncertainty"),
-        (axes[1, 1], cv2.cvtColor(img_d, cv2.COLOR_BGR2RGB), "(d) UAV Moving Flyover: BoT-SORT Optical-Flow Unique Tree Tracking"),
+        (axes[1, 0], cv2.cvtColor(img_c, cv2.COLOR_BGR2RGB), "(c) UAV Orthophoto: Numbered #1..#26 + Hybrid Health & Uncertainty"),
+        (axes[1, 1], cv2.cvtColor(img_d, cv2.COLOR_BGR2RGB), "(d) UAV Moving Flyover: RANSAC Optical-Flow Unique Tree Tracking"),
     ]
     for ax, rgb_im, ttl in panels:
         ax.imshow(rgb_im)
@@ -856,5 +879,18 @@ if __name__ == "__main__":
             worker_health()
         elif kind == "plot":
             worker_plot()
+        elif kind == "fig5":
+            f5, haouz_n, mek_n = make_fig5_qualitative()
+            sum_path = os.path.join(FIG_DIR, "eval_summary_v3.json")
+            if os.path.exists(sum_path):
+                with open(sum_path, "r", encoding="utf-8") as f:
+                    summary = json.load(f)
+                summary["qualitative"] = {
+                    "haouz_count": haouz_n,
+                    "menara_tarmac_control_count": mek_n,
+                }
+                with open(sum_path, "w", encoding="utf-8") as f:
+                    json.dump(summary, f, indent=2)
+            print(f"[DONE fig5] {f5} | haouz_count={haouz_n}, menara_tarmac_control_count={mek_n}")
     else:
         main_orchestrator()
