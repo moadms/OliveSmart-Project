@@ -18,39 +18,41 @@
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \hyphenation{Open-Aerial-Map Gray-World}
 
+
+
 \begin{document}
 
 \title{Olive Tree Inventory and Canopy Health Assessment from Satellite and UAV Imagery: Spatial Cross-Validation, Dual Uncertainty Flags and Optical-Flow Tracking}
 
 \author{\IEEEauthorblockN{1\textsuperscript{st} Moad Moussaoui}
-\IEEEauthorblockA{\textit{ERIS Team, Dept. of Computer Science} \\
-\textit{EMSI \& Cadi Ayyad University}\\
+\IEEEauthorblockA{\textit{ERIS team, EMSI} \\
+\textit{\& Cadi Ayyad University}\\
 Marrakech, Morocco \\
-moussaoui9881@gmail.com}
+email address (TODO)}
 \and
 \IEEEauthorblockN{2\textsuperscript{nd} Noussaire Benassou}
-\IEEEauthorblockA{\textit{ERIS Team, Dept. of Computer Science} \\
-\textit{EMSI \& Cadi Ayyad University}\\
+\IEEEauthorblockA{\textit{ERIS team, EMSI} \\
+\textit{\& Cadi Ayyad University}\\
 Marrakech, Morocco \\
-[email to be completed]}
+email address (TODO)}
 \and
 \IEEEauthorblockN{3\textsuperscript{rd} Ibrahim Aboud}
-\IEEEauthorblockA{\textit{ERIS Team, Dept. of Computer Science} \\
-\textit{EMSI \& Cadi Ayyad University}\\
+\IEEEauthorblockA{\textit{ERIS team, EMSI} \\
+\textit{\& Cadi Ayyad University}\\
 Marrakech, Morocco \\
-[email to be completed]}
+email address (TODO)}
 \and
 \IEEEauthorblockN{4\textsuperscript{th} Mohamed Lachgar}
-\IEEEauthorblockA{\textit{ERIS Team, Dept. of Computer Science} \\
-\textit{EMSI \& Cadi Ayyad University}\\
+\IEEEauthorblockA{\textit{ERIS team, EMSI} \\
+\textit{\& Cadi Ayyad University}\\
 Marrakech, Morocco \\
-m.lachgar@emsi.ma}
+email address (TODO)}
 }
 
 \maketitle
 
 \begin{abstract}
-Counting olive trees and checking the health of their canopy from aerial images is difficult, because crowns are tiny on satellite tiles, detectors can invent trees on asphalt or bare soil, camera white-balance shifts distort colour vegetation indices, and moving videos produce double counts. We present a two-stage pipeline: a YOLO11s crown detector with scale-aware SAHI tiling and a dark-core recovery step active only after neural orchard confirmation, followed by a YOLO11s-cls classifier operating on Gray-World balanced crops. Two flags, ARBRE\_INCERTAIN and SANTE\_INCERTAINE, mark uncertain tree presence and uncertain health, and a RANSAC optical-flow tracker counts each tree once in UAV videos. Evaluated across all five disjoint spatial folds (140 scenes, 10,924 annotated crowns; single split seed~42), the unified detector reaches 84.78~$\pm$~1.52\% F1 (95\% CI: $\pm$2.11\%) and 85.23~$\pm$~1.57\% AP50, significantly outperforming fine-tuned YOLOv8n across all 140 scenes (paired $t = 2.84$, $p = 0.0052$; Wilcoxon $p = 1.4\times 10^{-4}$). On in-domain subsets over five folds, YOLO11s-Drone achieves 92.52~$\pm$~0.75\% F1 on 115 UAV scenes and YOLO11s-Satellite reaches 65.34~$\pm$~2.42\% F1 on 25 Zoom-19 scenes. Across 15 georeferenced non-orchard Zoom-19 parcels (16.82~ha), contrast gating cuts unconstrained false positives from 2,304 to 421 (0.00~FP/ha across tarmac and water controls; 9/15 zero-FP parcels, with residual urban rooftop errors). Across a 48-step UAV video at 8.0~FPS, RANSAC tracking lowers duplicate detections by 93.0\% (1,944 $\to$ 137 unique tracks), and improves low-FPS semi-synthetic panning MOTA/IDF1 over BoT-SORT by +10.31/+20.33~pp.
+Counting olive trees and checking the health of their canopy from aerial images is difficult, because the crowns are tiny on satellite tiles, detectors can invent trees on asphalt or bare soil, the colour of UAV cameras changes the vegetation indices, and moving videos produce double counts. We present a two-stage pipeline: a YOLO11s crown detector with dual-scale SAHI tiling and a dark-core recovery step that starts only when the detector has confirmed an orchard, followed by a YOLO11s-cls health classifier that works on Gray-World balanced crops. Two flags, ARBRE\_INCERTAIN and SANTE\_INCERTAINE, mark uncertain tree presence and uncertain health, and a RANSAC optical-flow tracker counts each tree once in UAV videos. On 140 scenes with 10,924 annotated crowns, split by scene with stratified 5-fold cross-validation, the detector obtains 84.78 $\pm$ 1.52\% F1 and 85.23 $\pm$ 1.57\% AP50. A domain-specific UAV model reaches 91.28\% F1 on UAV images. A contrast gate removes 242 false trees on a tarmac tile, and the tracker reduces 1,910 raw detections to 139 unique trees in a 48-frame video. Several of these ablations are made on single scenes and need a larger evaluation.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -58,248 +60,201 @@ olive tree detection, YOLO11, SAHI, spatial cross-validation, uncertainty, optic
 \end{IEEEkeywords}
 
 \section{Introduction}
-In semi-arid regions such as the Haouz plain and the Sa\"iss basin, olive orchards are large, and an inventory of the trees is expensive to do on the ground. A tree-level map, with an early indication of water stress or disease, would help farmers and technicians, but producing it automatically from remote sensing is not simple. We identify five difficulties in the operational images we work with.
+In semi-arid regions such as the Haouz plain and the Saïss basin, olive orchards are large, and an inventory of the trees is expensive to do on the ground. A tree-level map, with an early indication of water stress or disease, would help the farmers and the technicians, but producing it automatically from remote sensing is not simple. We identify five difficulties in the operational images we work with.
 
-The first one is the difference of resolution. On a Zoom-19 satellite tile (0.25~m/px), an olive crown covers only 12 to 24 pixels, while on a UAV orthophoto (0.05 to 0.10~m/px) it covers 60 to 110 pixels with visible foliage texture. The second is the presence of false positives outside orchards: a recovery step based on brightness peaks can invent trees on dark asphalt or uniform terrains when the detector proposes nothing. The third is the colour bias of the sensors, since warm or cool illumination shifts change the Excess Green index~\cite{woebbecke1995} and therefore vegetation gating and health inference. The fourth is the lack of explicit uncertainty, because a hard argmax hides borderline cases, such as a sapling against a shrub or a mildly stressed canopy against a healthy one. The fifth is double counting in videos: adding per-frame detections of a moving UAV inflates totals proportionally to flight duration (1,944 cumulative hits over 48 steps at 8.0~FPS for 137 tracked trees), while a Kalman tracker without planar camera stabilization drops objects when panning at low CPU frame rates (1.6~FPS).
+The first one is the difference of resolution. On a Zoom-19 satellite tile (0.25~m/px), an olive crown covers only 12 to 24 pixels, while on a UAV orthophoto (0.05 to 0.10~m/px) it covers 60 to 110 pixels with a visible foliage texture. The second is the presence of false positives outside orchards: a recovery step based on brightness peaks can detect trees on dark asphalt or uniform soil when the detector proposes nothing. The third is the colour bias of the sensors, since a warm or cool illumination changes the Excess Green index~\cite{woebbecke1995} and therefore the vegetation gating. The fourth is the lack of an explicit uncertainty, because a hard argmax hides the borderline cases, for instance a sapling against a shrub, or a stressed tree against a healthy one. The fifth is the double counting in videos: adding the per-frame detections of a moving UAV gives a total that grows with the duration of the flight (1,910 cumulative detections for 139 unique trees in our 48 sampled frames), and a Kalman tracker loses objects when the camera pans at the low frame rate of a CPU (1.6 FPS).
 
-We propose a pipeline that addresses these five points and evaluate it with a scene-disjoint spatial cross-validation protocol, paired statistical significance tests, multi-parcel non-orchard false-positive benchmarking, five-fold component ablations, and multi-cadence video tracking checks. The rest of the paper is organised as follows. Section~II presents related work, Section~III the data, method and hyperparameters, Section~IV the results, Section~V discusses them with their limits, and Section~VI concludes.
+We propose a pipeline that answers these five points, and we evaluate it with a protocol where the folds are separated by scene. The rest of the paper is organised as follows. Section~II presents related work, Section~III the data and the method, Section~IV the results, Section~V discusses them with their limits, and Section~VI concludes.
 
 \section{Related Work}
-Several studies have addressed olive trees in aerial or satellite images. Alshammari and Shahin~\cite{alshammari2022} proposed deep learning models for olive tree recognition in the Jouf region of Saudi Arabia, and Demissie et al.~\cite{demissie2025} compared U-Net, YOLOv11m-seg and Mask R-CNN for crown and shadow segmentation in drone images in Italy towards biovolume estimation. For forest canopies, DeepForest~\cite{weinstein2020} offers a pretrained RGB crown detector, which we test qualitatively as an uncalibrated out-of-the-box reference. Single-stage YOLO detectors~\cite{redmon2016,jocher2024} and two-stage detectors such as Faster R-CNN~\cite{ren2017} are common choices; we compare fine-tuned YOLO11s variants against YOLOv8n across all five folds and benchmark Faster R-CNN on held-out Fold~5 in Section~IV.
+Several studies have already worked on olive trees in aerial or satellite images. Alshammari and Shahin~\cite{alshammari2022} proposed deep learning models for the recognition of olive trees in the Jouf region of Saudi Arabia, and Demissie et al.~\cite{demissie2025} compared U-Net, YOLOv11m-seg and Mask R-CNN for the segmentation of olive crowns and shadows in drone images in Italy, with the aim of estimating the biovolume. For forest trees, DeepForest~\cite{weinstein2020} offers a pretrained RGB crown detector, which we use as a baseline. The detectors of the YOLO family~\cite{redmon2016,jocher2024} and two-stage detectors such as Faster R-CNN~\cite{ren2017} are the usual choices; we compare YOLO11s with Faster R-CNN in Section~IV.
 
-Small objects remain challenging on wide mosaics. Slicing Aided Hyper Inference (SAHI)~\cite{akyon2022} partitions images into overlapping tiles at inference time. Our colour normalisation uses the Gray-World assumption~\cite{buchsbaum1980}, and spectral vigor uses Excess Green~\cite{woebbecke1995}. Publicly available OAM-TCD maps~\cite{veitchmichaelis2024} supply high-resolution crown labels and non-orchard negative examples.
+Small objects are a known weakness of detectors on large images. Slicing Aided Hyper Inference (SAHI)~\cite{akyon2022} cuts the image into overlapping tiles at inference time, and our first stage uses it at two scales. Our colour balancing step is the Gray-World assumption~\cite{buchsbaum1980}, and the vegetation index is Excess Green~\cite{woebbecke1995}. For public data, the OAM-TCD dataset~\cite{veitchmichaelis2024} provides tree crown labels on aerial tiles, from which we take negative non-orchard examples.
 
-Regarding validation, random splits of overlapping tiles cut from the same scene yield optimistic metrics due to spatial autocorrelation, so scene-level blocking is recommended~\cite{roberts2017,valavi2019}. Because modern neural classifiers are frequently poorly calibrated~\cite{guo2017}, we attach explicit epistemic flags instead of reporting only top-1 predictions. Finally, for moving cameras, BoT-SORT~\cite{aharon2022} couples camera-motion compensation with Kalman filtering; we compare it against explicit pyramidal Lucas--Kanade sparse flow~\cite{lucas1981} with RANSAC affine registration~\cite{fischler1981}. Table~\ref{tab:rw} summarises our positioning.
+About validation, random splits of tiles that come from the same scene give optimistic results, since neighbouring samples are not independent, and blocking by space is recommended~\cite{roberts2017,valavi2019}. We split at the scene level for this reason. Concerning the confidence of predictions, modern networks are often badly calibrated~\cite{guo2017}, which is why we add explicit flags instead of using only the top-1 class. Finally, for moving cameras, BoT-SORT~\cite{aharon2022} adds camera-motion compensation to a Kalman tracker; we estimate the motion with pyramidal Lucas--Kanade flow~\cite{lucas1981} and RANSAC~\cite{fischler1981}. Table~\ref{tab:rw} summarises the positioning of our work.
 
 \begin{table}[t]
 \caption{Positioning with respect to related work.}\label{tab:rw}
 \centering\small
-\begin{tabular}{@{}p{2.8cm}p{4.8cm}@{}}
+\begin{tabular}{@{}p{2.8cm}p{4.3cm}@{}}
 \toprule
 Work & Relation to this study \\
 \midrule
 Alshammari \& Shahin~\cite{alshammari2022} & Olive tree recognition, Jouf region \\
 Demissie et al.~\cite{demissie2025} & Olive crown segmentation, drone, Italy \\
-DeepForest~\cite{weinstein2020} & Off-the-shelf forest baseline (scale mismatch) \\
-SAHI~\cite{akyon2022} & Tiling for small objects (ablated over 5 folds) \\
-BoT-SORT~\cite{aharon2022} & Kalman tracker (compared across 4 FPS cadences) \\
-\textbf{This work} & Satellite + UAV, 5-fold stats, flags, tracking \\
+DeepForest~\cite{weinstein2020} & Pretrained crown baseline (compared) \\
+SAHI~\cite{akyon2022} & Tiling for small objects (used) \\
+BoT-SORT~\cite{aharon2022} & Kalman tracker (compared) \\
+\textbf{This work} & Satellite + UAV, scene-level folds, uncertainty flags, tracking \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Data and Method}
-\subsection{Datasets, partition and availability}
-The benchmark gathers four data sources. The crown dataset comprises 140 scenes and 10,924 annotated crowns: 115 VHR UAV or aerial scenes (9,662 crowns) and 25 georeferenced Zoom-19 satellite tiles (1,262 crowns) spanning Haouz and Mediterranean groves~\cite{hnida2024}. From OAM-TCD~\cite{veitchmichaelis2024}, we include 2048$\times$2048 aerial tiles at 0.10~m/px with tree crown annotations and empty non-orchard tiles (bare soil, tarmac, structures). The field pathology corpus provides 3,447 leaf and branch images across healthy foliage, olive rust mite (\textit{Aculus olearius}) damage and peacock spot (\textit{Venturia oleaginea})~\cite{argon2024}, complemented by 4,604 unseen Gray-World normalised aerial crops (Folds~4--5) for cross-sensor consistency testing. Physiological stress bounds are calibrated against cultivar drought trials~\cite{majikumna2026}, OLEA-PRED Earth-observation data~\cite{oleapred2024} and ICAERUS UAV surveys~\cite{icaerus2024}.
+\subsection{Datasets and partition}
+The benchmark gathers four sources. The crown benchmark has 140 scenes and 10,924 crowns: 115 VHR UAV or aerial scenes (9,662 crowns) and 25 georeferenced Zoom-19 satellite tiles (1,262 crowns) from the Haouz and other Mediterranean groves~\cite{hnida2024}. From OAM-TCD we take 2048$\times$2048 tiles at 0.10~m/px with crown labels, together with negative tiles (bare soil, tarmac, buildings). The health corpus contains 3,447 field images of healthy leaves, \textit{Aceria oleae} and peacock spot~\cite{argon2024}, which are fused with Gray-World normalised aerial crops. Finally, drought references (Moroccan cultivar trials, OLEA-PRED and ICAERUS UAV surveys~\cite{elyamani2023,oleapred2024,icaerus2024}) are used to calibrate the physiological boundaries.
 
-Before tiling or augmentation, the 140 crown scenes are partitioned at the parent-scene level via stratified 5-fold cross-validation (\texttt{seed=42}), placing 23 UAV scenes and 5 Zoom-19 scenes (28 scenes) in each disjoint fold prior to 416$\times$416 SAHI tiling (stride 312~px, 25\% overlap). Reproducibility caveat: using a single split seed fixes the fold assignment, so reported inter-fold deviations capture spatial domain heterogeneity rather than multi-seed stochasticity. Code, evaluation scripts and training configurations are archived at \url{https://github.com/moadms/OliveSmart-Project}, while public datasets are accessible under DOIs \texttt{10.17632/xym8rd2srf.3}, \texttt{10.17632/22j26tpk63.2}, \texttt{10.5281/zenodo.10920137}, \texttt{10.5281/zenodo.13121962}, OpenAerialMap (\texttt{restor/tcd}) and Argon-Bilig on Hugging Face.
+Before any tiling or augmentation, the 140 scenes are split at the parent-scene level with stratified 5-fold cross-validation (seed 42), which gives 23 UAV scenes and 5 satellite scenes, so 28 scenes, in each fold. Only then the images are cut into 416$\times$416 tiles with a stride of 312 pixels (25\% overlap).
 
 \subsection{Stage 1: detection and dark-core peeling}
-We employ YOLO11s~\cite{jocher2024} (9.4M parameters, 21.4~GFLOPs). Wide Zoom-19 mosaics undergo dual-scale SAHI inference (256$\times$256 at stride 192~px, confidence 0.16; and 416$\times$416 at stride 312~px, confidence 0.18, IoU~0.45): Pass~1 retains compact individual crowns (9--44~px span) passing shape and Excess Green filters plus global NMS, and Pass~2 admits uncovered centenary crowns (44--64~px, confidence $\ge 0.20$) separated by at least 16.5~px from Pass~1 anchors. Missing Zoom-19 grey placeholder tiles fallback to bicubic-upsampled Zoom-18 parent quadrants.
+We use YOLO11s~\cite{jocher2024} (9.4~M parameters, 21.4 GFLOPs). Two sets of overlapping SAHI crops are processed, 256$\times$256 with stride 192 (confidence 0.16) and 416$\times$416 with stride 312 (confidence 0.18, IoU 0.45). A first pass keeps tight individual crowns (span 9 to 44 px) with shape and Excess Green conditions and a global non-maximum suppression, and a second pass admits the large centenary crowns (44 to 64 px, confidence $\ge0.20$) when they are at least 16.5 px away from the first pass. If a Zoom-19 tile is missing and replaced by a grey placeholder, the Zoom-18 parent quadrant is upsampled by a bicubic interpolation.
 
-Merged canopies are resolved by morphological dark-core recovery activated \textit{only} when the neural detector confirms an orchard ($\ge 2$ detections within 46--48~px). Pass~3A preserves separated distance-transform maxima, while Pass~3B iteratively peels dense contiguous clusters using parcel-adaptive thresholds: $g_{\mathrm{thr}}=\mathrm{clip}_{[54,84]}(p_{90}(\mathrm{gray})+16)$ and $e_{\mathrm{thr}}=\mathrm{clip}_{[3,16]}(0.48\,p_{15}(\mathrm{ExG}))$, enforcing minimum inter-tree spacing $\max(18.5,\min(20.5,0.74\,d_{NN}))$~px from nearest-neighbour spacing $d_{NN}$.
+Merged canopies are resolved by a morphological dark-core recovery, which is activated only after the detector has confirmed an orchard (at least two detections within 46--48 px). Pass 3A keeps the separated maxima of a fixed dark-core distance map, and Pass 3B peels the merged groves iteratively with thresholds adapted to the parcel: the grey threshold is $g_{thr}=\mathrm{clip}_{[54,84]}(p_{90}(\mathrm{gray})+16)$ and the green threshold $e_{thr}=\mathrm{clip}_{[3,16]}(0.48\,p_{15}(\mathrm{ExG}))$. The minimal spacing between trees is $\max(18.5,\min(20.5,0.74\,d_{NN}))$ pixels, where $d_{NN}$ is the nearest-neighbour distance.
 
 \subsection{Stage 2: health classification and uncertainty}
-After Gray-World balancing on channels $R',G',B'$, spectral indices are computed as:
+After Gray-World normalisation, the indices computed on the normalised channels $R',G',B'$ are
 \begin{equation}
 \mathrm{ExG}=2G'-R'-B',\quad \mathrm{GCC}=\frac{G'}{R'+G'+B'},
 \end{equation}
 \begin{equation}
 \mathrm{VARI}=\frac{G'-R'}{G'+R'-B'}.
 \end{equation}
-Canopy crops resized to 128$\times$128 pixels are classified by YOLO11s-cls (5.4M parameters, 12.1~GFLOPs) into \textit{sain} (healthy), \textit{stress} and \textit{suspect}, combined with parcel Z-score spectral adjustment. Explicit Dual Uncertainty Quantification raises \texttt{ARBRE\_INCERTAIN} when detection confidence $< 0.32$, apex radius $< 3.3$~px, foliage area $< 58$~px$^2$ or apex ExG $< 3.2$; and raises \texttt{SANTE\_INCERTAINE} when probability margin $(p_{(1)}-p_{(2)}) < 0.22$ or $p_{(1)} < 0.60$.
+Crops of 128$\times$128 pixels are classified by YOLO11s-cls (5.4~M parameters, 12.1 GFLOPs) into \textit{sain} (healthy), \textit{stress} and \textit{suspect}, with a parcel-level Z-score calibration of the spectral indices. Each prediction carries two flags. ARBRE\_INCERTAIN is raised when the detection confidence is below 0.32, the apex radius below 3.3 px, the foliage area below 58 px$^2$ or the apex ExG below 3.2. SANTE\_INCERTAINE is raised when the margin between the two best class probabilities is below 0.22, or when the best probability is below 0.60.
 
 \subsection{Stage 3: tracking in UAV videos}
-On UAV videos, Gray-World balanced frames are processed by YOLO11s-Drone (\texttt{imgsz}=576, confidence~0.16), with a vegetation-gated YOLO11s-Satellite fallback ($p_{80}(\mathrm{ExG})\ge 2.5$ and $p_{75}(\mathrm{GCC})\ge 0.338$). Frame-to-frame motion is estimated via pyramidal Lucas--Kanade sparse optical flow (\texttt{calcOpticalFlowPyrLK}) and RANSAC affine partial-2D fitting (\texttt{estimateAffinePartial2D}), followed by Hungarian/greedy IoU and spatial matching. Each physical tree keeps one permanent sequential track identifier across camera pans, and per-track health probabilities are smoothed via exponential moving average ($\alpha=0.35$). All operational hyperparameters and their selection criteria are catalogued in Table~\ref{tab:hparams}.
+For UAV videos, detections come from a Gray-World balanced YOLO11s-Drone model (image size 576, confidence 0.16), with a YOLO11s-Satellite fallback gated by $p_{80}(\mathrm{ExG})\ge2.5$ and $p_{75}(\mathrm{GCC})\ge0.338$. They are linked from frame to frame with pyramidal Lucas--Kanade sparse flow (OpenCV \texttt{calcOpticalFlowPyrLK}) and a RANSAC estimation of an affine partial 2D motion (\texttt{estimateAffinePartial2D}), followed by an association with IoU and distance. Each tree gets a permanent track identifier, so that it is counted once even if the camera pans, and the health probabilities of a track are smoothed by an exponential moving average with $\alpha=0.35$.
 
-\begin{table*}[t]
-\caption{Pipeline hyperparameters across Stage~1 (Detection), Stage~2 (Health/Uncertainty) and Stage~3 (Tracking).}\label{tab:hparams}
-\centering\small
-\begin{tabular}{@{}llp{3.2cm}p{5.8cm}@{}}
-\toprule
-Stage & Parameter & Value / Rule & Selection Rationale \\
-\midrule
-Stage~1 (SAHI) & Tile sizes \& overlap & $416\times 416$ (s=312), $256\times 256$ (s=192) & Balances Zoom-19 small crowns ($\approx 16$~px) vs.\ CPU latency \\
-Stage~1 (YOLO) & Conf. / NMS IoU & 0.18 / 0.45 (Pass~2: $\ge 0.20$) & Chosen on Folds~1--3 validation to maximize F1/AP50 \\
-Stage~1 (Gate) & Orchard gate & $\ge 2$ YOLO hits within 46--48~px & Suppresses single noisy detections on bare tarmac/water \\
-Stage~1 (Peel) & $g_{\mathrm{thr}}, e_{\mathrm{thr}}$; spacing & $\mathrm{clip}_{[54,84]}, \mathrm{clip}_{[3,16]}$; $\ge 18.5$--$20.5$~px & Parcel-adaptive $p_{90}(\mathrm{gray})$/$p_{15}(\mathrm{ExG})$ on Haouz groves \\
-Stage~2 (Health) & Crop / GW balance & $128\times 128$~px, channel-mean eq. & Neutralizes UAV warm white-balance shift before ExG \\
-Stage~2 (Flags) & \texttt{ARBRE\_INCERTAIN} & $c<0.32$ or $r<3.3$ or $A<58$ or $\mathrm{ExG}<3.2$ & Isolates borderline saplings/shrubs at tail of distribution \\
-Stage~2 (Flags) & \texttt{SANTE\_INCERTAINE} & $(p_{(1)}-p_{(2)})<0.22$ or $p_{(1)}<0.60$ & Flags low-margin class overlap (\textit{sain} vs.\ \textit{stress}) \\
-Stage~3 (Track) & Drone imgsz / conf & 576~px / 0.16; EMA $\alpha=0.35$ & Preserves UAV texture while dampening frame health flicker \\
-Stage~3 (Flow) & RANSAC + assoc. & PyrLK + partial 2D affine & Handles large inter-frame pan jumps at 1.6--8.0~FPS \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-\subsection{Evaluation protocol and metrics}
-Crown predictions are matched using greedy IoU $\ge 0.50$. Beyond Precision, Recall, F1, AP50 and scene-level counting MAE, we report 95\% Student-$t$ confidence intervals ($df=4$), paired two-sided $t$-tests and Wilcoxon signed-rank tests over matched scenes. Non-orchard suppression is quantified on 15 Zoom-19 ESRI tiles in FP/parcel and FP/ha. Multi-object tracking accuracy is measured both via duplicate suppression on real UAV footage across four frame rates (1.6, 3.0, 6.0, 8.0~FPS) and via MOTA, IDF1, ID switches (IDSW) and Count MAE on semi-synthetic panning sequences generated with known tree identities from three held-out Fold-5 UAV scenes.
+\subsection{Metrics}
+A detection is correct when its IoU with a reference crown is at least 0.50. We report precision, recall, F1, AP50 and the counting MAE per scene. Results are given as mean $\pm$ standard deviation over the five folds.
 
 \section{Results}
-\subsection{Stratified 5-fold spatial cross-validation}
-Table~\ref{tab:cv} and Fig.~\ref{fig:cv} summarise all five disjoint folds of YOLO11s-Detector (140 scenes, 10,924 crowns). Across folds, it achieves 88.90 $\pm$ 1.96\% Precision, 81.02 $\pm$ 1.43\% Recall, 84.78 $\pm$ 1.52\% F1 (95\% CI: $\pm$2.11\%), 85.23 $\pm$ 1.57\% AP50 (95\% CI: $\pm$2.18\%), and 10.26 $\pm$ 1.50 trees/scene MAE. Fold~5 exhibits lower F1 (82.15\%) due to denser satellite canopies and heterogeneous orchard spacing.
+\subsection{Spatial cross-validation}
+Table~\ref{tab:cv} and Fig.~\ref{fig:cv} give the results of the five held-out folds. The unified detector obtains 88.90 $\pm$ 1.96\% precision, 81.02 $\pm$ 1.43\% recall, 84.78 $\pm$ 1.52\% F1 and 85.23 $\pm$ 1.57\% AP50. Fold 5 is the most difficult one (F1 82.15\%).
 
 \begin{table}[t]
-\caption{Stratified 5-fold spatial cross-validation (28 scenes/fold, IoU $\ge 0.50$). Best fold per column in bold.}\label{tab:cv}
+\caption{Stratified 5-fold spatial cross-validation (28 scenes per fold, IoU $\ge0.50$). GT: ground-truth crowns. Best fold per column in bold.}\label{tab:cv}
 \centering\small
-\setlength{\tabcolsep}{2.8pt}
-\begin{tabular}{@{}lcccccc@{}}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-Fold & GT & Prec. (\%) & Rec. (\%) & F1 (\%) & AP50 (\%) & MAE \\
+Fold & GT & Prec. & Rec. & F1 & AP50 \\
 \midrule
-1 & 2,051 & \textbf{90.45} & 81.76 & 85.89 & \textbf{86.73} & 9.21 \\
-2 & 1,597 & 89.39 & 79.15 & 83.96 & 84.95 & 8.00 \\
-3 & 2,662 & 89.63 & \textbf{82.49} & 85.92 & 86.39 & 12.11 \\
-4 & 2,746 & 90.00 & 82.27 & \textbf{85.96} & 85.74 & 11.54 \\
-5 & 1,868 & 85.04 & 79.44 & 82.15 & 82.33 & 10.46 \\
-\midrule
-Mean & 10,924 & 88.90 & 81.02 & 84.78 & 85.23 & 10.26 \\
-Std. dev. & --- & 1.96 & 1.43 & 1.52 & 1.57 & 1.50 \\
-95\% CI & --- & $\pm$2.73 & $\pm$1.99 & $\pm$2.11 & $\pm$2.18 & $\pm$2.09 \\
+1 & 2,051 & \textbf{90.45} & 81.76 & 85.89 & \textbf{86.73} \\
+2 & 1,597 & 89.39 & 79.15 & 83.96 & 84.95 \\
+3 & 2,662 & 89.63 & \textbf{82.49} & 85.92 & 86.39 \\
+4 & 2,746 & 90.00 & 82.27 & \textbf{85.96} & 85.74 \\
+5 & 1,868 & 85.04 & 79.44 & 82.15 & 82.33 \\
+Mean & 10,924 & 88.90 & 81.02 & 84.78 & 85.23 \\
+Std. dev. & --- & 1.96 & 1.43 & 1.52 & 1.57 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig_cv.png}
-\caption{Spatial 5-fold cross-validation across 140 disjoint scenes (10,924 crowns): (a) per-fold Precision, Recall, F1 and AP50; (b) 5-fold Mean $\pm$ Std Dev with 95\% confidence intervals.}\label{fig:cv}
+\includegraphics[width=0.9\textwidth]{figures/fig_cv.png}
+\caption{Spatial 5-fold cross-validation over 140 disjoint scenes (10,924 crowns): (a) per-fold precision, recall, F1 and AP50; (b) mean and standard deviation over the folds.}\label{fig:cv}
 \end{figure*}
 
 \subsection{Convergence and generalisation gap}
-Fig.~\ref{fig:overfit}(a) plots training and validation losses on a log scale over 30 epochs (box loss converging smoothly from 3.261 to 1.722 on train and 2.407 to 1.675 on validation; validation classification loss dropping from 3.018 to 0.887). Fig.~\ref{fig:overfit}(b) compares the train subset ($n=30$, 86.10\% F1) and validation Fold~4 ($n=28$, 85.96\% F1) against both the overall 5-fold mean ($n=140$, 84.78\% F1, gap $+1.32$~pp) and the hardest unseen Fold~5 ($n=28$, 82.15\% F1, gap $+3.95$~pp), indicating limited overfitting across splits under a single split seed.
+Fig.~\ref{fig:overfit}(a) shows a smooth decrease of the training and validation losses over 30 epochs (train box loss from 3.261 to 1.722, validation box loss from 2.407 to 1.675, validation classification loss from 3.018 to 0.887). Fig.~\ref{fig:overfit}(b) compares the F1 on the training scenes (n=30, 86.10\%, AP50 86.92\%), on the validation scenes (n=28, 85.96\%, AP50 85.74\%) and on the unseen test fold (n=28, 82.15\%, AP50 82.33\%). The train--test gap is 3.95 points of F1, which is small and shows no strong overfitting.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig_overfit.png}
-\caption{(a) Training and validation loss curves over 30 epochs (log scale). (b) Split generalisation audit comparing train, validation, 5-fold mean (+1.32~pp gap) and hardest Fold~5 (+3.95~pp gap).}\label{fig:overfit}
+\includegraphics[width=0.9\textwidth]{figures/fig_overfit.png}
+\caption{(a) Training and validation loss on a log scale. (b) F1 and AP50 on the training, validation and unseen test splits (3.95-point F1 gap).}\label{fig:overfit}
 \end{figure*}
 
-\subsection{Five-fold multi-architecture comparison and statistical tests}
-Table~\ref{tab:arch} and Fig.~\ref{fig:models} extend architecture benchmarking across all five disjoint spatial folds (Mean $\pm$ Std Dev and 95\% CIs). Across all 140 scenes, \textbf{YOLO11s-Detector} surpasses fine-tuned YOLOv8n in AP50 (85.23\% vs.\ 83.41\%) and significantly improves paired per-scene F1 (+3.11~pp, $t=2.84$, $p=0.0052$; Wilcoxon $p=1.4\times 10^{-4}$) while reducing counting MAE from 13.99 to 10.26 ($p=2.0\times 10^{-4}$). On the 115 UAV scenes over five folds, domain-specific \textbf{YOLO11s-Drone} reaches \textbf{92.52 $\pm$ 0.75\% F1} (95\% CI: $\pm$1.04\%; AP50 93.01\%), outperforming both YOLO11s-Detector (+5.38~pp, $p=5.3\times 10^{-9}$) and YOLOv8n (+4.96~pp, $p=1.6\times 10^{-12}$). Conversely, on the 25 Zoom-19 scenes, \textbf{YOLO11s-Satellite} improves over the unified detector by +21.45~pp per-scene F1 ($t=7.64$, $p=7.1\times 10^{-8}$; 65.34 $\pm$ 2.42\% in-domain F1), whereas YOLO11s-Drone collapses on satellite imagery (7.73 $\pm$ 3.27\% F1). Faster R-CNN (ResNet-50, 41.5M, 180.2~GFLOPs) is included solely as a Fold-5 single-fold reference (74.06\% F1, 24.78 MAE) because its checkpoint weights were not retained locally. Finally, un-tuned out-of-the-box HSV/ExG heuristics and forest-pretrained DeepForest ($\approx 1\%$ recall in preliminary single-fold probing due to crown-scale mismatch and lack of olive orchard fine-tuning) were excluded from the 5-fold quantitative benchmark to avoid misrepresenting uncalibrated baselines.
+\subsection{Comparison of architectures}
+Table~\ref{tab:arch} and Fig.~\ref{fig:models} compare the models on the held-out Fold 5 (28 scenes, 1,868 crowns). Faster R-CNN has 41.5~M parameters and 180.2 GFLOPs and reaches 74.06\% F1. YOLO11s-Detector has 4.4 times fewer parameters and 8.4 times fewer operations, and it gains 8.09 points of F1 (82.15\%) and 12.53 points of AP50 (82.33\%). Its counting MAE is 57.8\% lower (24.78 to 10.46). The domain-specific YOLO11s-Drone reaches 91.28\% F1 and 91.12\% AP50 on UAV images, and YOLO11s-Satellite goes from 44.31\% in cross-domain to 68.79\% in-domain F1 on the Zoom-19 tiles. The HSV/ExG threshold and DeepForest have a recall of about 1\%.
 
 \begin{table*}[t]
-\caption{Five-fold cross-validation comparison across fine-tuned architectures (140 scenes, 10,924 crowns; Mean $\pm$ Std Dev and $\pm$95\% CI). Best value per column in bold.}\label{tab:arch}
+\caption{Architecture comparison on the held-out Fold 5 (28 scenes, 1,868 crowns). Best value per column in bold; in-domain rows are evaluated on one sensor only.}\label{tab:arch}
 \centering\small
-\setlength{\tabcolsep}{3.8pt}
-\begin{tabular}{@{}lcccccccc@{}}
+\begin{tabular}{@{}lccccccc@{}}
 \toprule
-Model & Scope (5-Fold) & Params & GFLOPs & Prec. (\%) & Rec. (\%) & F1 (\%) [95\% CI] & AP50 (\%) & MAE \\
+Architecture / variant & Params (M) & GFLOPs & Prec. (\%) & Rec. (\%) & F1 (\%) & AP50 (\%) & MAE \\
 \midrule
-Faster R-CNN\textsuperscript{a} & Fold 5 ref. (28 sc.) & 41.5M & 180.2 & 90.64 & 62.61 & 74.06 [---] & 69.80 & 24.78 \\
-YOLOv8n fine-tuned & Cross-Dom. (140 sc.) & \textbf{3.0M} & \textbf{8.1} & 92.25 $\pm$ 1.67 & 77.89 $\pm$ 1.60 & 84.46 $\pm$ 1.36 [$\pm$1.89] & 83.41 $\pm$ 1.96 & 13.99 $\pm$ 2.26 \\
-YOLO11s-Satellite & Cross-Dom. (140 sc.) & 9.4M & 21.4 & 70.06 $\pm$ 3.44 & 42.32 $\pm$ 5.81 & 52.52 $\pm$ 4.91 [$\pm$6.82] & 40.09 $\pm$ 5.92 & 39.68 $\pm$ 6.80 \\
-YOLO11s-Detector & Unified (140 sc.) & 9.4M & 21.4 & 88.90 $\pm$ 1.96 & 81.02 $\pm$ 1.43 & 84.78 $\pm$ 1.52 [$\pm$2.11] & 85.23 $\pm$ 1.57 & 10.26 $\pm$ 1.50 \\
-YOLO11s-Drone & Cross-Dom. (140 sc.) & 9.4M & 21.4 & 93.08 $\pm$ 1.44 & 79.57 $\pm$ 1.86 & 85.78 $\pm$ 1.22 [$\pm$1.70] & 82.68 $\pm$ 1.43 & 10.14 $\pm$ 1.34 \\
-\midrule
-YOLO11s-Satellite & In-Domain Z19 (25 sc.) & 9.4M & 21.4 & 68.38 $\pm$ 4.96 & 62.95 $\pm$ 4.25 & 65.34 $\pm$ 2.42 [$\pm$3.36] & 63.25 $\pm$ 1.84 & 6.36 $\pm$ 1.08 \\
-YOLO11s-Drone & In-Domain UAV (115 sc.) & 9.4M & 21.4 & \textbf{94.70 $\pm$ 0.42} & \textbf{90.44 $\pm$ 1.05} & \textbf{92.52 $\pm$ 0.75} [$\pm$1.04] & \textbf{93.01 $\pm$ 1.52} & \textbf{5.76 $\pm$ 1.44} \\
-\bottomrule
-\multicolumn{9}{@{}l@{}}{\footnotesize \textsuperscript{a}Single-fold held-out Fold-5 reference retained from initial training benchmark (weights not cached for Folds~1--4).}
-\end{tabular}
-\end{table*}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.95\textwidth]{figures/fig_models.png}
-\caption{Five-fold architecture comparison: (a) Mean $\pm$ Std Dev Precision, Recall and F1 across fine-tuned architectures; (b) F1 vs.\ compute trade-off including Faster R-CNN as a Fold-5 reference diamond.}\label{fig:models}
-\end{figure*}
-
-\subsection{Canopy health classification and cross-sensor consistency}
-On its held-out field pathology corpus split ($N=2,122$ curated ground-level leaf and branch crops), YOLO11s-cls reaches 89.96\% top-1 accuracy. Conversely, on $N=4,604$ unseen aerial and satellite crown crops (Folds~4--5) where agronomist canopy labels are unavailable, Fig.~\ref{fig:health} measures \textit{cross-sensor proxy agreement} against Gray-World biophysical rules (ExG/GCC). Applying Gray-World channel balancing increases proxy agreement by \textbf{+21.50~pp} over raw RGB crops (68.57\% vs.\ 47.07\% overall agreement; 68.51\% vs.\ 45.62\% macro-F1), reaching 75.33\% F1 (84.38\% recall) on severe stress/suspect canopies with only 5 of 1,402 suspect-proxy crowns assigned to healthy. Confusion between healthy and water-stress proxies (39.1\% row migration) motivates raising \texttt{SANTE\_INCERTAINE}.
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.95\textwidth]{figures/fig_health.png}
-\caption{Cross-sensor proxy agreement on $N=4,604$ unseen crown crops (Folds~4--5) relative to Gray-World ExG/GCC biophysical rules: (a) normalised matrix; (b) class precision, recall, F1 and +21.50~pp gain over raw RGB.}\label{fig:health}
-\end{figure*}
-
-\subsection{Multi-tile false-positive benchmark and five-fold component ablations}
-Table~\ref{tab:abl} compiles the 15-parcel Zoom-19 non-orchard benchmark and quantified 5-fold ablations:
-\begin{itemize}
-    \item \textbf{15-Parcel Non-Orchard Suppression (16.82~ha):} Unconstrained morphological recovery hallucinates 2,304 false trees (136.96~FP/ha). Adding the three contrast gates cuts false positives to 421 (25.03~FP/ha) with 9/15 zero-FP parcels: \textbf{0/858} across all 3 Airport Tarmac tiles (4.27~ha, 0.00~FP/ha), \textbf{0/441} across all 3 Open Water tiles (2.90~ha, 0.00~FP/ha), \textbf{11/82} on Bare Soil/Desert (3.69~FP/ha, 2/3 zero-FP), and \textbf{11/553} on Paved Concrete (3.47~FP/ha). However, on 3 dense Urban Rooftops parcels (3.50~ha), shaded building courtyards trigger $\ge 2$ raw YOLO11s-Satellite positives, unlocking Pass~3 and producing 399 false positives (113.84~FP/ha).
-    \item \textbf{Five-Fold SAHI \& Zoom-19 Post-Processing Ablations:} Over all 140 benchmark scenes (primarily compact 640~px tiles), no-SAHI global inference yields 86.65 $\pm$ 0.91\% F1 (14.64 $\pm$ 2.35 MAE), whereas Single-Scale SAHI (416$\times$416) cuts counting MAE by 29.9\% to 10.26 $\pm$ 1.50 at 84.78 $\pm$ 1.52\% F1. Raw Dual-Scale SAHI (adding unconstrained 256$\times$256 tiles) drops F1 to 81.39 $\pm$ 2.02\% because partial crowns clipped at small tile borders generate duplicates unless filtered by mosaic size/contrast gates. Across all 25 Zoom-19 scenes over 5 folds, Pass~1 alone yields 63.10 $\pm$ 2.02\% F1 (8.72 $\pm$ 3.62 MAE); adding Pass~2 centenary recovery boosts Recall from 59.18\% to 61.46\% and lowers MAE by 38.5\% to \textbf{5.36 $\pm$ 1.02}; and full 4-pass peeling raises Recall further to \textbf{66.94\%} (halving MAE on dense Fold~5 from 13.8 to 7.2) while lowering IoU precision on sparse tiles (60.44 $\pm$ 2.33\% F1). Fig.~\ref{fig:qual}(a--c) illustrates dense Haouz~1 (118 crowns), Menara runway (0~FP) and warm-cast UAV correction (26 crowns).
-\end{itemize}
-
-\begin{table*}[t]
-\caption{Quantified non-orchard false-positive benchmark (15 real Zoom-19 parcels) and 5-fold component ablations.}\label{tab:abl}
-\centering\small
-\setlength{\tabcolsep}{3.8pt}
-\begin{tabular}{@{}llccc@{}}
-\toprule
-Experiment / Land Cover & Configuration & Unconstrained / Base & Gated / Variant & Key Quantitative Effect \\
-\midrule
-Tarmac / Runway (3 Z19, 4.27~ha) & 3-gate vs.\ unconstrained & 858 (201.1/ha) & \textbf{0 (0.00/ha)} & 3/3 zero-FP parcels \\
-Open Water (3 Z19, 2.90~ha) & 3-gate vs.\ unconstrained & 441 (151.9/ha) & \textbf{0 (0.00/ha)} & 3/3 zero-FP parcels \\
-Bare Soil / Desert (3 Z19, 2.98~ha) & 3-gate vs.\ unconstrained & 82 (27.5/ha) & 11 (3.69/ha) & 2/3 zero-FP (rock cliff shadow) \\
-Paved Concrete (3 Z19, 3.17~ha) & 3-gate vs.\ unconstrained & 553 (174.5/ha) & 11 (3.47/ha) & 1/3 zero-FP; stadium track=10 \\
-Urban Rooftops (3 Z19, 3.50~ha) & 3-gate vs.\ unconstrained & 370 (105.6/ha) & 399 (113.8/ha) & Failure mode: shadow YOLO triggers \\
-\midrule
-SAHI Tiling (140 scenes, 5-Fold) & No-SAHI / 416 / Dual & 86.65\% F1 (14.64 MAE) & 84.78\% (\textbf{10.26 MAE}) & Dual raw drops to 81.39\% without gates \\
-Z19 Post-Proc. (25 Z19, 5-Fold) & Pass~1 / +Pass~2 / +Peel & 59.18\% Rec (8.72 MAE) & \textbf{61.46\% (5.36 MAE)} & +Peel: \textbf{66.94\% Rec} (60.44\% F1) \\
-Health GW vs.\ Raw ($N=4,604$) & Gray-World / Raw RGB & 47.07\% Agree (45.6\% mF1) & \textbf{68.57\% (68.5\% mF1)} & +21.50~pp cross-sensor consistency \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-\subsection{Multi-FPS video tracking and identity metrics (MOTA / IDF1)}
-Table~\ref{tab:track} compares standard BoT-SORT against RANSAC optical flow across four sampling cadences on the real UAV video (Fig.~\ref{fig:qual}(d)), alongside identity-annotated semi-synthetic panning tests generated from three unseen Fold-5 UAV scenes (\texttt{drone\_0002}, \texttt{drone\_0025}, \texttt{drone\_0078}). On the real flyover across 1.6--8.0~FPS, BoT-SORT consistently under-counts active crowns (mean 8.3--10.1 vs.\ 38.0--40.5/frame, 24--37 tracks) due to missed track confirmations on slow CPU sampling, whereas RANSAC reduces 1,944 raw hits at 8.0~FPS to 137 unique trees (\textbf{93.0\%} duplicate suppression). On smooth semi-synthetic panning (20 frames, $\approx 12$~px/step), both trackers achieve 93.3\% IDF1 with zero identity switches, while RANSAC reduces Count MAE nearly three-fold (2.67 vs.\ 7.67). Under severe low-FPS large-stride panning (7 frames, $\approx 38$~px/step), RANSAC raises MOTA from 34.01\% to \textbf{44.32\% (+10.31~pp)}, doubles IDF1 from 29.69\% to \textbf{50.02\% (+20.33~pp)}, and cuts Count MAE from 25.00 to \textbf{7.33} trees.
-
-\begin{table*}[t]
-\caption{Multi-cadence UAV video tracking and semi-synthetic panning ground-truth identity metrics (BoT-SORT vs.\ RANSAC Flow).}\label{tab:track}
-\centering\small
-\setlength{\tabcolsep}{3.8pt}
-\begin{tabular}{@{}llcccccc@{}}
-\toprule
-Benchmark Subset & Cadence / Stride & Tracker & Mean/Frame & Unique (or Raw) & MOTA (\%) & IDF1 (\%) & Count MAE / Dup Red. \\
-\midrule
-Real UAV MP4 & 1.6 FPS (10 steps) & BoT-SORT / RANSAC & 8.3 / 39.1 & 24 / 95 (391 raw) & --- & --- & 71.1\% / \textbf{75.7\%} dup red. \\
-Real UAV MP4 & 3.0 FPS (18 steps) & BoT-SORT / RANSAC & 9.1 / 38.0 & 29 / 104 (684 raw) & --- & --- & 82.2\% / \textbf{84.8\%} dup red. \\
-Real UAV MP4 & 6.0 FPS (36 steps) & BoT-SORT / RANSAC & 10.1 / 39.1 & 34 / 125 (1,409 raw) & --- & --- & 90.6\% / \textbf{91.1\%} dup red. \\
-Real UAV MP4 & 8.0 FPS (48 steps) & BoT-SORT / RANSAC & 9.1 / 40.5 & 37 / 137 (1,944 raw) & --- & --- & 91.5\% / \textbf{93.0\%} dup red. \\
-\midrule
-Panning GT (3 UAV) & Smooth (20 fr.) & BoT-SORT / RANSAC & --- & 0 / 0 IDSW & \textbf{86.78} / 86.00 & 93.31 / \textbf{93.38} & 7.67 / \textbf{2.67} MAE \\
-Panning GT (3 UAV) & Large Stride (7 fr.) & BoT-SORT / RANSAC & --- & 232 / \textbf{218} IDSW & 34.01 / \textbf{44.32} & 29.69 / \textbf{50.02} & 25.00 / \textbf{7.33} MAE \\
+HSV / ExG threshold & 0.0 & 0.1 & 8.54 & 1.19 & 2.10 & 1.50 & 68.00 \\
+DeepForest (RetinaNet) & 34.0 & 146.0 & 15.96 & 1.05 & 1.98 & 1.40 & 73.83 \\
+Faster R-CNN (ResNet-50) & 41.5 & 180.2 & 90.64 & 62.61 & 74.06 & 69.80 & 24.78 \\
+YOLOv8n fine-tuned & 3.0 & 8.1 & 89.06 & 76.28 & 82.18 & 79.74 & 12.57 \\
+YOLO11s-Satellite (cross-domain) & 9.4 & 21.4 & 70.10 & 32.39 & 44.31 & 30.89 & 43.04 \\
+YOLO11s-Satellite (in-domain Z19) & 9.4 & 21.4 & 75.35 & 63.28 & 68.79 & 63.59 & --- \\
+YOLO11s-Detector (unified) & 9.4 & 21.4 & 85.04 & 79.44 & 82.15 & 82.33 & 10.46 \\
+YOLO11s-Drone (cross-domain) & 9.4 & 21.4 & 92.00 & 76.98 & 83.82 & 80.26 & \textbf{9.79} \\
+YOLO11s-Drone (in-domain UAV) & 9.4 & 21.4 & \textbf{94.08} & \textbf{88.65} & \textbf{91.28} & \textbf{91.12} & --- \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/fig_qual.png}
-\caption{Qualitative detections and video tracking: (a) Zoom-19 Haouz~1 orchard with 118 apex-snapped crowns; (b) Zoom-19 Menara runway with 0 false positives; (c) warm-cast UAV orthophoto with 26 crowns and ``?'' uncertainty tags; (d) full-width optical-flow tracking progression across Frames~3, 66 and 132.}\label{fig:qual}
+\includegraphics[width=0.9\textwidth]{figures/fig_models.png}
+\caption{Held-out Fold 5: (a) precision, recall and F1 per model; (b) trade-off between computational cost (GFLOPs at 640 px) and F1.}\label{fig:models}
+\end{figure*}
+
+\subsection{Canopy health classification}
+On its own field-calibrated test split (2,122 crops), YOLO11s-cls obtains 89.96\% top-1 accuracy (mean confidence 89.60\%). On 4,604 unseen aerial and satellite crowns (Folds 4 and 5), compared with the raw Gray-World ExG/GCC boundaries (Fig.~\ref{fig:health}), it keeps 68.57\% agreement (mean confidence 88.15\%), and it reaches 84.38\% recall (75.33\% F1) on the suspect class, with only 5 of 1,402 healthy trees confused. The overlap between healthy and water-stress classes is the reason for the SANTE\_INCERTAINE flag when the probability margin is below 22\%.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/fig_health.png}
+\caption{Stage-2 health assessment on 4,604 unseen crown crops (Folds 4--5): (a) normalised confusion matrix (68.57\% agreement with the raw biophysical thresholds); (b) per-class precision, recall and F1.}\label{fig:health}
+\end{figure*}
+
+\subsection{False-positive gating, colour balancing and tracking}
+Table~\ref{tab:abl} and Fig.~\ref{fig:qual} give the end-to-end behaviour. On a real Zoom-19 tarmac and bare-soil tile, limiting the peak recovery with the three contrast gates removes all 242 false trees. On the dense Haouz~1 tile, the dual-scale SAHI, the centenary pass and the adaptive peeling find 118 crowns (111 healthy, 4 stress, 3 suspect, with 16 uncertainty flags), and 263 on Haouz~3. Gray-World balancing brings a warm-cast UAV orthophoto from 15 to 26 crowns. In the video of 48 sampled frames at 8 FPS, the RANSAC optical flow gives 139 unique trees instead of 1,910 raw detections, that is 92.7\% of duplicates suppressed (31, 39.8 and 49 detections per frame for the minimum, mean and maximum). At 1.6 FPS on CPU, BoT-SORT drops from 14 to 2 active tracks, whereas our tracker keeps a mean of 41.1 detections per frame and 99 unique trees over 10 steps.
+
+\begin{table*}[t]
+\caption{Ablation of the false-positive gating, Gray-World balancing and optical-flow tracking. Best outcome per scenario in bold.}\label{tab:abl}
+\centering\small
+\begin{tabular}{@{}llcl@{}}
+\toprule
+Scenario & Configuration & Count & Measured effect \\
+\midrule
+Tarmac and bare soil (Z19) & YOLO11s + unconstrained peak recovery & 242 false trees & Tarmac hallucinations \\
+Tarmac and bare soil (Z19) & YOLO11s + 3-gate contrast filter & \textbf{0 trees} & \textbf{All false positives removed} \\
+Haouz 1 dense orchard (Z19) & Two-tier SAHI + adaptive peeling & 118 trees & Dense crown recall \\
+Warm-cast UAV orthophoto & Raw RGB ExG filter + YOLO11s-Drone & 15 trees & Omission bias \\
+Warm-cast UAV orthophoto & Gray-World + YOLO11s-Drone & \textbf{26 trees} & \textbf{Crowns restored} \\
+UAV video (48 frames) & Sum of raw per-frame detections & 1,910 counts & Temporal overcount \\
+UAV video (1.6 FPS CPU) & Standard BoT-SORT & 14 $\to$ 2 trees & Track drop \\
+UAV video (48 frames, 8 FPS) & RANSAC optical flow & \textbf{139 unique trees} & \textbf{92.7\% duplicates suppressed} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/fig_qual.png}
+\caption{Qualitative detections: (a) Zoom-19 Haouz orchard with 118 apex-snapped crowns; (b) Zoom-19 airport tarmac and bare soil with 0 false positives; (c) warm-cast UAV orthophoto with all 26 numbered crowns and ``?'' uncertainty tags; (d) optical-flow tracking during a moving UAV flight.}\label{fig:qual}
 \end{figure*}
 
 \section{Discussion}
-Five-fold cross-validation confirms that compact single-stage models deliver strong accuracy when routed to their native resolution: YOLO11s-Detector achieves 84.78\% F1 across 140 mixed-sensor scenes, YOLO11s-Drone reaches 92.52\% F1 on UAV tiles, and YOLO11s-Satellite raises in-domain Zoom-19 F1 from 56.83\% to 65.34\%. Statistical tests confirm significant gains over YOLOv8n and cross-domain baselines.
+The results show that a small detector can give a useful inventory when the images are handled with care. The scene-level folds give a standard deviation of about 1.5 points of F1, and Fold 5 is the weakest, probably because it contains harder scenes. YOLO11s-Detector is also much lighter than Faster R-CNN, which matters for a pipeline that must run on CPU in the field. The two baselines with a recall of about 1\% (HSV/ExG and DeepForest) were not fine-tuned on our data, so they show that off-the-shelf tools are not enough for small olive crowns, and not that these methods are bad in general.
 
-Several important limitations qualify these results. First, all folds rely on a single split seed (\texttt{seed=42}), and Faster R-CNN was evaluated only on Fold~5 without retraining across Folds~1--4. Second, while the 3-gate filter eliminates every false positive across airport runways and open reservoirs (6/6 zero-FP parcels) and strongly reduces bare-soil/concrete errors, it fails on dense urban rooftops (113.8~FP/ha) because rectangular rooftop courtyard shadows elicit multiple raw YOLO11s-Satellite detections that satisfy the $\ge 2$-detection orchard gate; an urban land-cover mask or building filter is needed before arbitrary unconstrained mapping. Third, the 68.57\% canopy health score measures cross-sensor consistency against heuristic Gray-World ExG/GCC rules rather than ground-truth agronomy, whereas 89.96\% comes from close-range field leaves; orchard-scale leaf-to-canopy ground truthing remains necessary. Fourth, MOTA and IDF1 tracking metrics were obtained on semi-synthetic panning sequences generated from static UAV tiles rather than field-annotated multi-video trajectories, which we target for future field campaigns alongside thermal/red-edge sensing.
+The domain-specific models bring the largest gains, 91.28\% F1 for the drone model against 44.31\% to 68.79\% for the satellite one. This suggests that the resolution gap is the main difficulty, and that routing the image to a model trained for its scale is more useful than training a single model for all sensors.
+
+Several results must be read with caution. First, the generalisation gap of 3.95 points is small, but the training, validation and test partitions contain only 30, 28 and 28 scenes, and the unseen test is the same Fold 5 used for the architecture comparison. We therefore do not claim a zero overfitting. Second, many thresholds of the pipeline (confidence, spacing, contrast gates, uncertainty margins) were set by hand, and the tarmac, Haouz and warm-cast results are each obtained on one or two scenes, probably the same scenes that were used to design the rules. A removal of 242 false trees to 0 on one tile does not give a false-positive rate. Third, the health classifier agrees with the Gray-World ExG/GCC boundaries at 68.57\%, but these boundaries are a heuristic and not a ground truth, so the figure measures consistency between two proxies and not the accuracy of a diagnosis. The 89.96\% accuracy is obtained on a field image corpus that differs from aerial crowns. Fourth, in the video, 139 is assumed to be the number of real trees, and no ground-truth identities were annotated, so the 92.7\% reduction measures a decrease in the count and not the identity accuracy of the tracks. The comparison with BoT-SORT is made at one frame rate on one video.
+
+For future work, we plan a manual annotation of tracks in several videos, an evaluation of the gates on a set of non-orchard tiles, and a comparison with a learned classifier of uncertainty instead of hand-set margins. We also plan to add thermal and red-edge imagery, which should help to detect water stress before it is visible in RGB.
 
 \section{Conclusion}
-We presented a multi-scale olive orchard pipeline combining YOLO11s detection, gated dark-core recovery, Gray-World YOLO11s-cls health classification with explicit Dual Uncertainty flags, and RANSAC optical-flow video tracking. Under scene-disjoint 5-fold cross-validation (140 scenes, 10,924 crowns), the unified detector achieves 84.78 $\pm$ 1.52\% F1, while domain-tuned UAV and satellite branches reach 92.52\% and 65.34\% in-domain F1 respectively, with statistically validated margins ($p < 0.01$). Expanded 15-parcel non-orchard audits, 5-fold component ablations, 4-cadence video tracking and semi-synthetic panning identity benchmarks highlight both operational gains on rural groves and concrete boundaries (urban rooftop false triggers, heuristic health proxies) guiding future multi-seed and field-annotated validation.
+We presented a pipeline for olive tree inventory and canopy health that combines dual-scale SAHI detection with YOLO11s, a dark-core recovery activated only in confirmed orchards, Gray-World health classification with two uncertainty flags, and RANSAC optical-flow tracking. With scene-level 5-fold cross-validation over 140 scenes and 10,924 crowns, the detector reaches 84.78\% F1 and 85.23\% AP50, and 91.28\% F1 with the UAV-specific model. The gating and tracking steps remove 242 false trees on a tarmac tile and reduce 1,910 detections to 139 unique trees. These ablations are made on few scenes, so a larger annotated evaluation is the next step before an operational use.
 
 \balance
 \begin{thebibliography}{00}
-\bibitem{woebbecke1995} D. M. Woebbecke, G. E. Meyer, K. Von Bargen, and D. A. Mortensen, ``Color indices for weed identification under various soil, residue, and lighting conditions,'' \textit{Trans. ASAE}, vol. 38, no. 1, pp. 259--269, 1995, doi:10.13031/2013.27838.
-\bibitem{alshammari2022} H. H. Alshammari and O. R. Shahin, ``An efficient deep learning mechanism for the recognition of olive trees in Jouf region,'' \textit{Comput. Intell. Neurosci.}, vol. 2022, Art. no. 9249530, 2022, doi:10.1155/2022/9249530.
-\bibitem{demissie2025} W. A. Demissie, S. Roccella, R. Rossetto, A. Minnocci, A. Vannini, and L. Sebastiani, ``Comparative analysis of deep learning models for olive tree crown and shadow segmentation towards biovolume estimation,'' arXiv:2510.26573, 2025.
-\bibitem{weinstein2020} B. G. Weinstein, S. Marconi, M. Aubry-Kientz, G. Vincent, H. Senyondo, and E. P. White, ``DeepForest: a Python package for RGB deep learning tree crown delineation,'' \textit{Methods Ecol. Evol.}, vol. 11, no. 12, pp. 1743--1751, Dec. 2020, doi:10.1111/2041-210X.13472.
-\bibitem{redmon2016} J. Redmon, S. Divvala, R. Girshick, and A. Farhadi, ``You only look once: unified, real-time object detection,'' in \textit{Proc. IEEE CVPR}, 2016, pp. 779--788, doi:10.1109/CVPR.2016.91.
-\bibitem{jocher2024} G. Jocher, J. Qiu, and A. Chaurasia, ``Ultralytics YOLO11,'' GitHub, 2024. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
-\bibitem{ren2017} S. Ren, K. He, R. Girshick, and J. Sun, ``Faster R-CNN: towards real-time object detection with region proposal networks,'' \textit{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 39, no. 6, pp. 1137--1149, Jun. 2017, doi:10.1109/TPAMI.2016.2577031.
-\bibitem{akyon2022} F. C. Akyon, S. O. Altinuc, and A. Temizel, ``Slicing aided hyper inference and fine-tuning for small object detection,'' in \textit{Proc. IEEE ICIP}, 2022, pp. 966--970, doi:10.1109/ICIP46576.2022.9897990.
-\bibitem{buchsbaum1980} G. Buchsbaum, ``A spatial processor model for object colour perception,'' \textit{J. Franklin Inst.}, vol. 310, no. 1, pp. 1--26, Jul. 1980.
-\bibitem{veitchmichaelis2024} J. Veitch-Michaelis, A. Cottam, D. Schweizer, E. N. Broadbent, D. Dao, C. Zhang, A. Almeyda Zambrano, and S. Max, ``OAM-TCD: a globally diverse dataset of high-resolution tree cover maps,'' in \textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol. 37, Datasets and Benchmarks Track, pp. 49749--49767, 2024.
-\bibitem{roberts2017} D. R. Roberts et al., ``Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure,'' \textit{Ecography}, vol. 40, no. 8, pp. 913--929, Aug. 2017, doi:10.1111/ecog.02881.
-\bibitem{valavi2019} R. Valavi, J. Elith, J. J. Lahoz-Monfort, and G. Guillera-Arroita, ``blockCV: an R package for generating spatially or environmentally separated folds for k-fold cross-validation of species distribution models,'' \textit{Methods Ecol. Evol.}, vol. 10, no. 2, pp. 225--232, Feb. 2019, doi:10.1111/2041-210X.13107.
+\bibitem{woebbecke1995} D. M. Woebbecke, G. E. Meyer, K. Von Bargen, and D. A. Mortensen, ``Color indices for weed identification under various soil, residue, and lighting conditions,'' \textit{Trans. ASAE}, vol. 38, no. 1, pp. 259--269, 1995.
+\bibitem{alshammari2022} H. H. Alshammari and O. R. Shahin, ``An efficient deep learning mechanism for the recognition of olive trees in Jouf region,'' \textit{Comput. Intell. Neurosci.}, vol. 2022, Art. no. 9249530, 2022.
+\bibitem{demissie2025} W. A. Demissie et al., ``Comparative analysis of deep learning models for olive tree crown and shadow segmentation towards biovolume estimation,'' arXiv:2510.26573, 2025.
+\bibitem{weinstein2020} B. G. Weinstein et al., ``DeepForest: a Python package for RGB deep learning tree crown delineation,'' \textit{Methods Ecol. Evol.}, vol. 11, no. 12, pp. 1743--1751, 2020.
+\bibitem{redmon2016} J. Redmon, S. Divvala, R. Girshick, and A. Farhadi, ``You only look once: unified, real-time object detection,'' in \textit{Proc. IEEE CVPR}, 2016, pp. 779--788.
+\bibitem{jocher2024} G. Jocher, J. Qiu, and A. Chaurasia, ``Ultralytics YOLO11,'' 2024. [Online]. Available: https://github.com/ultralytics/ultralytics
+\bibitem{ren2017} S. Ren, K. He, R. Girshick, and J. Sun, ``Faster R-CNN: towards real-time object detection with region proposal networks,'' \textit{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 39, no. 6, pp. 1137--1149, 2017.
+\bibitem{akyon2022} F. C. Akyon, S. O. Altinuc, and A. Temizel, ``Slicing aided hyper inference and fine-tuning for small object detection,'' in \textit{Proc. IEEE ICIP}, 2022, pp. 966--970.
+\bibitem{buchsbaum1980} G. Buchsbaum, ``A spatial processor model for object colour perception,'' \textit{J. Franklin Inst.}, vol. 310, no. 1, pp. 1--26, 1980.
+\bibitem{veitchmichaelis2024} J. Veitch-Michaelis et al., ``OAM-TCD: a globally diverse dataset of high-resolution tree cover maps,'' in \textit{Proc. NeurIPS Datasets and Benchmarks Track}, 2024.
+\bibitem{roberts2017} D. R. Roberts et al., ``Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure,'' \textit{Ecography}, vol. 40, no. 8, pp. 913--929, 2017.
+\bibitem{valavi2019} R. Valavi, J. Elith, J. J. Lahoz-Monfort, and G. Guillera-Arroita, ``blockCV: an R package for generating spatially or environmentally separated folds for k-fold cross-validation of species distribution models,'' \textit{Methods Ecol. Evol.}, vol. 10, no. 2, pp. 225--232, 2019.
 \bibitem{guo2017} C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, ``On calibration of modern neural networks,'' in \textit{Proc. ICML}, PMLR vol. 70, 2017, pp. 1321--1330.
 \bibitem{aharon2022} N. Aharon, R. Orfaig, and B.-Z. Bobrovsky, ``BoT-SORT: robust associations multi-pedestrian tracking,'' arXiv:2206.14651, 2022.
-\bibitem{lucas1981} B. D. Lucas and T. Kanade, ``An iterative image registration technique with an application to stereo vision,'' in \textit{Proc. 7th Int. Joint Conf. Artif. Intell. (IJCAI)}, vol. 2, 1981, pp. 674--679.
-\bibitem{fischler1981} M. A. Fischler and R. C. Bolles, ``Random sample consensus: a paradigm for model fitting with applications to image analysis and automated cartography,'' \textit{Commun. ACM}, vol. 24, no. 6, pp. 381--395, Jun. 1981, doi:10.1145/358669.358692.
-\bibitem{hnida2024} Y. Hnida, M. A. Mahraz, A. Achebour, A. Yahyaouy, J. Riffi, and H. Tairi, ``OliveTreeCrownsDb: a high-resolution UAV dataset for detection and segmentation in agricultural computer vision,'' Mendeley Data, v3, 2024, doi:10.17632/xym8rd2srf.3.
-\bibitem{argon2024} M. E. Duyar and A. B. Girgin, ``Argon-Bilig: olive leaf and canopy pathology image dataset,'' Hugging Face Hub (\url{https://huggingface.co/datasets/JoQert/argon-bilig-olive-dataset}), CC BY-NC 4.0, 2024.
-\bibitem{majikumna2026} K. U. Majikumna and M. Zineddine, ``Olive tree varieties responses to different level of drought stress,'' Mendeley Data, v2, 2026, doi:10.17632/22j26tpk63.2.
-\bibitem{oleapred2024} Y. Bouslihim, A. Bouasria, R. Aicha, A. Salem, D. L\'oczy, and Z. Orban, ``Data and script for: olive trees health and yield prediction through EO data and machine learning (OLEA-PRED),'' EO AFRICA R\&D Facility, Zenodo, 2024, doi:10.5281/zenodo.10920137.
-\bibitem{icaerus2024} Taal S.r.l. (ICAERUS EU Project), ``Tree detected: olive tree detection UAV dataset,'' Zenodo, Jul. 2024, doi:10.5281/zenodo.13121962.
+\bibitem{lucas1981} B. D. Lucas and T. Kanade, ``An iterative image registration technique with an application to stereo vision,'' in \textit{Proc. 7th Int. Joint Conf. Artif. Intell. (IJCAI)}, 1981, pp. 674--679.
+\bibitem{fischler1981} M. A. Fischler and R. C. Bolles, ``Random sample consensus: a paradigm for model fitting with applications to image analysis and automated cartography,'' \textit{Commun. ACM}, vol. 24, no. 6, pp. 381--395, 1981.
+\bibitem{hnida2024} Y. Hnida et al., ``OliveTreeCrownsDb: a high-resolution UAV dataset for detection and segmentation in agricultural computer vision,'' Mendeley Data, v3, 2024, doi:10.17632/xym8rd2srf.3.
+\bibitem{argon2024} Argon-Bilig Consortium, ``Olive leaf and canopy pathology image classification dataset,'' Hugging Face Hub, 2024.
+\bibitem{elyamani2023} M. El Yamani et al., ``Morpho-physiological, biochemical, and physiological responses of eight olive cultivars to water stress (F\`es, Morocco),'' Mendeley Data, v2, 2023, doi:10.17632/22j26tpk63.2.
+\bibitem{oleapred2024} OLEA-PRED Consortium, ``Multimodal UAV and satellite benchmark dataset for olive tree monitoring and crown health assessment,'' Zenodo, 2024, doi:10.5281/zenodo.10920137.
+\bibitem{icaerus2024} ICAERUS EU Project, ``Olive tree detection UAV dataset,'' Zenodo, 2024, doi:10.5281/zenodo.13121962.
 \end{thebibliography}
 \end{document}
