@@ -52,6 +52,7 @@ def build_latex(summary: dict) -> str:
 
 \author{Moad Moussaoui\inst{1} \and
 Noussaire Benassou\inst{1} \and
+Ibrahim Aboud\inst{1} \and
 Mohamed Lachgar\inst{1}\orcidID{0000-0002-7711-2079}}
 
 \authorrunning{M. Moussaoui et al.}
@@ -507,7 +508,7 @@ def build_html(summary: dict) -> str:
 <h1 class="title">Multi-Scale Deep Learning, Spatial Cross-Validation, Uncertainty Quantification, and Optical-Flow Multi-Object Tracking for Olive Tree Inventory and Canopy Health Assessment</h1>
 
 <div class="authors">
-  Moad Moussaoui<sup>1</sup> &nbsp;&middot;&nbsp; Noussaire Benassou<sup>1</sup> &nbsp;&middot;&nbsp; Mohamed Lachgar<sup>1</sup> (ORCID: 0000-0002-7711-2079)
+  Moad Moussaoui<sup>1</sup> &nbsp;&middot;&nbsp; Noussaire Benassou<sup>1</sup> &nbsp;&middot;&nbsp; Ibrahim Aboud<sup>1</sup> &nbsp;&middot;&nbsp; Mohamed Lachgar<sup>1</sup> (ORCID: 0000-0002-7711-2079)
 </div>
 <div class="affiliations">
   <sup>1</sup> Research Team in Intelligent Systems and Networks (ERIS), Ecole Marocaine des Sciences de l'Ing&eacute;nieur (EMSI) &amp; Cadi Ayyad University, Marrakech, Morocco<br>
