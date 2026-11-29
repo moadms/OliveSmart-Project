@@ -55,8 +55,6 @@ Noussaire Benassou\inst{1} \and
 Ibrahim Aboud\inst{1} \and
 Mohamed Lachgar\inst{1}\orcidID{0000-0002-7711-2079}}
 
-\authorrunning{M. Moussaoui et al.}
-
 \institute{Research Team in Intelligent Systems and Networks (ERIS), \\
 Ecole Marocaine des Sciences de l'Ingénieur (EMSI) \& Cadi Ayyad University, \\
 Marrakech, Morocco \\
@@ -499,11 +497,6 @@ def build_html(summary: dict) -> str:
 </style>
 </head>
 <body>
-
-<div class="running-head">
-  <span>M. Moussaoui et al.</span>
-  <span>Multi-Scale Deep Learning and Optical-Flow Tracking for Olive Groves</span>
-</div>
 
 <h1 class="title">Multi-Scale Deep Learning, Spatial Cross-Validation, Uncertainty Quantification, and Optical-Flow Multi-Object Tracking for Olive Tree Inventory and Canopy Health Assessment</h1>
 
