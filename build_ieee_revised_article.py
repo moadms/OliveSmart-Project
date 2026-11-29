@@ -261,7 +261,7 @@ Std. dev. & --- & {det_g['precision_std']:.2f} & {det_g['recall_std']:.2f} & {de
 
 \begin{{figure*}}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{{figures/fig_cv.pdf}}
+\includegraphics[width=0.95\textwidth]{{figures/fig_cv.png}}
 \caption{{Spatial 5-fold cross-validation across 140 disjoint scenes (10,924 crowns): (a) per-fold Precision, Recall, F1 and AP50; (b) 5-fold Mean $\pm$ Std Dev with 95\% confidence intervals.}}\label{{fig:cv}}
 \end{{figure*}}
 
@@ -270,7 +270,7 @@ Fig.~\ref{{fig:overfit}}(a) plots training and validation losses on a log scale 
 
 \begin{{figure*}}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{{figures/fig_overfit.pdf}}
+\includegraphics[width=0.95\textwidth]{{figures/fig_overfit.png}}
 \caption{{(a) Training and validation loss curves over 30 epochs (log scale). (b) Split generalisation audit comparing train, validation, 5-fold mean (+1.32~pp gap) and hardest Fold~5 (+3.95~pp gap).}}\label{{fig:overfit}}
 \end{{figure*}}
 
@@ -300,7 +300,7 @@ YOLO11s-Drone & In-Domain UAV (115 sc.) & 9.4M & 21.4 & \textbf{{94.70 $\pm$ 0.4
 
 \begin{{figure*}}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{{figures/fig_models.pdf}}
+\includegraphics[width=0.95\textwidth]{{figures/fig_models.png}}
 \caption{{Five-fold architecture comparison: (a) Mean $\pm$ Std Dev Precision, Recall and F1 across fine-tuned architectures; (b) F1 vs.\ compute trade-off including Faster R-CNN as a Fold-5 reference diamond.}}\label{{fig:models}}
 \end{{figure*}}
 
@@ -309,7 +309,7 @@ On its held-out field pathology corpus split ($N=2,122$ curated ground-level lea
 
 \begin{{figure*}}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{{figures/fig_health.pdf}}
+\includegraphics[width=0.95\textwidth]{{figures/fig_health.png}}
 \caption{{Cross-sensor proxy agreement on $N=4,604$ unseen crown crops (Folds~4--5) relative to Gray-World ExG/GCC biophysical rules: (a) normalised matrix; (b) class precision, recall, F1 and +21.50~pp gain over raw RGB.}}\label{{fig:health}}
 \end{{figure*}}
 
