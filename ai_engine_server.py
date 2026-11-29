@@ -135,7 +135,10 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
                 img_b64 = data.get("image_base64") or ""
                 roi_pts = data.get("roi_points") or []
                 gsd = float(data.get("gsd_meters_per_pixel") or 0.08)
-                result = VIDEO_TRACKER_MANAGER.track_frame(session_id, img_b64, roi_pts, gsd_m_px=gsd)
+                reset_flag = bool(data.get("reset", False))
+                result = VIDEO_TRACKER_MANAGER.track_frame(
+                    session_id, img_b64, roi_pts, gsd_m_px=gsd, reset=reset_flag
+                )
                 self._send_json(200, result)
             except Exception as e:
                 print(f"[AI Service Video Track ERROR] {e}")

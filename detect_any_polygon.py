@@ -214,86 +214,55 @@ def detect_trees_in_polygon(vertices, zoom=19):
     crop = mosaic[c_y1:c_y2, c_x1:c_x2]
     crop_h, crop_w = crop.shape[:2]
 
-    # 1. Inférence YOLO Tiled (640x640 avec recouvrement 25% / 480px stride)
-    # Conforme à la méthodologie Atlas Oliva (Section 3.2 & Table 5)
-    # Le découpage en tuiles élimine le sous-comptage sur imagerie HD (réduit le MAE de 35.46 à 5.17)
+    # 1. Inférence YOLO11s Multi-Échelles (SAHI 256x256 + 416x416 avec recouvrement 25%)
     yolo_model = get_yolo_model()
-    yolo_trees = []
-
-    TILE_SIZE = 416
-    STRIDE = 312  # SAHI 25% overlap for higher recall & confidence on small olive crowns
+    raw_yolo_boxes = []
 
     if yolo_model is not None and crop_h > 20 and crop_w > 20:
-        tiles_coords = []
-        if crop_h <= TILE_SIZE and crop_w <= TILE_SIZE:
-            tiles_coords.append((0, 0, crop_w, crop_h))
-        else:
-            for ty1 in range(0, crop_h, STRIDE):
-                ty2 = min(crop_h, ty1 + TILE_SIZE)
-                actual_ty1 = max(0, ty2 - TILE_SIZE)
-                for tx1 in range(0, crop_w, STRIDE):
-                    tx2 = min(crop_w, tx1 + TILE_SIZE)
-                    actual_tx1 = max(0, tx2 - TILE_SIZE)
-                    tiles_coords.append((actual_tx1, actual_ty1, tx2, ty2))
-                    if tx2 >= crop_w:
-                        break
-                if ty2 >= crop_h:
-                    break
+        for tsz, stride, conf_thr in [(256, 192, 0.16), (416, 312, 0.18)]:
+            ys = [0] if crop_h <= tsz else sorted(set(list(range(0, crop_h - tsz + 1, stride)) + [crop_h - tsz]))
+            xs = [0] if crop_w <= tsz else sorted(set(list(range(0, crop_w - tsz + 1, stride)) + [crop_w - tsz]))
+            valid_tiles = []
+            for ty1 in ys:
+                for tx1 in xs:
+                    tile_crop = crop[ty1:min(crop_h, ty1 + tsz), tx1:min(crop_w, tx1 + tsz)]
+                    if tile_crop.shape[0] < 20 or tile_crop.shape[1] < 20:
+                        continue
+                    valid_tiles.append((tx1, ty1, np.ascontiguousarray(tile_crop)))
 
-        raw_tile_boxes = []
-        valid_tiles = []
-        for (tx1, ty1, tx2, ty2) in tiles_coords:
-            tile_crop = crop[ty1:ty2, tx1:tx2]
-            if tile_crop.shape[0] < 20 or tile_crop.shape[1] < 20:
-                continue
-            valid_tiles.append((tx1, ty1, tx2, ty2, np.ascontiguousarray(tile_crop)))
-
-        BATCH_SIZE_TILES = 8
-        for b_start in range(0, len(valid_tiles), BATCH_SIZE_TILES):
-            batch_slice = valid_tiles[b_start:b_start + BATCH_SIZE_TILES]
-            batch_imgs = [item[4] for item in batch_slice]
-            try:
-                # Inférence batchée SAHI 416x416 (élimine le goulot CPU séquentiel)
-                res_list = yolo_model.predict(batch_imgs, imgsz=416, conf=0.18, iou=0.45, batch=len(batch_imgs), verbose=False)
-                for (tx1, ty1, tx2, ty2, _), res_item in zip(batch_slice, res_list):
-                    for box in res_item.boxes:
-                        b = box.xyxy[0].tolist()
-                        conf = float(box.conf[0])
-                        gx1 = b[0] + tx1 + c_x1
-                        gy1 = b[1] + ty1 + c_y1
-                        gx2 = b[2] + tx1 + c_x1
-                        gy2 = b[3] + ty1 + c_y1
-                        gcx = (gx1 + gx2) / 2.0
-                        gcy = (gy1 + gy2) / 2.0
-                        # Strictement à l'intérieur du polygone tracé (évite les faux positifs sur les pistes/bordures)
-                        if cv2.pointPolygonTest(poly_px, (gcx, gcy), True) >= -2.0:
-                            raw_tile_boxes.append((gcx, gcy, gx1, gy1, gx2, gy2, conf, "YOLO"))
-            except Exception as pred_err:
-                print(f"[YOLO Tile Batch Predict Error]: {pred_err}")
-
-        # NMS Global inter-tuiles pour éliminer les doublons aux raccords de tuiles
-        raw_tile_boxes.sort(key=lambda item: -item[6])
-        for t in raw_tile_boxes:
-            tgcx, tgcy, tgx1, tgy1, tgx2, tgy2, tconf, tsrc = t
-            tbox = (tgx1, tgy1, tgx2, tgy2)
-            duplicate = False
-            for y in yolo_trees:
-                ygcx, ygcy, ygx1, ygy1, ygx2, ygy2, yconf, _ = y
-                ybox = (ygx1, ygy1, ygx2, ygy2)
-                ix1, iy1 = max(tbox[0], ybox[0]), max(tbox[1], ybox[1])
-                ix2, iy2 = min(tbox[2], ybox[2]), min(tbox[3], ybox[3])
-                iw, ih = max(0.0, ix2 - ix1), max(0.0, iy2 - iy1)
-                inter = iw * ih
-                if inter > 0:
-                    area_t = (tbox[2] - tbox[0]) * (tbox[3] - tbox[1])
-                    area_y = (ybox[2] - ybox[0]) * (ybox[3] - ybox[1])
-                    iou = inter / (area_t + area_y - inter)
-                    dist_c = math.hypot(tgcx - ygcx, tgcy - ygcy)
-                    if iou > 0.25 or dist_c < 14.0:
-                        duplicate = True
-                        break
-            if not duplicate:
-                yolo_trees.append(t)
+            BATCH_SIZE_TILES = 8
+            for b_start in range(0, len(valid_tiles), BATCH_SIZE_TILES):
+                batch_slice = valid_tiles[b_start:b_start + BATCH_SIZE_TILES]
+                batch_imgs = [item[2] for item in batch_slice]
+                try:
+                    res_list = yolo_model.predict(
+                        batch_imgs, imgsz=416, conf=conf_thr, iou=0.45, batch=len(batch_imgs), verbose=False
+                    )
+                    for (tx1, ty1, _), res_item in zip(batch_slice, res_list):
+                        for box in res_item.boxes:
+                            bx1, by1, bx2, by2 = box.xyxy[0].tolist()
+                            bw_b, bh_b = bx2 - bx1, by2 - by1
+                            # Exclure fragments étroits aux bordures et méga-boîtes multi-arbres
+                            if (
+                                bw_b < 9.0
+                                or bh_b < 9.0
+                                or bw_b > 44.0
+                                or bh_b > 44.0
+                                or (min(bw_b, bh_b) / max(1e-3, max(bw_b, bh_b))) < 0.45
+                            ):
+                                continue
+                            conf = float(box.conf[0])
+                            gx1 = bx1 + tx1 + c_x1
+                            gy1 = by1 + ty1 + c_y1
+                            gx2 = bx2 + tx1 + c_x1
+                            gy2 = by2 + ty1 + c_y1
+                            gcx = (gx1 + gx2) / 2.0
+                            gcy = (gy1 + gy2) / 2.0
+                            if cv2.pointPolygonTest(poly_px, (gcx, gcy), True) >= -1.5:
+                                size_pen = 0.08 if max(bw_b, bh_b) > 34.0 else 0.0
+                                raw_yolo_boxes.append((gcx, gcy, gx1, gy1, gx2, gy2, conf, conf - size_pen))
+                except Exception as pred_err:
+                    print(f"[YOLO Tile Batch Predict Error]: {pred_err}")
 
     # 2. Masque spectral du feuillage d'olivier
     gray = cv2.cvtColor(mosaic, cv2.COLOR_BGR2GRAY)
@@ -302,231 +271,111 @@ def detect_trees_in_polygon(vertices, zoom=19):
     r_chan = mosaic[:, :, 2].astype(np.float32)
     exg = 2.0 * g_chan - r_chan - b_chan
 
-    # Feuillage sombre et végétal, filtré à l'intérieur du polygone
     foliage = (gray < 118) & (exg >= -6) & (poly_mask > 0)
     foliage_u8 = np.uint8(foliage * 255)
-
-    # Éliminer le bruit fin (< 8 px)
     kernel3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     foliage_clean = cv2.morphologyEx(foliage_u8, cv2.MORPH_OPEN, kernel3)
 
-    # 3. Transformée de distance pour identifier chaque centre de houppier
     dist = cv2.distanceTransform(foliage_clean, cv2.DIST_L2, 5)
     dist_smooth = cv2.GaussianBlur(dist, (5, 5), 0)
 
-    # Pic de canopée (rayon minimal >= 2.9 px pour capter les oliviers moyens sans herbes)
-    k_peak = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
-    dil = cv2.dilate(dist_smooth, k_peak)
-    peaks = (dist_smooth == dil) & (dist_smooth >= 2.9) & (poly_mask > 0)
-
-    num_p, _, _, p_centroids = cv2.connectedComponentsWithStats(np.uint8(peaks * 255))
-    raw_peaks = []
-    for p_idx in range(1, num_p):
-        pcx, pcy = p_centroids[p_idx]
-        d_val = float(dist_smooth[int(round(pcy)), int(round(pcx))])
-        raw_peaks.append((pcx, pcy, d_val))
-
-    raw_peaks.sort(key=lambda item: -item[2])
-
-    recovered_trees = []
-    min_dist_px = 13.0  # Évite tout doublon tout en récupérant les arbres moyens manqués
-
-    # Sécurité anti-hallucinations sur tarmac, routes ou désert :
-    # La récupération morphologique ne s'active que dans un verger confirmé par YOLO (>= 2 détections)
-    if len(yolo_trees) >= 2:
-        for pcx, pcy, d_val in raw_peaks:
-            # 1. Rayon de houppier borné (exclut les grandes plaques uniformes d'asphalte d_val > 11.5)
-            if not (2.9 <= d_val <= 11.5):
-                continue
-            # 2. Proximité d'un verger confirmé par YOLO (<= 48 px)
-            if not any(math.hypot(pcx - ycx, pcy - ycy) <= 48.0 for ycx, ycy, _, _, _, _, _, _ in yolo_trees):
-                continue
-            # 3. Contraste couronne-sol local et absence de dalle continue
-            ix_p, iy_p = max(0, min(W_mos - 1, int(round(pcx)))), max(0, min(H_mos - 1, int(round(pcy))))
-            y_lo, y_hi = max(0, iy_p - 17), min(H_mos, iy_p + 18)
-            x_lo, x_hi = max(0, ix_p - 17), min(W_mos, ix_p + 18)
-            patch_g = gray[y_lo:y_hi, x_lo:x_hi]
-            patch_f = foliage_clean[y_lo:y_hi, x_lo:x_hi]
-            if patch_g.size < 25 or (float(np.count_nonzero(patch_f)) / float(patch_f.size)) >= 0.78:
-                continue
-            cy_loc, cx_loc = iy_p - y_lo, ix_p - x_lo
-            yy_g, xx_g = np.ogrid[:patch_g.shape[0], :patch_g.shape[1]]
-            rr2 = (xx_g - cx_loc) ** 2 + (yy_g - cy_loc) ** 2
-            core_px = patch_g[rr2 <= 16]
-            ring_px = patch_g[(rr2 >= 121) & (rr2 <= 289)]
-            if core_px.size == 0 or ring_px.size == 0:
-                continue
-            if float(np.mean(ring_px)) - float(np.mean(core_px)) < 12.0:
-                continue
-
-            # Vérifier que ce sommet n'est pas déjà couvert par une boîte YOLO ou déjà récupéré
-            if all(math.hypot(pcx - ycx, pcy - ycy) >= min_dist_px for ycx, ycy, _, _, _, _, _, _ in yolo_trees):
-                if all(math.hypot(pcx - rcx, pcy - rcy) >= min_dist_px for rcx, rcy, _, _, _, _, _, _ in recovered_trees):
-                    rad = max(6, min(13, int(round(d_val * 1.08))))
-                    rx1 = max(0, int(pcx - rad))
-                    rx2 = min(W_mos - 1, int(pcx + rad))
-                    ry1 = max(0, int(pcy - rad))
-                    ry2 = min(H_mos - 1, int(pcy + rad))
-                    rec_conf = round(min(0.86, max(0.55, 0.54 + 0.065 * d_val)), 3)
-                    recovered_trees.append((pcx, pcy, rx1, ry1, rx2, ry2, rec_conf, "PEAK_RECOVERY"))
-
-    # Fusion des détections initiales
-    all_raw = yolo_trees + recovered_trees
-
-    # 4. FILTRAGE QUALITÉ & FUSION SPATIALE STRICTE (Anti-Doublons & Anti-Mauvaises Herbes)
-    # A. Exiger une véritable couronne foliaire (>= 48 px² et >= 22% de remplissage végétal)
-    foliage_filtered = []
-    for t in all_raw:
-        cx, cy, x1, y1, x2, y2, conf, src_type = t
-        bx1, by1 = max(0, int(x1)), max(0, int(y1))
-        bx2, by2 = min(W_mos, int(x2)), min(H_mos, int(y2))
-        sub_mask = foliage_clean[by1:by2, bx1:bx2]
-        area = int(np.count_nonzero(sub_mask))
-        box_area = max(1, (bx2 - bx1) * (by2 - by1))
-        if area >= 48 and (area / box_area) >= 0.22:
-            foliage_filtered.append([float(cx), float(cy), float(x1), float(y1), float(x2), float(y2), float(conf), area, src_type])
-
-    # Helper: Calcul du chevauchement géométrique (IoU et IoMin)
-    def compute_box_overlap(box_a, box_b):
+    def _compute_overlap(box_a, box_b):
         ix1 = max(box_a[0], box_b[0])
         iy1 = max(box_a[1], box_b[1])
         ix2 = min(box_a[2], box_b[2])
         iy2 = min(box_a[3], box_b[3])
-        iw = max(0.0, ix2 - ix1)
-        ih = max(0.0, iy2 - iy1)
-        inter = iw * ih
-        if inter <= 0:
+        inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+        if inter <= 0.0:
             return 0.0, 0.0
-        w_a = max(1.0, box_a[2] - box_a[0])
-        h_a = max(1.0, box_a[3] - box_a[1])
-        w_b = max(1.0, box_b[2] - box_b[0])
-        h_b = max(1.0, box_b[3] - box_b[1])
-        area_a = w_a * h_a
-        area_b = w_b * h_b
-        iou = inter / (area_a + area_b - inter)
-        iomin = inter / min(area_a, area_b)
-        return iou, iomin
+        area_a = max(1.0, (box_a[2] - box_a[0]) * (box_a[3] - box_a[1]))
+        area_b = max(1.0, (box_b[2] - box_b[0]) * (box_b[3] - box_b[1]))
+        return inter / (area_a + area_b - inter), inter / min(area_a, area_b)
 
-    # B. Fusion spatiale stricte : élimine les 3 boîtes empilées sur un même arbre
-    # tout en empêchant absolument l'effet boule de neige (fusion en cascade de plusieurs arbres voisins)
-    foliage_filtered.sort(key=lambda item: -item[6])
-    merged_trees = []
-    # Distance maximale pour appartenir au MÊME houppier (15 px ≈ 3.75 m à Zoom 19)
-    MAX_SAME_TREE_DIST_PX = 15.0
-    MAX_ALLOWABLE_CROWN_PX = 42.0  # Diamètre max biologique d'un grand olivier adulte
+    # 3. Filtrage végétal des propositions YOLO + micro-recentrage (+/-2 px) + NMS serré
+    raw_yolo_boxes.sort(key=lambda item: -item[7])
+    yolo_trees = []
+    for gcx, gcy, gx1, gy1, gx2, gy2, conf, _ in raw_yolo_boxes:
+        bx1_i, by1_i = max(0, int(gx1)), max(0, int(gy1))
+        bx2_i, by2_i = min(W_mos, int(gx2)), min(H_mos, int(gy2))
+        sub_mask = foliage_clean[by1_i:by2_i, bx1_i:bx2_i]
+        area = int(np.count_nonzero(sub_mask))
+        box_area = max(1, (bx2_i - bx1_i) * (by2_i - by1_i))
+        iy = max(0, min(H_mos - 1, int(round(gcy))))
+        ix = max(0, min(W_mos - 1, int(round(gcx))))
+        apex_exg = float(np.mean(exg[max(0, iy - 2):min(H_mos, iy + 3), max(0, ix - 2):min(W_mos, ix + 3)]))
+        d_ap = float(dist_smooth[iy, ix])
+        if area < 44 or (area / box_area) < 0.24 or apex_exg < 1.5 or d_ap < 1.7:
+            continue
 
-    for item in foliage_filtered:
-        cx, cy, x1, y1, x2, y2, conf, area, src_type = item
-        box = (x1, y1, x2, y2)
+        # Micro-recentrage local (<= 2 px) sans jamais sauter sur un arbre voisin
+        win_d = dist_smooth[max(0, iy - 2):min(H_mos, iy + 3), max(0, ix - 2):min(W_mos, ix + 3)]
+        if win_d.size > 0 and np.max(win_d) > d_ap:
+            _, _, _, ml = cv2.minMaxLoc(win_d)
+            gcx = float(max(0, ix - 2) + ml[0])
+            gcy = float(max(0, iy - 2) + ml[1])
+            iy = max(0, min(H_mos - 1, int(round(gcy))))
+            ix = max(0, min(W_mos - 1, int(round(gcx))))
+            d_ap = float(dist_smooth[iy, ix])
+            apex_exg = float(np.mean(exg[max(0, iy - 2):min(H_mos, iy + 3), max(0, ix - 2):min(W_mos, ix + 3)]))
 
-        matched_idx = -1
-        best_dist = 9999.0
+        r_med = max(7.0, min(13.0, ((gx2 - gx1) + (gy2 - gy1)) / 4.0))
+        bx1, by1 = max(0.0, gcx - r_med), max(0.0, gcy - r_med)
+        bx2, by2 = min(float(W_mos), gcx + r_med), min(float(H_mos), gcy + r_med)
+        box_norm = (bx1, by1, bx2, by2)
 
-        for idx, m in enumerate(merged_trees):
-            mcx, mcy, mx1, my1, mx2, my2, mconf, marea, msrc = m
-            m_box = (mx1, my1, mx2, my2)
+        duplicate = False
+        for k in yolo_trees:
+            d_c = math.hypot(gcx - k[0], gcy - k[1])
+            iou, iomin = _compute_overlap(box_norm, (k[2], k[3], k[4], k[5]))
+            if d_c < 12.0 or iou > 0.28 or (iomin > 0.48 and d_c < 15.0):
+                duplicate = True
+                break
+        if not duplicate:
+            n_area = max(area, int(np.count_nonzero(foliage_clean[int(by1):int(by2), int(bx1):int(bx2)])))
+            yolo_trees.append((gcx, gcy, bx1, by1, bx2, by2, conf, n_area, "YOLO", d_ap, apex_exg))
 
-            dist_centers = math.hypot(cx - mcx, cy - mcy)
-            iou, iomin = compute_box_overlap(box, m_box)
-
-            # Vérification de sécurité biologique : l'enveloppe unie ne doit JAMAIS dépasser un arbre réel
-            potential_w = max(mx2, x2) - min(mx1, x1)
-            potential_h = max(my2, y2) - min(my1, y1)
-
-            if potential_w > MAX_ALLOWABLE_CROWN_PX or potential_h > MAX_ALLOWABLE_CROWN_PX:
-                # Trop grand pour être un seul arbre : ce sont deux arbres voisins distincts !
+    # 4. Récupération des houppiers denses non proposés via cœurs sombres foliaires (strictement dans verger YOLO >= 2)
+    recovered_trees = []
+    if len(yolo_trees) >= 2:
+        fol_core = (gray < 96) & (exg >= 1.0) & (poly_mask > 0)
+        fol_core_clean = cv2.morphologyEx(np.uint8(fol_core * 255), cv2.MORPH_OPEN, kernel3)
+        dc = cv2.GaussianBlur(cv2.distanceTransform(fol_core_clean, cv2.DIST_L2, 5), (5, 5), 0)
+        k_peak = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
+        peaks = (dc == cv2.dilate(dc, k_peak)) & (dc >= 3.3) & (poly_mask > 0)
+        num_p, _, _, p_centroids = cv2.connectedComponentsWithStats(np.uint8(peaks * 255))
+        candidates = sorted(
+            [
+                (
+                    float(c[0]),
+                    float(c[1]),
+                    float(dc[max(0, min(H_mos - 1, int(round(c[1])))), max(0, min(W_mos - 1, int(round(c[0]))))]),
+                )
+                for c in p_centroids[1:]
+            ],
+            key=lambda z: -z[2],
+        )
+        for pcx, pcy, dv in candidates:
+            if not any(math.hypot(pcx - y[0], pcy - y[1]) <= 46.0 for y in yolo_trees):
                 continue
+            iy = max(0, min(H_mos - 1, int(round(pcy))))
+            ix = max(0, min(W_mos - 1, int(round(pcx))))
+            p_exg = float(np.mean(exg[max(0, iy - 2):min(H_mos, iy + 3), max(0, ix - 2):min(W_mos, ix + 3)]))
+            p_std = float(np.std(gray[max(0, iy - 12):min(H_mos, iy + 13), max(0, ix - 12):min(W_mos, ix + 13)]))
+            if p_exg < 2.2 or p_std < 8.5:
+                continue
+            if all(math.hypot(pcx - y[0], pcy - y[1]) >= 14.5 for y in yolo_trees):
+                if all(math.hypot(pcx - r[0], pcy - r[1]) >= 14.0 for r in recovered_trees):
+                    rad = max(7.0, min(11.5, dv * 1.15))
+                    rx1 = max(0.0, pcx - rad)
+                    ry1 = max(0.0, pcy - rad)
+                    rx2 = min(float(W_mos), pcx + rad)
+                    ry2 = min(float(H_mos), pcy + rad)
+                    rec_area = int(np.count_nonzero(foliage_clean[int(ry1):int(ry2), int(rx1):int(rx2)]))
+                    rec_conf = round(min(0.86, max(0.56, 0.54 + 0.055 * dv)), 3)
+                    d_full = float(dist_smooth[iy, ix])
+                    recovered_trees.append((pcx, pcy, rx1, ry1, rx2, ry2, rec_conf, rec_area, "PEAK_RECOVERY", d_full, p_exg))
 
-            # Condition de fusion sur le MÊME arbre :
-            # 1. Distance proche (< 3.75 m)
-            # 2. OU fort chevauchement / boîte imbriquée (IoU >= 0.25 ou IoMin >= 0.45) avec distance < 19 px
-            if dist_centers < MAX_SAME_TREE_DIST_PX or ((iou >= 0.25 or iomin >= 0.45) and dist_centers < 19.0):
-                if dist_centers < best_dist:
-                    best_dist = dist_centers
-                    matched_idx = idx
-
-        if matched_idx >= 0:
-            mcx, mcy, mx1, my1, mx2, my2, mconf, marea, msrc = merged_trees[matched_idx]
-            nconf = max(mconf, conf)
-            nsrc = "YOLO" if (msrc == "YOLO" or src_type == "YOLO") else "PEAK_RECOVERY"
-
-            # Sommet de canopée le plus élevé (distance transform locale)
-            sub_x1 = max(0, int(min(mx1, x1)))
-            sub_y1 = max(0, int(min(my1, y1)))
-            sub_x2 = min(W_mos, int(max(mx2, x2)))
-            sub_y2 = min(H_mos, int(max(my2, y2)))
-
-            sub_d = dist_smooth[sub_y1:sub_y2, sub_x1:sub_x2]
-            if sub_d.size > 0 and np.max(sub_d) > 0:
-                _, _, _, max_loc = cv2.minMaxLoc(sub_d)
-                ncx = sub_x1 + max_loc[0]
-                ncy = sub_y1 + max_loc[1]
-            else:
-                ncx = (mcx + cx) / 2.0
-                ncy = (mcy + cy) / 2.0
-
-            # Ajustement serré du cadre sur le houppier réel uniquement (sans déborder sur le sol)
-            d_local = float(dist_smooth[max(0, min(H_mos - 1, int(round(ncy)))), max(0, min(W_mos - 1, int(round(ncx))))])
-            raw_w = (max(mx2, x2) - min(mx1, x1)) / 2.0
-            raw_h = (max(my2, y2) - min(my1, y1)) / 2.0
-            if d_local >= 2.0:
-                target_r = max(5.5, min(13.5, d_local * 1.08))
-                rw = min(target_r, max(5.5, raw_w * 0.92))
-                rh = min(target_r, max(5.5, raw_h * 0.92))
-            else:
-                rw = min(12.5, max(5.5, raw_w * 0.88))
-                rh = min(12.5, max(5.5, raw_h * 0.88))
-            nx1 = max(0.0, ncx - rw)
-            ny1 = max(0.0, ncy - rh)
-            nx2 = min(float(W_mos), ncx + rw)
-            ny2 = min(float(H_mos), ncy + rh)
-            narea = max(marea, area, int(np.count_nonzero(foliage_clean[int(ny1):int(ny2), int(nx1):int(nx2)])))
-
-            merged_trees[matched_idx] = (ncx, ncy, nx1, ny1, nx2, ny2, nconf, narea, nsrc)
-        else:
-            # Recentrage exact sur l'apex du houppier (sommet de dist_smooth dans la boîte)
-            sub_x1 = max(0, int(round(x1)))
-            sub_y1 = max(0, int(round(y1)))
-            sub_x2 = min(W_mos, int(round(x2)))
-            sub_y2 = min(H_mos, int(round(y2)))
-            sub_d = dist_smooth[sub_y1:sub_y2, sub_x1:sub_x2]
-            if sub_d.size > 0 and np.max(sub_d) >= 1.5:
-                _, _, _, max_loc = cv2.minMaxLoc(sub_d)
-                cx = float(sub_x1 + max_loc[0])
-                cy = float(sub_y1 + max_loc[1])
-
-            # Cadre serré calibré sur le rayon foliaire réel de l'arbre
-            d_local = float(dist_smooth[max(0, min(H_mos - 1, int(round(cy)))), max(0, min(W_mos - 1, int(round(cx))))])
-            cur_w = (x2 - x1) / 2.0
-            cur_h = (y2 - y1) / 2.0
-            if d_local >= 2.0:
-                target_r = max(5.5, min(13.5, d_local * 1.08))
-                rw = min(target_r, max(5.5, cur_w * 0.92))
-                rh = min(target_r, max(5.5, cur_h * 0.92))
-            else:
-                rw = min(12.5, max(5.5, cur_w * 0.88))
-                rh = min(12.5, max(5.5, cur_h * 0.88))
-            nx1 = max(0.0, cx - rw)
-            ny1 = max(0.0, cy - rh)
-            nx2 = min(float(W_mos), cx + rw)
-            ny2 = min(float(H_mos), cy + rh)
-            narea = max(area, int(np.count_nonzero(foliage_clean[int(ny1):int(ny2), int(nx1):int(nx2)])))
-            merged_trees.append((cx, cy, nx1, ny1, nx2, ny2, conf, narea, src_type))
-
-    # C. Déduplication finale post-recentrage : garantit 1 seul cadre par arbre (jamais 2 points sur le même tronc)
-    merged_trees.sort(key=lambda t: -t[6])
-    unique_trees = []
-    for t in merged_trees:
-        tcx, tcy, tx1, ty1, tx2, ty2, tconf, tarea, tsrc = t
-        iy, ix = max(0, min(H_mos - 1, int(round(tcy)))), max(0, min(W_mos - 1, int(round(tcx))))
-        d_apex = float(dist_smooth[iy, ix])
-        apex_exg = float(np.mean(exg[max(0, iy-2):min(H_mos, iy+3), max(0, ix-2):min(W_mos, ix+3)]))
-        if d_apex < 2.2 or apex_exg < 1.5:
-            continue  # Rejette les ombres sur sol nu / terre brune (pas de chlorophylle)
-        if all(math.hypot(tcx - u[0], tcy - u[1]) >= 13.0 for u in unique_trees):
-            unique_trees.append((tcx, tcy, tx1, ty1, tx2, ty2, tconf, tarea, tsrc, d_apex, apex_exg))
-    merged_trees = unique_trees
-
+    merged_trees = yolo_trees + recovered_trees
     # Tri du Nord au Sud
     merged_trees.sort(key=lambda t: (t[1], t[0]))
 
@@ -734,7 +583,7 @@ def detect_trees_in_polygon(vertices, zoom=19):
             "uncertaintyType": uncertainty_type,
             "uncertaintyReason": uncertainty_reason,
             "ageCategory": age_cat,
-            "detectionEngine": "YOLO11s-Atlas-Oliva-v3"
+            "detectionEngine": "YOLO11s-Atlas-Oliva-v4"
         })
 
     return detected_trees

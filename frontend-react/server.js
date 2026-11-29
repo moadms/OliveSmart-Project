@@ -26,9 +26,9 @@ const server = http.createServer((req, res) => {
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
-    fs.readFile(filePath, (err, content) => {
-        if (err) {
-            if (err.code === 'ENOENT') {
+    fs.stat(filePath, (statErr, stat) => {
+        if (statErr || !stat.isFile()) {
+            if (statErr && statErr.code === 'ENOENT') {
                 // SPA Fallback to index.html
                 fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (err2, fallbackContent) => {
                     if (err2) {
@@ -36,20 +36,52 @@ const server = http.createServer((req, res) => {
                         res.end('404 Not Found');
                     } else {
                         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-                        res.end(fallbackContent, 'utf-8');
+                        res.end(fallbackContent);
                     }
                 });
             } else {
                 res.writeHead(500);
-                res.end(`Erreur serveur: ${err.code}`);
+                res.end(`Erreur serveur: ${statErr ? statErr.code : 'IO'}`);
             }
-        } else {
-            res.writeHead(200, { 
+            return;
+        }
+
+        const totalSize = stat.size;
+        const rangeHeader = req.headers.range;
+        if (rangeHeader && (ext === '.mp4' || ext === '.webm')) {
+            const parts = rangeHeader.replace(/bytes=/, '').split('-');
+            const start = parseInt(parts[0], 10);
+            const end = parts[1] ? parseInt(parts[1], 10) : totalSize - 1;
+            if (isNaN(start) || isNaN(end) || start > end || end >= totalSize) {
+                res.writeHead(416, { 'Content-Range': `bytes */${totalSize}` });
+                res.end();
+                return;
+            }
+            res.writeHead(206, {
+                'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+                'Accept-Ranges': 'bytes',
+                'Content-Length': end - start + 1,
                 'Content-Type': contentType,
                 'Access-Control-Allow-Origin': '*'
             });
-            res.end(content, 'utf-8');
+            fs.createReadStream(filePath, { start, end }).pipe(res);
+            return;
         }
+
+        fs.readFile(filePath, (err, content) => {
+            if (err) {
+                res.writeHead(500);
+                res.end(`Erreur serveur: ${err.code}`);
+            } else {
+                res.writeHead(200, {
+                    'Content-Type': contentType,
+                    'Content-Length': content.length,
+                    'Accept-Ranges': 'bytes',
+                    'Access-Control-Allow-Origin': '*'
+                });
+                res.end(content);
+            }
+        });
     });
 });
 

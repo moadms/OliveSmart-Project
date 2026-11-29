@@ -5513,6 +5513,8 @@
         let lastVideoTime = 0;
         let lastTrackSendMs = 0;
         let lastTrackRes = null;
+        let videoResetEpoch = 0;
+        let pendingLoopReset = false;
 
         let map = null;
         let polygonLayer = null;
@@ -6609,10 +6611,14 @@
             }
         }
 
-        async function resetVideoTrackerServer() {
-            lastTrackRes = null;
-            inFlightTrackReq = false;
+        async function resetVideoTrackerServer(clearOverlay = true) {
+            videoResetEpoch += 1;
+            pendingLoopReset = false;
             lastVideoTime = 0;
+            if (clearOverlay) {
+                lastTrackRes = null;
+                redrawVideoCanvas([]);
+            }
             try {
                 await fetch('http://localhost:8000/api/v1/reset-video-tracker', {
                     method: 'POST',
@@ -6655,9 +6661,10 @@
                     video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
                     audio: false
                 });
-                await resetVideoTrackerServer();
+                await resetVideoTrackerServer(true);
                 video.removeAttribute('src');
                 video.srcObject = liveMediaStream;
+                video.playbackRate = 1.0;
                 await video.play();
                 isVideoRunning = true;
                 const camBtnText = document.getElementById('liveCamText');
@@ -6666,21 +6673,24 @@
                 document.getElementById('videoPlayText').innerText = 'Pause';
                 document.getElementById('btnAnalyzeIcon').innerText = '⏸️';
                 document.getElementById('btnAnalyzeText').innerText = 'Mettre en pause le Live Caméra';
-                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-sky-400 font-bold">📡 Live Caméra Actif</span> • BoT-SORT + Optical Flow (Comptage Unique)';
+                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-sky-400 font-bold">📡 Live Caméra Actif</span> • RANSAC Optical Flow (Comptage Unique)';
                 startVideoTrackingLoop();
             } catch (camErr) {
                 showToastNotification("Impossible d'ouvrir la caméra : " + camErr.message + ". Utilisez la vidéo drone démo ou importez un fichier MP4.", "warning");
             }
         }
 
-        // Tracking temps réel RÉEL sur flux vidéo drone (BoT-SORT + Flux Optique + YOLO11s-cls)
+        // Tracking temps réel RÉEL sur flux vidéo drone (YOLO11s + Flux Optique RANSAC + YOLO11s-cls)
         async function toggleVideoTest() {
             const video = document.getElementById('videoPlayer');
             if (!video) return;
 
             if (video.paused) {
                 if (!lastTrackRes) {
-                    await resetVideoTrackerServer();
+                    await resetVideoTrackerServer(true);
+                }
+                if (!liveMediaStream) {
+                    video.playbackRate = 0.70;
                 }
                 await video.play();
                 isVideoRunning = true;
@@ -6688,7 +6698,7 @@
                 document.getElementById('videoPlayText').innerText = 'Pause';
                 document.getElementById('btnAnalyzeIcon').innerText = '⏸️';
                 document.getElementById('btnAnalyzeText').innerText = 'Mettre en pause le tracking vidéo';
-                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-emerald-400 font-bold">▶️ BoT-SORT Réel Actif</span> • Suivi en mouvement sans double comptage';
+                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-emerald-400 font-bold">▶️ Flux Optique Réel Actif</span> • Suivi en mouvement sans double comptage';
                 startVideoTrackingLoop();
             } else {
                 video.pause();
@@ -6696,14 +6706,14 @@
                 document.getElementById('videoPlayIcon').innerText = '▶️';
                 document.getElementById('videoPlayText').innerText = 'Reprendre';
                 document.getElementById('btnAnalyzeIcon').innerText = '▶️';
-                document.getElementById('btnAnalyzeText').innerText = 'Reprendre le tracking vidéo (YOLO11s + BoT-SORT)';
+                document.getElementById('btnAnalyzeText').innerText = 'Reprendre le tracking vidéo (YOLO11s + Optical Flow)';
                 document.getElementById('videoRoiBanner').innerHTML = '<span class="text-amber-400 font-bold">⏸️ Vidéo en Pause</span> • Tracez ou ajustez la ROI puis reprenez';
             }
         }
 
         function restartVideoTest() {
             const video = document.getElementById('videoPlayer');
-            resetVideoTrackerServer();
+            resetVideoTrackerServer(true);
             if (video) {
                 if (!liveMediaStream) {
                     video.currentTime = 0;
@@ -6731,6 +6741,9 @@
                 if (inFlightTrackReq || video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
                 const frameB64 = captureMediaToBase64(video, 640, 0.78);
                 if (!frameB64) return;
+                const reqEpoch = videoResetEpoch;
+                const shouldReset = pendingLoopReset;
+                pendingLoopReset = false;
                 inFlightTrackReq = true;
                 lastTrackSendMs = performance.now();
                 try {
@@ -6741,10 +6754,11 @@
                         body: JSON.stringify({
                             session_id: videoSessionId,
                             image_base64: frameB64,
-                            roi_points: roiToSend
+                            roi_points: roiToSend,
+                            reset: shouldReset
                         })
                     });
-                    if (res.ok) {
+                    if (res.ok && reqEpoch === videoResetEpoch) {
                         const data = await res.json();
                         lastTrackRes = data;
                         activeTreesList = data.tracks || [];
@@ -6759,7 +6773,7 @@
                         const resTot = document.getElementById('resTotalTrees');
                         if (resTot) resTot.innerText = (data.cumulativeUniqueTrees ?? 0) + ' oliviers uniques (En vue: ' + (data.inFrameCount ?? 0) + ')';
                         const resSub = document.getElementById('resSubtitle');
-                        if (resSub) resSub.innerText = 'Tracking BoT-SORT + sparseOptFlow • Comptage cumulé sans doublons';
+                        if (resSub) resSub.innerText = 'Tracking Flux Optique RANSAC • Comptage cumulé sans doublons';
                         const elS = document.getElementById('resSains');
                         if (elS) elS.innerText = data.cumulativeHealthy ?? 0;
                         const elSt = document.getElementById('resStress');
@@ -6772,7 +6786,7 @@
                         if (elConf && data.meanConfidence !== undefined) elConf.innerText = (data.meanConfidence * 100).toFixed(1) + '%';
                         const elInf = document.getElementById('resInferenceTime');
                         if (elInf) {
-                            elInf.innerHTML = '⏱️ ' + (data.inferenceTimeMs || 65) + ' ms <span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-mono font-bold">BoT-SORT Réel</span>';
+                            elInf.innerHTML = '⏱️ ' + (data.inferenceTimeMs || 65) + ' ms <span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-mono font-bold">Optical Flow Réel</span>';
                         }
                     }
                 } catch (err) {
@@ -6785,8 +6799,8 @@
             function frameLoop() {
                 if (video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
 
-                if (!liveMediaStream && video.currentTime + 0.4 < lastVideoTime) {
-                    resetVideoTrackerServer();
+                if (!liveMediaStream && lastVideoTime > 0.5 && video.currentTime + 0.5 < lastVideoTime) {
+                    pendingLoopReset = true;
                 }
                 lastVideoTime = video.currentTime;
 

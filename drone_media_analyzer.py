@@ -25,14 +25,19 @@ def _decode_base64_image(image_b64: str):
 
 
 def _gray_world(bgr_img: np.ndarray) -> np.ndarray:
+    """Equilibrage chromatique Gray-World ignorant les pixels de ciel bleu (drone oblique)."""
     f = bgr_img.astype(np.float32)
-    b_m = max(1.0, float(np.mean(f[:, :, 0])))
-    g_m = max(1.0, float(np.mean(f[:, :, 1])))
-    r_m = max(1.0, float(np.mean(f[:, :, 2])))
+    b_pix, g_pix, r_pix = f[:, :, 0], f[:, :, 1], f[:, :, 2]
+    non_sky = ~((b_pix > 175.0) & (b_pix > g_pix + 15.0))
+    if np.mean(non_sky) < 0.05:
+        non_sky = np.ones(bgr_img.shape[:2], dtype=bool)
+    b_m = max(1.0, float(np.mean(b_pix[non_sky])))
+    g_m = max(1.0, float(np.mean(g_pix[non_sky])))
+    r_m = max(1.0, float(np.mean(r_pix[non_sky])))
     avg_g = (b_m + g_m + r_m) / 3.0
-    f[:, :, 0] = np.clip(f[:, :, 0] * (avg_g / b_m), 0, 255)
-    f[:, :, 1] = np.clip(f[:, :, 1] * (avg_g / g_m), 0, 255)
-    f[:, :, 2] = np.clip(f[:, :, 2] * (avg_g / r_m), 0, 255)
+    f[:, :, 0] = np.clip(b_pix * (avg_g / b_m), 0, 255)
+    f[:, :, 1] = np.clip(g_pix * (avg_g / g_m), 0, 255)
+    f[:, :, 2] = np.clip(r_pix * (avg_g / r_m), 0, 255)
     return f.astype(np.uint8)
 
 
@@ -180,38 +185,47 @@ def _build_roi_poly_px(roi_points, W: int, H: int):
     return np.array(pts, dtype=np.int32)
 
 
-def analyze_drone_image(image_b64: str, roi_points: list | None = None, gsd_m_px: float = 0.075) -> dict:
+def _detect_uav_trees(
+    bgr: np.ndarray,
+    bgr_gw: np.ndarray,
+    roi_poly=None,
+    imgsz: int = 576,
+    conf: float = 0.16,
+    allow_sahi: bool = False,
+    sat_fallback_min: int = 5,
+):
     """
-    Détection réelle sur image drone / orthophoto (plein cadre ou polygone ROI) :
-    - Inférence YOLO11s-Drone (passe globale 640px + découpage SAHI 416x416 si haute résolution)
-    - Filtrage anti-sol nu (variance texture + chlorophylle ExG)
-    - Classification sanitaire YOLO11s-cls + quantification d'incertitude double
-    - Numérotation séquentielle #1..#N
+    Détection multi-échelle UAV partagée (image & vidéo drone) :
+    - Inférence YOLO11s-Drone (passe globale + SAHI optionnel pour hautes résolutions)
+    - Repli adaptatif vers YOLO11s-Satellite si la scène est vue à haute altitude (< sat_fallback_min)
+    - Double filtre anti-sol nu (Gray-World & RGB ExG/GCC + texture)
+    - Déduplication géométrique intra-image (IoU & proximité des centres)
     """
-    t0 = time.time()
-    bgr = _decode_base64_image(image_b64)
     H, W = bgr.shape[:2]
-
     gray_full = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    bgr_gw = _gray_world(bgr)
-    b_ch = bgr_gw[:, :, 0].astype(np.float32)
-    g_ch = bgr_gw[:, :, 1].astype(np.float32)
-    r_ch = bgr_gw[:, :, 2].astype(np.float32)
-    exg_full = 2.0 * g_ch - r_ch - b_ch
+    if float(np.std(gray_full)) <= 3.5:
+        return []
 
-    roi_poly = _build_roi_poly_px(roi_points, W, H)
+    def _exg_map(im):
+        f = im.astype(np.float32)
+        return 2.0 * f[:, :, 1] - f[:, :, 2] - f[:, :, 0]
 
-    detector = get_drone_model() or get_yolo_model()
+    exg_raw = _exg_map(bgr)
+    exg_gw = _exg_map(bgr_gw)
+    gw_f = bgr_gw.astype(np.float32)
+    gcc_gw = gw_f[:, :, 1] / np.maximum(1.0, gw_f[:, :, 0] + gw_f[:, :, 1] + gw_f[:, :, 2])
+
+    drone_model = get_drone_model() or get_yolo_model()
     raw_proposals = []
 
-    if detector is not None and float(np.std(gray_full)) > 3.5:
-        res_global = detector.predict(bgr, imgsz=640, conf=0.18, iou=0.45, batch=1, verbose=False)
+    if drone_model is not None:
+        with torch.no_grad():
+            res_global = drone_model.predict(bgr, imgsz=imgsz, conf=conf, iou=0.45, batch=1, verbose=False)
         for box in res_global[0].boxes:
             x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
-            conf = float(box.conf[0])
-            raw_proposals.append((x1, y1, x2, y2, conf))
+            raw_proposals.append((x1, y1, x2, y2, float(box.conf[0]), "DRONE"))
 
-        if max(H, W) > 680 or len(raw_proposals) < 5:
+        if allow_sahi and (max(H, W) > 680 or len(raw_proposals) < 5):
             tile_sz, stride = 416, 312
             tiles = []
             for ty1 in range(0, H, stride):
@@ -231,56 +245,103 @@ def analyze_drone_image(image_b64: str, roi_points: list | None = None, gsd_m_px
             for bs in range(0, len(tiles), 8):
                 chunk = tiles[bs:bs + 8]
                 imgs = [c[2] for c in chunk]
-                preds = detector.predict(imgs, imgsz=416, conf=0.20, iou=0.45, batch=len(imgs), verbose=False)
+                with torch.no_grad():
+                    preds = drone_model.predict(imgs, imgsz=416, conf=max(conf, 0.18), iou=0.45, batch=len(imgs), verbose=False)
                 for (ax1, ay1, _), pr in zip(chunk, preds):
                     for box in pr.boxes:
                         bx1, by1, bx2, by2 = [float(v) for v in box.xyxy[0].tolist()]
-                        raw_proposals.append((bx1 + ax1, by1 + ay1, bx2 + ax1, by2 + ay1, float(box.conf[0])))
+                        raw_proposals.append((bx1 + ax1, by1 + ay1, bx2 + ax1, by2 + ay1, float(box.conf[0]), "DRONE"))
 
-    filtered_props = []
-    min_center_dist = max(10.0, min(W, H) * 0.025)
-    for (x1, y1, x2, y2, conf) in sorted(raw_proposals, key=lambda item: -item[4]):
-        cx = (x1 + x2) / 2.0
-        cy = (y1 + y2) / 2.0
-        bw = x2 - x1
-        bh = y2 - y1
-        if bw < 6 or bh < 6 or bw > W * 0.45 or bh > H * 0.45:
-            continue
-        if roi_poly is not None and cv2.pointPolygonTest(roi_poly, (cx, cy), True) < -1.0:
-            continue
+    def _filter_proposals(props, kept_list):
+        min_cdist_floor = max(11.0, min(W, H) * 0.024)
+        ordered = sorted(props, key=lambda item: -item[4])
+        for (x1, y1, x2, y2, det_c, src) in ordered:
+            bw, bh = x2 - x1, y2 - y1
+            if bw < 8.0 or bh < 8.0 or bw > W * 0.46 or bh > H * 0.46:
+                continue
+            aspect = bw / max(1.0, bh)
+            if aspect < 0.38 or aspect > 2.6:
+                continue
+            cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+            if roi_poly is not None and cv2.pointPolygonTest(roi_poly, (cx, cy), True) < -1.0:
+                continue
 
-        ix1, iy1 = max(0, int(x1)), max(0, int(y1))
-        ix2, iy2 = min(W, int(x2)), min(H, int(y2))
-        patch_exg = exg_full[iy1:iy2, ix1:ix2]
-        patch_gray = gray_full[iy1:iy2, ix1:ix2]
-        if patch_exg.size == 0:
-            continue
-        # Texture foliaire minimale (rejette surfaces unies) + garde chlorophylle Gray-World
-        if float(np.std(patch_gray)) < 5.0:
-            continue
-        if float(np.percentile(patch_exg, 80)) < -8.0 and conf < 0.36:
-            continue
+            ix1, iy1 = max(0, int(x1)), max(0, int(y1))
+            ix2, iy2 = min(W, int(x2)), min(H, int(y2))
+            p_gray = gray_full[iy1:iy2, ix1:ix2]
+            if p_gray.size == 0 or float(np.std(p_gray)) < 5.2:
+                continue
+            p_exg_raw = exg_raw[iy1:iy2, ix1:ix2]
+            p_exg_gw = exg_gw[iy1:iy2, ix1:ix2]
+            p_gcc_gw = gcc_gw[iy1:iy2, ix1:ix2]
+            best_exg_p80 = max(float(np.percentile(p_exg_raw, 80)), float(np.percentile(p_exg_gw, 80)))
+            gcc_p75 = float(np.percentile(p_gcc_gw, 75))
 
-        dup = False
-        for (kx1, ky1, kx2, ky2, _) in filtered_props:
-            kcx, kcy = (kx1 + kx2) / 2.0, (ky1 + ky2) / 2.0
-            if math.hypot(cx - kcx, cy - kcy) < min_center_dist:
-                dup = True
-                break
-            inter_x1, inter_y1 = max(x1, kx1), max(y1, ky1)
-            inter_x2, inter_y2 = min(x2, kx2), min(y2, ky2)
-            iw, ih = max(0.0, inter_x2 - inter_x1), max(0.0, inter_y2 - inter_y1)
-            inter = iw * ih
-            if inter > 0:
-                area_a = bw * bh
-                area_b = (kx2 - kx1) * (ky2 - ky1)
-                iou = inter / max(1.0, area_a + area_b - inter)
-                iomin = inter / max(1.0, min(area_a, area_b))
-                if iou > 0.28 or iomin > 0.55:
+            if src == "SAT":
+                if best_exg_p80 < 2.5 or gcc_p75 < 0.338:
+                    continue
+            else:
+                if best_exg_p80 < -8.0 and det_c < 0.36:
+                    continue
+
+            dup = False
+            for (kx1, ky1, kx2, ky2, _) in kept_list:
+                kcx, kcy = (kx1 + kx2) / 2.0, (ky1 + ky2) / 2.0
+                kbw = kx2 - kx1
+                min_cdist = max(min_cdist_floor, 0.42 * min(bw, kbw))
+                if math.hypot(cx - kcx, cy - kcy) < min_cdist:
                     dup = True
                     break
-        if not dup:
-            filtered_props.append((x1, y1, x2, y2, conf))
+                inter_x1, inter_y1 = max(x1, kx1), max(y1, ky1)
+                inter_x2, inter_y2 = min(x2, kx2), min(y2, ky2)
+                iw, ih = max(0.0, inter_x2 - inter_x1), max(0.0, inter_y2 - inter_y1)
+                inter = iw * ih
+                if inter > 0:
+                    area_a = bw * bh
+                    area_b = (kx2 - kx1) * (ky2 - ky1)
+                    iou = inter / max(1.0, area_a + area_b - inter)
+                    iomin = inter / max(1.0, min(area_a, area_b))
+                    if iou > 0.30 or iomin > 0.56:
+                        dup = True
+                        break
+            if not dup:
+                kept_list.append((x1, y1, x2, y2, det_c))
+
+    filtered_props = []
+    _filter_proposals(raw_proposals, filtered_props)
+
+    # Repli adaptatif haute altitude / oblique : uniquement si DRONE trouve peu d'arbres sur texture riche
+    if len(filtered_props) < sat_fallback_min and float(np.std(gray_full)) >= 6.0:
+        sat_model = get_yolo_model()
+        if sat_model is not None and sat_model is not drone_model:
+            sat_props = []
+            with torch.no_grad():
+                res_sat = sat_model.predict(bgr, imgsz=imgsz, conf=0.20, iou=0.45, batch=1, verbose=False)
+            for box in res_sat[0].boxes:
+                sx1, sy1, sx2, sy2 = [float(v) for v in box.xyxy[0].tolist()]
+                sat_props.append((sx1, sy1, sx2, sy2, float(box.conf[0]), "SAT"))
+            _filter_proposals(sat_props, filtered_props)
+
+    return filtered_props
+
+
+def analyze_drone_image(image_b64: str, roi_points: list | None = None, gsd_m_px: float = 0.075) -> dict:
+    """
+    Détection réelle sur image drone / orthophoto (plein cadre ou polygone ROI) :
+    - Inférence YOLO11s-Drone (passe globale 640px + SAHI 416x416 + repli haute altitude)
+    - Filtrage anti-sol nu Gray-World (ExG/GCC + texture)
+    - Classification sanitaire YOLO11s-cls + quantification d'incertitude double
+    - Numérotation séquentielle #1..#N
+    """
+    t0 = time.time()
+    bgr = _decode_base64_image(image_b64)
+    H, W = bgr.shape[:2]
+    bgr_gw = _gray_world(bgr)
+    roi_poly = _build_roi_poly_px(roi_points, W, H)
+
+    filtered_props = _detect_uav_trees(
+        bgr, bgr_gw, roi_poly=roi_poly, imgsz=640, conf=0.16, allow_sahi=True, sat_fallback_min=4
+    )
 
     row_band = max(18.0, H * 0.05)
     filtered_props.sort(key=lambda b: (int(((b[1] + b[3]) / 2.0) // row_band), (b[0] + b[2]) / 2.0))
@@ -377,13 +438,20 @@ def analyze_drone_image(image_b64: str, roi_points: list | None = None, gsd_m_px
 
 class _VideoTrackerSession:
     def __init__(self):
+        self.lock = threading.Lock()
         self.last_used = time.time()
         self.frame_idx = 0
+        self.next_tid = 1
+        self.prev_gray = None
+        self.active_tracks: dict[int, dict] = {}
         self.seen_roi_ids: dict[int, int] = {}
         self.health_records: dict[int, dict] = {}
 
     def clear_state(self):
         self.frame_idx = 0
+        self.next_tid = 1
+        self.prev_gray = None
+        self.active_tracks.clear()
         self.seen_roi_ids.clear()
         self.health_records.clear()
         self.last_used = time.time()
@@ -392,54 +460,48 @@ class _VideoTrackerSession:
 class DroneVideoTrackerManager:
     """
     Suivi multi-objets temps réel sur vidéo drone ou flux caméra en mouvement :
-    - BoT-SORT avec compensation du mouvement caméra par flux optique (sparseOptFlow)
+    - Prédiction YOLO11s-Drone multi-échelle sans blocage par seuil new_track_thresh
+    - Compensation affine du mouvement caméra par flux optique pyramidal Lucas-Kanade + RANSAC
+    - Association optimale IoU + distance pour résister au sous-échantillonnage CPU (~1.5 FPS)
     - Identifiants persistants sans double comptage inter-frames (cumulativeUniqueTrees)
-    - Réutilisation du singleton YOLO11s-Drone en mémoire (empreinte RAM minimale)
     - Lissage temporel EMA des probabilités sanitaires YOLO11s-cls + incertitude
     """
+
     def __init__(self):
-        self._global_lock = threading.Lock()
+        self._map_lock = threading.Lock()
         self._sessions: dict[str, _VideoTrackerSession] = {}
-        self._active_sid: str | None = None
 
-    def _get_shared_model(self):
-        return get_drone_model() or get_yolo_model()
-
-    def _get_session_locked(self, session_id: str) -> _VideoTrackerSession:
+    def _get_session(self, session_id: str) -> _VideoTrackerSession:
         sid = str(session_id or "default")[:64]
         now = time.time()
-        expired = [k for k, v in self._sessions.items() if now - v.last_used > 600]
-        for k in expired:
-            del self._sessions[k]
-        if sid not in self._sessions:
-            if len(self._sessions) >= 8:
-                oldest_k = min(self._sessions.keys(), key=lambda k: self._sessions[k].last_used)
-                del self._sessions[oldest_k]
-            self._sessions[sid] = _VideoTrackerSession()
-        if self._active_sid != sid:
-            model = self._get_shared_model()
-            if model is not None:
-                model.predictor = None
-            self._sessions[sid].clear_state()
-            self._active_sid = sid
-        sess = self._sessions[sid]
-        sess.last_used = now
-        return sess
+        with self._map_lock:
+            expired = [k for k, v in self._sessions.items() if now - v.last_used > 600]
+            for k in expired:
+                del self._sessions[k]
+            if sid not in self._sessions:
+                if len(self._sessions) >= 8:
+                    oldest_k = min(self._sessions.keys(), key=lambda k: self._sessions[k].last_used)
+                    del self._sessions[oldest_k]
+                self._sessions[sid] = _VideoTrackerSession()
+            sess = self._sessions[sid]
+            sess.last_used = now
+            return sess
 
     def reset_session(self, session_id: str) -> dict:
         sid = str(session_id or "default")[:64]
-        with self._global_lock:
-            if sid in self._sessions:
-                self._sessions[sid].clear_state()
-            if self._active_sid == sid or self._active_sid is None:
-                model = self._get_shared_model()
-                if model is not None:
-                    model.predictor = None
-                self._active_sid = sid
-            gc.collect()
+        sess = self._get_session(sid)
+        with sess.lock:
+            sess.clear_state()
         return {"status": "RESET_OK", "sessionId": sid}
 
-    def track_frame(self, session_id: str, image_b64: str, roi_points: list | None = None, gsd_m_px: float = 0.08) -> dict:
+    def track_frame(
+        self,
+        session_id: str,
+        image_b64: str,
+        roi_points: list | None = None,
+        gsd_m_px: float = 0.08,
+        reset: bool = False,
+    ) -> dict:
         t0 = time.time()
         raw_bgr = _decode_base64_image(image_b64)
         orig_h, orig_w = raw_bgr.shape[:2]
@@ -454,70 +516,108 @@ class DroneVideoTrackerManager:
             bgr = raw_bgr
             proc_h, proc_w = orig_h, orig_w
 
+        bgr_gw = _gray_world(bgr)
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         roi_poly = _build_roi_poly_px(roi_points, proc_w, proc_h)
 
-        with self._global_lock:
-            sess = self._get_session_locked(session_id)
-            model = self._get_shared_model()
+        dets = _detect_uav_trees(
+            bgr, bgr_gw, roi_poly=roi_poly, imgsz=576, conf=0.16, allow_sahi=False, sat_fallback_min=5
+        )
+
+        sess = self._get_session(session_id)
+        with sess.lock:
+            if reset:
+                sess.clear_state()
             sess.frame_idx += 1
             f_idx = sess.frame_idx
             sess.last_used = time.time()
 
-            with torch.no_grad():
-                track_res = model.track(
-                    bgr,
-                    persist=True,
-                    imgsz=416,
-                    conf=0.20,
-                    iou=0.45,
-                    tracker="botsort.yaml",
-                    verbose=False,
-                )[0]
+            # Estimation affine globale du mouvement caméra entre prev_gray et gray
+            m_aff = None
+            if sess.prev_gray is not None and sess.prev_gray.shape == gray.shape and sess.active_tracks:
+                pts0 = cv2.goodFeaturesToTrack(sess.prev_gray, maxCorners=200, qualityLevel=0.01, minDistance=10)
+                if pts0 is not None and len(pts0) >= 8:
+                    pts1, st, _ = cv2.calcOpticalFlowPyrLK(
+                        sess.prev_gray, gray, pts0, None, winSize=(31, 31), maxLevel=4
+                    )
+                    if pts1 is not None and st is not None:
+                        good0 = pts0[st.ravel() == 1]
+                        good1 = pts1[st.ravel() == 1]
+                        if len(good0) >= 6:
+                            m_aff, _ = cv2.estimateAffinePartial2D(
+                                good0, good1, method=cv2.RANSAC, ransacReprojThreshold=5.0
+                            )
 
-            bgr_gw = _gray_world(bgr)
-            b_ch = bgr_gw[:, :, 0].astype(np.float32)
-            g_ch = bgr_gw[:, :, 1].astype(np.float32)
-            r_ch = bgr_gw[:, :, 2].astype(np.float32)
-            exg_map = 2.0 * g_ch - r_ch - b_ch
-            gray_map = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-
-            active_items = []
-            boxes_obj = track_res.boxes
-            if boxes_obj is not None and len(boxes_obj) > 0:
-                xyxys = boxes_obj.xyxy.cpu().numpy()
-                confs = boxes_obj.conf.cpu().numpy()
-                if boxes_obj.id is not None:
-                    tids = boxes_obj.id.int().cpu().numpy()
+            # Prédire les positions compensées des pistes actives (jusqu'à 12 itérations sans vue)
+            warped_tracks = {}
+            for tid, tr in list(sess.active_tracks.items()):
+                if f_idx - tr["last_step"] > 12:
+                    del sess.active_tracks[tid]
+                    continue
+                x1, y1, x2, y2 = tr["box"]
+                cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+                bw, bh = x2 - x1, y2 - y1
+                if m_aff is not None:
+                    nx = float(m_aff[0, 0] * cx + m_aff[0, 1] * cy + m_aff[0, 2])
+                    ny = float(m_aff[1, 0] * cx + m_aff[1, 1] * cy + m_aff[1, 2])
                 else:
-                    tids = np.arange(1, len(xyxys) + 1, dtype=np.int32)
+                    nx, ny = cx, cy
+                tr["box"] = (nx - bw / 2.0, ny - bh / 2.0, nx + bw / 2.0, ny + bh / 2.0)
+                warped_tracks[tid] = (tr["box"], nx, ny, bw, bh)
 
-                for (x1, y1, x2, y2), det_c, raw_tid in zip(xyxys, confs, tids):
-                    x1, y1, x2, y2 = float(x1), float(y1), float(x2), float(y2)
-                    bw, bh = x2 - x1, y2 - y1
-                    if bw < 6 or bh < 6 or bw > proc_w * 0.48 or bh > proc_h * 0.48:
-                        continue
-                    cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
-                    if roi_poly is not None and cv2.pointPolygonTest(roi_poly, (cx, cy), True) < -1.0:
-                        continue
+            # Association gloutonne IoU + distance compensée par flux optique
+            pairs = []
+            for di, (dx1, dy1, dx2, dy2, det_c) in enumerate(dets):
+                dcx, dcy = (dx1 + dx2) / 2.0, (dy1 + dy2) / 2.0
+                dbw, dbh = dx2 - dx1, dy2 - dy1
+                d_area = max(1.0, dbw * dbh)
+                for tid, ((wx1, wy1, wx2, wy2), wcx, wcy, wbw, wbh) in warped_tracks.items():
+                    dist = math.hypot(dcx - wcx, dcy - wcy)
+                    ix1, iy1 = max(dx1, wx1), max(dy1, wy1)
+                    ix2, iy2 = min(dx2, wx2), min(dy2, wy2)
+                    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+                    iou = inter / max(1.0, d_area + max(1.0, wbw * wbh) - inter)
+                    max_rad = max(28.0, 0.90 * max(dbw, dbh, wbw, wbh))
+                    if iou >= 0.10 or dist <= max_rad:
+                        pairs.append((dist - 45.0 * iou, di, tid))
 
-                    ix1, iy1 = max(0, int(x1)), max(0, int(y1))
-                    ix2, iy2 = min(proc_w, int(x2)), min(proc_h, int(y2))
-                    p_exg = exg_map[iy1:iy2, ix1:ix2]
-                    p_gray = gray_map[iy1:iy2, ix1:ix2]
-                    if p_exg.size == 0 or float(np.std(p_gray)) < 5.0:
-                        continue
-                    if float(np.percentile(p_exg, 80)) < -8.0 and float(det_c) < 0.36:
-                        continue
+            pairs.sort(key=lambda item: item[0])
+            matched_d, matched_t = set(), set()
+            active_items = []
 
-                    tid_int = int(raw_tid)
-                    if tid_int not in sess.seen_roi_ids:
-                        sess.seen_roi_ids[tid_int] = len(sess.seen_roi_ids) + 1
-                    disp_id = sess.seen_roi_ids[tid_int]
-                    active_items.append((tid_int, disp_id, x1, y1, x2, y2, float(det_c)))
+            for _, di, tid in pairs:
+                if di in matched_d or tid in matched_t:
+                    continue
+                matched_d.add(di)
+                matched_t.add(tid)
+                dx1, dy1, dx2, dy2, det_c = dets[di]
+                tr = sess.active_tracks[tid]
+                tr["box"] = (dx1, dy1, dx2, dy2)
+                tr["hits"] += 1
+                tr["last_step"] = f_idx
+                if tid not in sess.seen_roi_ids and (det_c >= 0.24 or tr["hits"] >= 2):
+                    sess.seen_roi_ids[tid] = len(sess.seen_roi_ids) + 1
+                disp_id = sess.seen_roi_ids.get(tid, len(sess.seen_roi_ids) + tid)
+                is_confirmed = tid in sess.seen_roi_ids
+                active_items.append((tid, disp_id, dx1, dy1, dx2, dy2, float(det_c), is_confirmed))
+
+            for di, (dx1, dy1, dx2, dy2, det_c) in enumerate(dets):
+                if di in matched_d:
+                    continue
+                tid = sess.next_tid
+                sess.next_tid += 1
+                sess.active_tracks[tid] = {"box": (dx1, dy1, dx2, dy2), "hits": 1, "last_step": f_idx}
+                if det_c >= 0.24:
+                    sess.seen_roi_ids[tid] = len(sess.seen_roi_ids) + 1
+                disp_id = sess.seen_roi_ids.get(tid, len(sess.seen_roi_ids) + tid)
+                is_confirmed = tid in sess.seen_roi_ids
+                active_items.append((tid, disp_id, dx1, dy1, dx2, dy2, float(det_c), is_confirmed))
+
+            sess.prev_gray = gray
 
             to_eval_indices = []
             to_eval_boxes = []
-            for idx_item, (tid_int, _, x1, y1, x2, y2, _) in enumerate(active_items):
+            for idx_item, (tid_int, _, x1, y1, x2, y2, _, _) in enumerate(active_items):
                 rec = sess.health_records.get(tid_int)
                 if rec is None or (f_idx - rec["last_frame"]) >= 15:
                     to_eval_indices.append(idx_item)
@@ -526,8 +626,8 @@ class DroneVideoTrackerManager:
             if to_eval_boxes:
                 eval_out = _classify_crops_hybrid(bgr, bgr_gw, to_eval_boxes)
                 for idx_item, h_info in zip(to_eval_indices, eval_out):
-                    tid_int, _, x1, y1, x2, y2, det_c = active_items[idx_item]
-                    health, h_conf, raw_margin, raw_top1, p_sain, p_stress, p_suspect, _, z_exg = h_info
+                    tid_int, _, x1, y1, x2, y2, det_c, _ = active_items[idx_item]
+                    _, _, _, _, p_sain, p_stress, p_suspect, _, z_exg = h_info
                     prev = sess.health_records.get(tid_int)
                     if prev is not None:
                         ema_sain = 0.65 * prev["p_sain"] + 0.35 * p_sain
@@ -573,14 +673,17 @@ class DroneVideoTrackerManager:
                     }
 
             tracks_payload = []
-            for (tid_int, disp_id, x1, y1, x2, y2, det_c) in sorted(active_items, key=lambda t: t[1]):
-                rec = sess.health_records.get(tid_int, {
-                    "health": "SAIN",
-                    "health_conf": 0.88,
-                    "is_uncertain": det_c < 0.32,
-                    "uncertainty_type": "ARBRE_INCERTAIN" if det_c < 0.32 else "NONE",
-                    "uncertainty_reason": "Validation en cours sur les prochaines frames." if det_c < 0.32 else "",
-                })
+            for (tid_int, disp_id, x1, y1, x2, y2, det_c, is_conf) in sorted(active_items, key=lambda t: t[1]):
+                rec = sess.health_records.get(
+                    tid_int,
+                    {
+                        "health": "SAIN",
+                        "health_conf": 0.88,
+                        "is_uncertain": det_c < 0.32,
+                        "uncertainty_type": "ARBRE_INCERTAIN" if det_c < 0.32 else "NONE",
+                        "uncertainty_reason": "Validation en cours sur les prochaines frames." if det_c < 0.32 else "",
+                    },
+                )
                 bw, bh = x2 - x1, y2 - y1
                 cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
                 diam_m = round(max(2.0, min(11.5, ((bw + bh) / 2.0) * (orig_w / proc_w) * gsd_m_px)), 1)
@@ -592,6 +695,7 @@ class DroneVideoTrackerManager:
                     "id": disp_id,
                     "displayId": disp_id,
                     "trackId": tid_int,
+                    "confirmed": is_conf,
                     "x": round(x1 / proc_w, 5),
                     "y": round(y1 / proc_h, 5),
                     "w": round(bw / proc_w, 5),
@@ -645,7 +749,7 @@ class DroneVideoTrackerManager:
             "meanConfidence": mean_conf,
             "inferenceTimeMs": elapsed_ms,
             "fps": fps_est,
-            "tracker": "BoT-SORT + sparseOptFlow (Kalman)",
+            "tracker": "RANSAC-OpticalFlow + Kalman/IoU",
             "tracks": tracks_payload,
         }
 
