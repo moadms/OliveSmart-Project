@@ -217,6 +217,7 @@ def detect_trees_in_polygon(vertices, zoom=19):
     # 1. Inférence YOLO11s Multi-Échelles (SAHI 256x256 + 416x416 avec recouvrement 25%)
     yolo_model = get_yolo_model()
     raw_yolo_boxes = []
+    raw_large_boxes = []
 
     if yolo_model is not None and crop_h > 20 and crop_w > 20:
         for tsz, stride, conf_thr in [(256, 192, 0.16), (416, 312, 0.18)]:
@@ -242,12 +243,12 @@ def detect_trees_in_polygon(vertices, zoom=19):
                         for box in res_item.boxes:
                             bx1, by1, bx2, by2 = box.xyxy[0].tolist()
                             bw_b, bh_b = bx2 - bx1, by2 - by1
-                            # Exclure fragments étroits aux bordures et méga-boîtes multi-arbres
+                            # Exclure fragments étroits et boîtes géantes multi-rangées (> 64 px)
                             if (
                                 bw_b < 9.0
                                 or bh_b < 9.0
-                                or bw_b > 44.0
-                                or bh_b > 44.0
+                                or bw_b > 64.0
+                                or bh_b > 64.0
                                 or (min(bw_b, bh_b) / max(1e-3, max(bw_b, bh_b))) < 0.45
                             ):
                                 continue
@@ -259,8 +260,11 @@ def detect_trees_in_polygon(vertices, zoom=19):
                             gcx = (gx1 + gx2) / 2.0
                             gcy = (gy1 + gy2) / 2.0
                             if cv2.pointPolygonTest(poly_px, (gcx, gcy), True) >= -1.5:
-                                size_pen = 0.08 if max(bw_b, bh_b) > 34.0 else 0.0
-                                raw_yolo_boxes.append((gcx, gcy, gx1, gy1, gx2, gy2, conf, conf - size_pen))
+                                if bw_b <= 44.0 and bh_b <= 44.0:
+                                    size_pen = 0.08 if max(bw_b, bh_b) > 34.0 else 0.0
+                                    raw_yolo_boxes.append((gcx, gcy, gx1, gy1, gx2, gy2, conf, conf - size_pen))
+                                elif conf >= 0.20:
+                                    raw_large_boxes.append((gcx, gcy, gx1, gy1, gx2, gy2, conf, conf))
                 except Exception as pred_err:
                     print(f"[YOLO Tile Batch Predict Error]: {pred_err}")
 
@@ -334,9 +338,27 @@ def detect_trees_in_polygon(vertices, zoom=19):
             n_area = max(area, int(np.count_nonzero(foliage_clean[int(by1):int(by2), int(bx1):int(bx2)])))
             yolo_trees.append((gcx, gcy, bx1, by1, bx2, by2, conf, n_area, "YOLO", d_ap, apex_exg))
 
+    # Passe 2 : Houppiers centenaires/larges (44..64 px) non déjà couverts par la Passe 1
+    raw_large_boxes.sort(key=lambda item: -item[6])
+    for gcx, gcy, gx1, gy1, gx2, gy2, conf, _ in raw_large_boxes:
+        iy = max(0, min(H_mos - 1, int(round(gcy))))
+        ix = max(0, min(W_mos - 1, int(round(gcx))))
+        apex_exg = float(np.mean(exg[max(0, iy - 3):min(H_mos, iy + 4), max(0, ix - 3):min(W_mos, ix + 4)]))
+        if apex_exg < 2.5 or float(gray[iy, ix]) > 88.0:
+            continue
+        if any(math.hypot(gcx - k[0], gcy - k[1]) < 16.5 for k in yolo_trees):
+            continue
+        r_med = min(14.0, max(10.0, ((gx2 - gx1) + (gy2 - gy1)) / 4.5))
+        bx1, by1 = max(0.0, gcx - r_med), max(0.0, gcy - r_med)
+        bx2, by2 = min(float(W_mos), gcx + r_med), min(float(H_mos), gcy + r_med)
+        n_area = int(np.count_nonzero(foliage_clean[int(by1):int(by2), int(bx1):int(bx2)]))
+        d_ap = float(dist_smooth[iy, ix])
+        yolo_trees.append((gcx, gcy, bx1, by1, bx2, by2, conf, n_area, "YOLO", d_ap, apex_exg))
+
     # 4. Récupération des houppiers denses non proposés via cœurs sombres foliaires (strictement dans verger YOLO >= 2)
     recovered_trees = []
     if len(yolo_trees) >= 2:
+        # Passe 3A : Pics morphologiques séparés (gray < 96 & exg >= 1.0)
         fol_core = (gray < 96) & (exg >= 1.0) & (poly_mask > 0)
         fol_core_clean = cv2.morphologyEx(np.uint8(fol_core * 255), cv2.MORPH_OPEN, kernel3)
         dc = cv2.GaussianBlur(cv2.distanceTransform(fol_core_clean, cv2.DIST_L2, 5), (5, 5), 0)
@@ -374,6 +396,66 @@ def detect_trees_in_polygon(vertices, zoom=19):
                     rec_conf = round(min(0.86, max(0.56, 0.54 + 0.055 * dv)), 3)
                     d_full = float(dist_smooth[iy, ix])
                     recovered_trees.append((pcx, pcy, rx1, ry1, rx2, ry2, rec_conf, rec_area, "PEAK_RECOVERY", d_full, p_exg))
+
+        # Passe 3B : Épluchage itératif adaptatif des massifs denses fusionnés non couverts
+        existing = [(t[0], t[1], (t[4] - t[2]) / 2.0) for t in (yolo_trees + recovered_trees)]
+        if len(existing) >= 2:
+            nn_dists = [
+                min(math.hypot(a[0] - b[0], a[1] - b[1]) for j, b in enumerate(existing) if i != j)
+                for i, a in enumerate(existing)
+            ]
+            med_nn = float(np.median(nn_dists)) if nn_dists else 24.0
+        else:
+            med_nn = 24.0
+        min_sp = max(18.5, min(20.5, 0.74 * med_nn))
+
+        y_grays = [
+            float(np.mean(gray[max(0, int(round(t[1])) - 3):min(H_mos, int(round(t[1])) + 4), max(0, int(round(t[0])) - 3):min(W_mos, int(round(t[0])) + 4)]))
+            for t in yolo_trees
+        ]
+        y_exgs = [
+            float(np.mean(exg[max(0, int(round(t[1])) - 3):min(H_mos, int(round(t[1])) + 4), max(0, int(round(t[0])) - 3):min(W_mos, int(round(t[0])) + 4)]))
+            for t in yolo_trees
+        ]
+        g_thr = min(84.0, max(54.0, float(np.percentile(y_grays, 90)) + 16.0))
+        e_thr = max(3.0, min(16.0, float(np.percentile(y_exgs, 15)) * 0.48))
+
+        core_ad_u8 = cv2.morphologyEx(np.uint8(((gray < g_thr) & (exg >= e_thr) & (poly_mask > 0)) * 255), cv2.MORPH_OPEN, kernel3)
+        covered = np.zeros((H_mos, W_mos), dtype=np.uint8)
+        for ax, ay, pr in existing:
+            cv2.circle(covered, (int(round(ax)), int(round(ay))), int(round(max(9.5, min(11.5, pr - 0.5)))), 255, -1)
+
+        g_sm = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), 2.5)
+        for _ in range(50):
+            uncov = cv2.bitwise_and(core_ad_u8, cv2.bitwise_not(covered))
+            dc_u = cv2.GaussianBlur(cv2.distanceTransform(uncov, cv2.DIST_L2, 5), (5, 5), 0)
+            _, max_v, _, max_loc = cv2.minMaxLoc(dc_u)
+            if max_v < 4.5:
+                break
+            pcx, pcy = float(max_loc[0]), float(max_loc[1])
+            cv2.circle(covered, (int(round(pcx)), int(round(pcy))), 11, 255, -1)
+            if cv2.pointPolygonTest(poly_px, (pcx, pcy), True) < -1.0:
+                continue
+            if not any(math.hypot(pcx - y[0], pcy - y[1]) <= 48.0 for y in yolo_trees):
+                continue
+            min_d = min(math.hypot(pcx - ax, pcy - ay) for ax, ay, _ in existing)
+            if min_d < min_sp:
+                continue
+            iy = max(0, min(H_mos - 1, int(round(pcy))))
+            ix = max(0, min(W_mos - 1, int(round(pcx))))
+            p_gray = float(g_sm[iy, ix])
+            p_exg = float(np.mean(exg[max(0, iy - 3):min(H_mos, iy + 4), max(0, ix - 3):min(W_mos, ix + 4)]))
+            core_patch = int(np.count_nonzero(core_ad_u8[max(0, iy - 8):min(H_mos, iy + 9), max(0, ix - 8):min(W_mos, ix + 9)]))
+            if p_gray > g_thr or p_exg < max(4.0, e_thr) or core_patch < 110:
+                continue
+            rad = max(8.0, min(12.0, max_v * 1.15))
+            rx1, ry1 = max(0.0, pcx - rad), max(0.0, pcy - rad)
+            rx2, ry2 = min(float(W_mos), pcx + rad), min(float(H_mos), pcy + rad)
+            rec_area = int(np.count_nonzero(foliage_clean[int(ry1):int(ry2), int(rx1):int(rx2)]))
+            rec_conf = round(min(0.86, max(0.58, 0.55 + 0.045 * max_v)), 3)
+            d_full = float(dist_smooth[iy, ix])
+            existing.append((pcx, pcy, rad))
+            recovered_trees.append((pcx, pcy, rx1, ry1, rx2, ry2, rec_conf, rec_area, "PEAK_RECOVERY", d_full, p_exg))
 
     merged_trees = yolo_trees + recovered_trees
     # Tri du Nord au Sud
