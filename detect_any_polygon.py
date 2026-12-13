@@ -58,7 +58,7 @@ def get_yolo_model():
         try:
             from ultralytics import YOLO
             base_dir = os.path.dirname(os.path.abspath(__file__))
-            candidates = ['best_yolo11s_satellite.pt', 'best_yolo11s_detector.pt', 'best_yolo11s_drone.pt', 'best_yolo11s.pt', 'yolo11s.pt', 'best.pt', 'yolov8s.pt']
+            candidates = ['best_yolo11s_satellite.pt', 'best_yolo11s_detector.pt', 'best_yolo11s.pt', 'best.pt', 'yolo11s.pt', 'yolov8s.pt']
             selected_path = None
             for cand in candidates:
                 p = os.path.join(base_dir, cand)

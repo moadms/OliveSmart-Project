@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OliveSmart - Détection Précise & Contrôle Géodésique</title>
+    <title>OliveSmart Enterprise — GeoAI &amp; Diagnostic Oléicole</title>
 
     <!-- Leaflet.js CSS & JS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -12,58 +12,119 @@
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
 
+    <!-- Lucide Icons (Enterprise SVG Iconography) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
     <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 
     <style>
-        body { 
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: #f4f5f1;
-            color: #242c1d;
+        :root {
+            --olive-950: #0f1f14;
+            --olive-900: #1a2e1d;
+            --olive-800: #2c4322;
+            --olive-700: #3f6212;
+            --olive-600: #4d7c0f;
+            --olive-500: #65a30d;
+            --surface-app: #f1f5f2;
+            --surface-card: #ffffff;
+            --border-subtle: #e2e8e4;
+        }
+        body {
+            font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--surface-app);
+            color: #0f172a;
             margin: 0;
             padding: 0;
-            height: 100vh;
-            overflow: hidden;
+            min-height: 100vh;
+        }
+        @media (min-width: 1024px) {
+            body { height: 100vh; overflow: hidden; }
         }
         .mono { font-family: 'JetBrains Mono', monospace; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+
+        /* Accessible focus ring */
+        button:focus-visible, select:focus-visible, a:focus-visible, input:focus-visible {
+            outline: 2px solid #4d7c0f;
+            outline-offset: 2px;
+        }
+
+        /* Enterprise Primary CTA */
         .olive-btn-primary {
-            background: linear-gradient(180deg, #5b732d 0%, #465b21 100%);
-            box-shadow: 0 4px 14px rgba(70, 91, 33, 0.4);
-            transition: all 0.2s ease;
+            background: linear-gradient(135deg, #3f6212 0%, #166534 100%);
+            box-shadow: 0 4px 14px -2px rgba(22, 101, 52, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, filter 0.18s ease;
         }
         .olive-btn-primary:hover {
-            background: linear-gradient(180deg, #688533 0%, #4e6625 100%);
+            filter: brightness(1.06);
             transform: translateY(-1px);
-            box-shadow: 0 6px 18px rgba(70, 91, 33, 0.5);
+            box-shadow: 0 8px 20px -4px rgba(22, 101, 52, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
         }
         .olive-btn-primary:active {
             transform: translateY(0);
         }
+
+        /* Left Rail Navigation Items */
+        .nav-rail-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 10px 6px;
+            border-radius: 12px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            color: #475569;
+            background: transparent;
+            border: 1px solid transparent;
+            transition: all 0.16s ease;
+            cursor: pointer;
+            text-align: center;
+            min-width: 72px;
+        }
+        .nav-rail-btn:hover {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .nav-rail-btn.nav-tab-active {
+            background: linear-gradient(180deg, #ecfccb 0%, #dcfce7 100%);
+            color: #14532d;
+            border-color: #86efac;
+            box-shadow: 0 2px 8px rgba(22, 101, 52, 0.12);
+        }
+        .nav-rail-btn.nav-report-btn {
+            background: linear-gradient(135deg, #0f1f14 0%, #1e3a24 100%);
+            color: #ecfccb;
+            border-color: #365314;
+        }
+        .nav-rail-btn.nav-report-btn.nav-tab-active {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            color: #ffffff;
+            border-color: #fbbf24;
+            box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35);
+        }
+
         #leafletMap {
             height: 100%;
             width: 100%;
             border-radius: 0.75rem;
             z-index: 10;
-            background-color: #1e293b;
+            background-color: #0f172a;
         }
-        /* Custom scrollbar for right panel */
-        .custom-scroll::-webkit-scrollbar {
-            width: 6px;
-        }
-        .custom-scroll::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        .custom-scroll::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 3px;
-        }
-        .custom-scroll::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
-        }
+
+        /* Custom subtle scrollbar */
+        .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
         /* Interactive SVG YOLO Bounding Boxes */
         .tree-bbox {
             cursor: pointer;
-            transition: all 0.15s ease;
+            transition: stroke-width 0.15s ease, filter 0.15s ease;
         }
         .tree-bbox:hover {
             stroke-width: 3.5 !important;
@@ -72,393 +133,436 @@
         .tree-bbox.selected {
             stroke: #ffffff !important;
             stroke-width: 4 !important;
-            filter: drop-shadow(0 0 8px rgba(255, 255, 0, 1));
+            filter: drop-shadow(0 0 8px rgba(250, 204, 21, 1));
         }
-        .draggable-vertex {
-            cursor: move;
+        .draggable-vertex { cursor: move; }
+
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fadeIn { animation: fadeSlideUp 0.22s ease-out both; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
         }
     </style>
 </head>
-<body class="flex flex-col h-screen overflow-hidden">
+<body class="flex flex-col min-h-screen lg:h-screen lg:overflow-hidden antialiased selection:bg-lime-200 selection:text-lime-950">
 
-    <!-- Header officiel de la plateforme -->
-    <header class="bg-white border-b border-gray-200 px-6 py-2.5 flex items-center justify-between shadow-sm z-20 shrink-0">
-        <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-[#5b732d] flex items-center justify-center text-white text-xl font-bold shadow-md">
-                🫒
+    <!-- ===================================================================== -->
+    <!-- ENTERPRISE TOPBAR                                                      -->
+    <!-- ===================================================================== -->
+    <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-4 lg:px-5 h-14 flex items-center justify-between gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-30 shrink-0">
+        <!-- Brand & Context -->
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3f6212] to-[#14532d] flex items-center justify-center text-white shadow-sm shrink-0 ring-1 ring-emerald-900/10" aria-hidden="true">
+                <i data-lucide="trees" class="w-5 h-5"></i>
             </div>
-            <div>
+            <div class="min-w-0">
                 <div class="flex items-center gap-2">
-                    <h1 class="text-xl font-extrabold text-gray-900 leading-tight">OliveSmart Cadastre &amp; IA</h1>
-                    <span id="regionBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">Marrakech • Haouz</span>
+                    <h1 class="text-base font-extrabold text-slate-900 tracking-tight truncate">OliveSmart <span class="font-semibold text-emerald-700">GeoAI</span></h1>
+                    <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">Enterprise v3.2</span>
+                    <span id="regionBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">Marrakech • Haouz</span>
                 </div>
-                <p class="text-xs text-gray-500 font-medium">Contrôle Géodésique Dynamique &amp; Détection des Rectangles à Taille Réelle des Arbres</p>
+                <p class="hidden md:block text-[11px] text-slate-500 font-medium truncate">Inventaire Cadastral Satellite &amp; Diagnostic Drone UAV (YOLO11m + Ray-Casting)</p>
             </div>
         </div>
 
-        <!-- Profil & Statut Microservice -->
-        <div class="flex items-center gap-4">
-            <div class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full text-xs font-semibold text-emerald-800 shadow-sm">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
-                <span>Microservice Spring Boot : <strong class="text-emerald-900">Port 8080 Connecté</strong></span>
+        <!-- Live Microservice Status + Academic Links + Export + Profile -->
+        <div class="flex items-center gap-2 shrink-0">
+            <!-- Live Status: Python AI :8000 -->
+            <div id="statusBadgeAi" class="hidden xl:flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-600 transition" title="Statut du moteur IA Python (Port 8000)">
+                <span id="statusDotAi" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span>AI Engine :8000</span>
             </div>
 
-            <button id="btnRefresh" class="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition" title="Actualiser la carte">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            <!-- Live Status: Spring Boot :8080 -->
+            <div id="statusBadgeSpring" class="hidden sm:flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-600 transition" title="Statut du microservice Spring Boot (Port 8080)">
+                <span id="statusDotSpring" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span id="statusTextSpring">Spring Boot :8080</span>
+            </div>
+
+            <!-- Academic Resources Compact Group -->
+            <div class="hidden lg:flex items-center gap-1 bg-slate-100/80 p-1 rounded-lg border border-slate-200/80">
+                <a href="/Synthese_Pedagogique_Fonctionnement_OliveSmart.html" target="_blank" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-700 hover:bg-white hover:text-slate-900 hover:shadow-sm transition flex items-center gap-1" title="Synthèse pédagogique">
+                    <i data-lucide="book-open" class="w-3.5 h-3.5 text-amber-600"></i>
+                    <span>Synthèse</span>
+                </a>
+                <a href="/Preparation_Reunion_Encadrant_Pr_Lachgar.html" target="_blank" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-700 hover:bg-white hover:text-slate-900 hover:shadow-sm transition flex items-center gap-1" title="Support de soutenance Pr. Lachgar">
+                    <i data-lucide="presentation" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <span>Soutenance</span>
+                </a>
+                <a href="/olive_tree_yolo11_training_colab.ipynb" download="olive_tree_yolo11_training_colab.ipynb" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-700 hover:bg-white hover:text-slate-900 hover:shadow-sm transition flex items-center gap-1" title="Notebook Colab GPU">
+                    <i data-lucide="cpu" class="w-3.5 h-3.5 text-orange-600"></i>
+                    <span>Colab</span>
+                </a>
+            </div>
+
+            <!-- Export CSV & Print PDF -->
+            <button id="btnExportCsv" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition flex items-center gap-1.5 shadow-2xs cursor-pointer" title="Exporter l'inventaire des arbres détectés au format CSV">
+                <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-700"></i>
+                <span class="hidden md:inline">Export CSV</span>
             </button>
-            <div class="flex items-center gap-2 pl-3 border-l border-gray-200">
-                <div class="w-8 h-8 rounded-full bg-[#5b732d] text-white flex items-center justify-center text-xs font-bold shadow-inner">AO</div>
-                <div class="text-left hidden sm:block">
-                    <div class="text-xs font-bold text-gray-800">Admin OliveSmart</div>
-                    <div class="text-[10px] text-gray-400 font-semibold">ADMINISTRATEUR</div>
+            <button id="btnPrintReport" type="button" onclick="window.print()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition flex items-center gap-1.5 shadow-2xs cursor-pointer" title="Imprimer ou enregistrer en PDF">
+                <i data-lucide="printer" class="w-3.5 h-3.5 text-slate-600"></i>
+                <span class="hidden lg:inline">PDF</span>
+            </button>
+
+            <!-- Refresh -->
+            <button id="btnRefresh" type="button" class="text-slate-500 hover:text-slate-800 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer" title="Actualiser la carte" aria-label="Actualiser la carte">
+                <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+            </button>
+
+            <!-- User Profile -->
+            <div class="flex items-center gap-2 pl-2 border-l border-slate-200">
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-[#3f6212] to-[#14532d] text-white flex items-center justify-center text-[11px] font-bold shadow-inner">OS</div>
+                <div class="text-left hidden xl:block leading-tight">
+                    <div class="text-xs font-bold text-slate-800">M. Moussaoui &amp; N. Benassou</div>
+                    <div class="text-[10px] text-slate-400 font-semibold">EMSI • Pr. M. Lachgar</div>
                 </div>
             </div>
         </div>
     </header>
 
-    <!-- Disposition 50/50 : Gauche = Carte & Rendu YOLO, Droite = Diagnostic Détaillé & Sommets -->
-    <div class="flex-1 flex flex-col md:flex-row overflow-hidden bg-[#f4f5f1] p-3 gap-3 relative">
-        <div id="detectionWorkspaceView" class="flex-1 flex flex-col md:flex-row gap-3 h-full overflow-hidden">
-        
-        <!-- ================================================================= -->
-        <!-- COLONNE GAUCHE (55% largeur) : VISUALISEUR DES RECTANGLES & CARTE -->
-        <!-- ================================================================= -->
-        <section class="w-full md:w-[55%] flex flex-col h-full bg-white rounded-2xl shadow-sm border border-gray-200 p-3 overflow-hidden">
-            
-            <!-- Barre d'onglets de visualisation : Rectangles HD vs Carte Satellite Leaflet -->
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-gray-100 shrink-0">
-                
-                <!-- Sélection du Mode d'Affichage & Test Media -->
-                <div class="flex flex-wrap items-center gap-1 bg-gray-100 p-1 rounded-xl border border-gray-200">
-                    <button id="tabMapSat" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#5b732d] text-white shadow-sm transition flex items-center gap-1">
-                        <span>🛰️</span> Satellite HD (ESRI)
-                    </button>
-                    <button id="tabMapGoogle" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition flex items-center gap-1">
-                        <span>🌐</span> Google Sat
-                    </button>
-                    <button id="tabUploadImage" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition flex items-center gap-1">
-                        <span>📷</span> Tester Image (Upload)
-                    </button>
-                    <button id="tabUploadVideo" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition flex items-center gap-1">
-                        <span>🎥</span> Tester Vidéo Drone
-                    </button>
-                    <button id="tabYoloHd" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition flex items-center gap-1">
-                        <span>🟩</span> Vue Drone YOLO
-                    </button>
-                    <button id="tabScientificReport" class="px-3 py-1.5 rounded-lg text-xs font-black bg-gradient-to-r from-emerald-700 via-[#5b732d] to-amber-600 text-white shadow hover:opacity-95 transition flex items-center gap-1.5 cursor-pointer border border-emerald-400/40">
-                        <span>📑</span> Rapport Scientifique & Benchmarks IA
-                    </button>
-                    <a href="/Synthese_Pedagogique_Fonctionnement_OliveSmart.html" target="_blank" class="px-2.5 py-1.5 rounded-lg text-xs font-black bg-amber-500 hover:bg-amber-600 text-white shadow transition flex items-center gap-1 cursor-pointer" title="Ouvrir la synthèse pédagogique du fonctionnement">
-                        <span>💡</span> Synthèse & Fonctionnement
-                    </a>
-                    <a href="/olive_tree_yolo11_training_colab.ipynb" download="olive_tree_yolo11_training_colab.ipynb" class="px-2.5 py-1.5 rounded-lg text-xs font-black bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white shadow transition flex items-center gap-1 cursor-pointer" title="Télécharger le Notebook Google Colab pour entraîner YOLO11 sur GPU gratuit">
-                        <span>🚀</span> Entraîner sur Colab (GPU)
-                    </a>
-                    <a href="/Preparation_Reunion_Encadrant_Pr_Lachgar.html" target="_blank" class="px-2.5 py-1.5 rounded-lg text-xs font-black bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white shadow transition flex items-center gap-1 cursor-pointer" title="Lancer le support de soutenance interactif pour la réunion avec Pr. Mohamed Lachgar">
-                        <span>🎬</span> Préparation Réunion Encadrant
-                    </a>
-                    <button id="tabMapOsm" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition flex items-center gap-1">
-                        <span>🗺️</span> Plan OSM
-                    </button>
-                </div>
+    <!-- ===================================================================== -->
+    <!-- MAIN ENTERPRISE WORKSPACE                                              -->
+    <!-- ===================================================================== -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden bg-[#f1f5f2] p-2.5 lg:p-3 gap-2.5 lg:gap-3 relative">
 
+        <!-- LEFT NAVIGATION RAIL (Desktop Vertical / Mobile Horizontal) -->
+        <nav aria-label="Modes d'analyse OliveSmart" role="tablist" class="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-1.5 flex lg:flex-col items-center justify-start lg:justify-between gap-1 overflow-x-auto lg:overflow-y-auto lg:w-[86px] shrink-0 custom-scroll">
+            <div class="flex lg:flex-col items-center gap-1 w-full">
+                <button id="tabMapSat" role="tab" aria-selected="true" class="nav-rail-btn nav-tab-active w-full">
+                    <i data-lucide="satellite" class="w-4 h-4"></i>
+                    <span>ESRI HD</span>
+                </button>
+                <button id="tabMapGoogle" role="tab" aria-selected="false" class="nav-rail-btn w-full">
+                    <i data-lucide="globe" class="w-4 h-4"></i>
+                    <span>Google Sat</span>
+                </button>
+                <button id="tabMapOsm" role="tab" aria-selected="false" class="nav-rail-btn w-full">
+                    <i data-lucide="map" class="w-4 h-4"></i>
+                    <span>Plan OSM</span>
+                </button>
+
+                <div class="hidden lg:block w-10 h-px bg-slate-200 my-1"></div>
+
+                <button id="tabUploadImage" role="tab" aria-selected="false" class="nav-rail-btn w-full">
+                    <i data-lucide="image" class="w-4 h-4"></i>
+                    <span>Image Drone</span>
+                </button>
+                <button id="tabUploadVideo" role="tab" aria-selected="false" class="nav-rail-btn w-full">
+                    <i data-lucide="video" class="w-4 h-4"></i>
+                    <span>Vidéo Live</span>
+                </button>
+                <button id="tabYoloHd" role="tab" aria-selected="false" class="nav-rail-btn w-full">
+                    <i data-lucide="scan-search" class="w-4 h-4"></i>
+                    <span>Vue HD</span>
+                </button>
+            </div>
+
+            <div class="flex lg:flex-col items-center gap-1 lg:w-full lg:pt-2 lg:border-t lg:border-slate-100">
+                <button id="tabScientificReport" role="tab" aria-selected="false" class="nav-rail-btn nav-report-btn w-full">
+                    <i data-lucide="file-bar-chart-2" class="w-4 h-4"></i>
+                    <span>Rapport IA</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- WORKSPACE SPLIT: CENTER VIEWER + RIGHT INSPECTOR -->
+        <div id="detectionWorkspaceView" class="flex-1 flex flex-col lg:flex-row gap-2.5 lg:gap-3 min-h-[600px] lg:h-full lg:overflow-hidden">
+
+        <!-- ================================================================= -->
+        <!-- CENTER VIEWER : SATELLITE MAP / DRONE IMAGE / DRONE VIDEO          -->
+        <!-- ================================================================= -->
+        <section class="w-full lg:flex-1 flex flex-col h-[520px] lg:h-full bg-white rounded-2xl shadow-xs border border-slate-200/90 p-2.5 lg:p-3 overflow-hidden">
+
+            <!-- Context Toolbar (Satellite Drawing OR Drone Media Controls) -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-100 shrink-0">
                 <!-- Actions de tracé sur la surface satellite -->
-                <div id="satelliteDrawActions" class="flex flex-wrap items-center gap-1.5 text-xs">
-                    <select id="selectParcelPreset" class="px-2 py-1.5 bg-white border border-emerald-300 rounded-lg text-[11px] font-bold text-emerald-950 shadow-sm hover:border-emerald-600 focus:ring-1 focus:ring-emerald-500 cursor-pointer" title="Changer rapidement de parcelle (6 points prédéfinis)">
-                        <option value="haouz1">🌱 Parcelle 1 : Haouz Cadastre (6 pts)</option>
-                        <option value="haouz2">🌱 Parcelle 2 : Haouz Secteur Est (6 pts)</option>
-                        <option value="haouz3">🌱 Parcelle 3 : Haouz Secteur Sud (6 pts)</option>
-                        <option value="meknes">🌱 Parcelle 4 : Meknès Saïss (6 pts)</option>
-                    </select>
+                <div id="satelliteDrawActions" class="flex flex-wrap items-center justify-between gap-2 w-full text-xs">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <label for="selectParcelPreset" class="sr-only">Choisir une parcelle type</label>
+                        <select id="selectParcelPreset" class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 shadow-2xs hover:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 cursor-pointer" title="Changer rapidement de parcelle (6 points prédéfinis)">
+                            <option value="haouz1">Parcelle 1 — Haouz Cadastre (6 pts)</option>
+                            <option value="haouz2">Parcelle 2 — Haouz Secteur Est (6 pts)</option>
+                            <option value="haouz3">Parcelle 3 — Haouz Secteur Sud (6 pts)</option>
+                            <option value="meknes">Parcelle 4 — Meknès Saïss (6 pts)</option>
+                        </select>
 
-                    <button id="btnStartDraw6Points" class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold transition shadow-sm text-[11px] flex items-center gap-1 cursor-pointer" title="Cliquer 6 fois sur la carte satellite pour tracer une nouvelle parcelle de 6 points">
-                        <span>🎯</span> Tracer 6 points
-                    </button>
+                        <button id="btnStartDraw6Points" type="button" class="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-semibold transition shadow-2xs text-xs flex items-center gap-1.5 cursor-pointer" title="Cliquer 6 fois sur la carte satellite pour tracer une nouvelle parcelle">
+                            <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+                            <span>Tracer 6 pts</span>
+                        </button>
 
-                    <button id="btnOpenModal6Points" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold transition shadow-sm text-[11px] flex items-center gap-1 cursor-pointer" title="Saisir au clavier ou coller directement les coordonnées GPS de 6 points">
-                        <span>📝</span> Saisir 6 points GPS
-                    </button>
+                        <button id="btnOpenModal6Points" type="button" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-semibold transition shadow-2xs text-xs flex items-center gap-1.5 cursor-pointer" title="Saisir ou coller les coordonnées GPS de 6 points">
+                            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                            <span>Saisir GPS</span>
+                        </button>
+                    </div>
 
-                    <button id="btnResetPolygon" class="px-2 py-1.5 bg-[#fff8eb] border border-[#fde8c3] text-[#855325] rounded-lg font-bold hover:bg-[#ffefd2] transition shadow-sm text-[11px]" title="Réinitialiser les 6 sommets par défaut">
-                        ✏️ Rétablir
-                    </button>
-                    <button id="btnClearPolygon" class="px-2 py-1.5 bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] rounded-lg font-bold hover:bg-[#fee2e2] transition shadow-sm text-[11px]" title="Effacer le polygone actuel">
-                        🗑️ Effacer
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <button id="btnResetPolygon" type="button" class="px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-lg font-semibold hover:bg-amber-100 transition text-xs flex items-center gap-1 cursor-pointer" title="Réinitialiser les 6 sommets par défaut">
+                            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+                            <span>Rétablir</span>
+                        </button>
+                        <button id="btnClearPolygon" type="button" class="px-2.5 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg font-semibold hover:bg-rose-100 transition text-xs flex items-center gap-1 cursor-pointer" title="Effacer le polygone actuel">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            <span>Effacer</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Barre de Contrôle Upload Media (Image & Vidéo) -->
+                <div id="mediaControlsBar" class="hidden flex flex-wrap items-center justify-between gap-2 w-full p-2 bg-slate-50 border border-slate-200 rounded-xl">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <label class="cursor-pointer px-3 py-1.5 bg-[#3f6212] hover:bg-[#365314] text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs">
+                            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                            <span id="uploadLabelText">Importer Image / Vidéo</span>
+                            <input type="file" id="mediaFileInput" class="hidden" accept="image/*,video/*" />
+                        </label>
+                        <button id="btnLoadDemoMedia" type="button" class="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer">
+                            <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-500"></i>
+                            <span id="demoBtnText">Charger Démo</span>
+                        </button>
+                        <button id="btnClearMediaRoi" type="button" class="px-2.5 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer" title="Effacer les points pour retracer une nouvelle zone">
+                            <i data-lucide="eraser" class="w-3.5 h-3.5"></i>
+                            <span>Effacer Tracé</span>
+                        </button>
+                    </div>
+
+                    <!-- Contrôles Vidéo -->
+                    <div id="videoPlayControls" class="hidden flex items-center gap-1.5 flex-wrap">
+                        <button id="btnVideoTogglePlay" type="button" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs cursor-pointer">
+                            <span id="videoPlayIcon">▶</span> <span id="videoPlayText">Lancer la Vidéo</span>
+                        </button>
+                        <button id="btnLiveCamera" type="button" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition shadow-2xs cursor-pointer" title="Activer la caméra en direct (flux drone / webcam)">
+                            <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+                            <span id="liveCamText">Caméra Live</span>
+                        </button>
+                        <button id="btnLoadMeknesVideo" type="button" class="px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer" title="Charger la vidéo de survol drone Meknès (WebM)">
+                            <i data-lucide="film" class="w-3.5 h-3.5"></i>
+                            <span>Survol Meknès</span>
+                        </button>
+                        <button id="btnVideoRestart" type="button" class="px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer">
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                            <span>Recommencer</span>
+                        </button>
+                        <span id="videoTimeDisplay" class="mono tabular-nums text-xs font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-1 rounded-md">00:00 / 00:00</span>
+                    </div>
+
+                    <div class="text-[11px] text-slate-500 font-medium">
+                        <span id="mediaHelpText">Cliquez sur l'écran pour tracer une zone ROI (ou laissez vide pour toute l'image)</span>
+                    </div>
                 </div>
             </div>
 
-            <!-- Barre de Contrôle Upload Media (Image & Vidéo) -->
-            <div id="mediaControlsBar" class="hidden flex flex-wrap items-center justify-between gap-2 mb-2 p-2 bg-[#f8faf5] border border-[#dce3d2] rounded-xl shrink-0">
-                <div class="flex items-center gap-2">
-                    <label class="cursor-pointer px-3 py-1.5 bg-[#5b732d] hover:bg-[#4a5f24] text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
-                        <span>📁</span> <span id="uploadLabelText">Importer Image / Vidéo</span>
-                        <input type="file" id="mediaFileInput" class="hidden" accept="image/*,video/*" />
-                    </label>
-                    <button id="btnLoadDemoMedia" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm">
-                        <span>⚡</span> <span id="demoBtnText">Charger Démo</span>
-                    </button>
-                    <button id="btnClearMediaRoi" class="px-2.5 py-1.5 bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm" title="Effacer les points pour retracer une nouvelle zone">
-                        <span>🗑️</span> Effacer Tracé
-                    </button>
-                </div>
-                
-                <!-- Contrôles Vidéo (Play / Pause / Rejouer / Caméra Live) -->
-                <div id="videoPlayControls" class="hidden flex items-center gap-2 flex-wrap">
-                    <button id="btnVideoTogglePlay" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-sm">
-                        <span id="videoPlayIcon">▶️</span> <span id="videoPlayText">Lancer la Vidéo</span>
-                    </button>
-                    <button id="btnLiveCamera" class="px-2.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm" title="Activer la caméra en direct (flux drone / webcam)">
-                        <span>📡</span> <span id="liveCamText">Caméra / Live</span>
-                    </button>
-                    <button id="btnVideoRestart" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-sm">
-                        <span>🔄</span> Recommencer
-                    </button>
-                    <span id="videoTimeDisplay" class="font-mono text-xs font-bold text-gray-700 bg-white border border-gray-200 px-2 py-1 rounded">00:00 / 00:00</span>
-                </div>
+            <!-- Conteneur d'affichage principal -->
+            <div id="viewerWrapper" class="relative flex-1 rounded-xl overflow-hidden shadow-inner border border-slate-200 bg-slate-950">
 
-                <div class="text-[11px] text-gray-600 font-medium">
-                    <span id="mediaHelpText">📍 Cliquez sur l'écran pour tracer les points de votre polygone</span>
-                </div>
-            </div>
-
-            <!-- Conteneur d'affichage des arbres avec rectangles -->
-            <div id="viewerWrapper" class="relative flex-1 rounded-xl overflow-hidden shadow-inner border border-gray-300 bg-black">
-                
-                <!-- BANNIÈRE FLOTTANTE DU MODE TRACÉ 6 POINTS AU CLIC -->
-                <div id="mapDraw6PointsBanner" class="hidden absolute top-3 left-3 right-3 sm:right-auto bg-black/90 backdrop-blur-md text-white px-4 py-2.5 rounded-xl text-xs font-medium z-[1000] flex items-center justify-between gap-4 border border-emerald-500 shadow-2xl">
+                <!-- BANNIÈRE FLOTTANTE DU MODE TRACÉ 6 POINTS -->
+                <div id="mapDraw6PointsBanner" class="hidden absolute top-3 left-3 right-3 sm:right-auto bg-slate-950/90 backdrop-blur-md text-white px-4 py-2.5 rounded-xl text-xs font-medium z-[1000] flex items-center justify-between gap-4 border border-emerald-500/70 shadow-2xl">
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
                         <span id="mapDraw6PointsStatus" class="font-bold text-emerald-300">Mode 6 Points : Cliquez sur la carte pour placer le point 1/6 (S1)</span>
                     </div>
-                    <button id="btnCancelDraw6Points" class="px-2.5 py-1 bg-red-600/90 hover:bg-red-700 text-white rounded-lg text-[10px] font-bold uppercase transition cursor-pointer">Annuler</button>
+                    <button id="btnCancelDraw6Points" type="button" class="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold uppercase transition cursor-pointer">Annuler</button>
                 </div>
 
-                <!-- 1. VUE CARTE LEAFLET AVEC POINTS MODIFIABLES ET RECTANGLES GÉODÉSIQUES -->
+                <!-- 1. VUE CARTE LEAFLET -->
                 <div id="leafletMap" class="w-full h-full"></div>
 
-                <!-- 2. VUE HAUTE DÉFINITION : RECTANGLES EXACTS DU FEUILLAGE SUR L'IMAGE DRONE/SATELLITE -->
-                <div id="yoloHdContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-[#111827]">
+                <!-- 2. VUE HAUTE DÉFINITION -->
+                <div id="yoloHdContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">
                     <img id="yoloBaseImg" src="satellite_trees_detected.jpg" alt="Verger d'oliviers avec détection YOLO" class="max-w-full max-h-full object-contain select-none" />
-                    
-                    <!-- Calque SVG interactif superposé avec chaque rectangle à la taille exacte de l'arbre -->
                     <svg id="yoloSvgOverlay" class="absolute inset-0 w-full h-full pointer-events-auto" viewBox="0 0 512 512" preserveAspectRatio="xMidYMid meet"></svg>
 
-                    <!-- Badge Flottant Mode YOLO -->
-                    <div class="absolute top-3 right-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs z-30 flex items-center gap-2 border border-emerald-500/50 shadow-lg font-mono">
-                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
-                        <span class="font-bold text-emerald-400">YOLOv8m + CoordAttention</span>
-                        <span id="yoloHdCountBadge" class="text-gray-400 text-[11px]">| Rectangles à taille réelle</span>
+                    <div class="absolute top-3 right-3 bg-slate-950/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs z-30 flex items-center gap-2 border border-emerald-500/40 shadow-lg mono">
+                        <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span class="font-bold text-emerald-400">YOLO11s + CoordAttention</span>
+                        <span id="yoloHdCountBadge" class="text-slate-400 text-[11px]">| Cadres géodésiques</span>
                     </div>
 
-                    <!-- Légende interactive en bas à gauche de l'image -->
-                    <div class="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] font-mono z-30 flex items-center gap-3 border border-gray-700 shadow-lg">
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> <strong>Sains</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> <strong>Stress (Irrigation)</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> <strong>Suspects (Alerte Maladie)</strong></span>
+                    <div class="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] mono z-30 flex items-center gap-3 border border-slate-700/80 shadow-lg">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> Sains</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> Stress</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> Suspects</span>
                     </div>
                 </div>
 
-                <!-- 3. VUE TEST IMAGE PERSO (AVEC TRACÉ ROI AVANT ANALYSE) -->
-                <div id="imageUploadContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-[#0d1117]">
-                    <img id="imageViewerImg" src="demo_drone_orthophoto.jpg" class="max-w-full max-h-full object-contain select-none" />
+                <!-- 3. VUE TEST IMAGE DRONE -->
+                <div id="imageUploadContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">
+                    <img id="imageViewerImg" src="demo_drone_orthophoto.jpg" alt="Image drone à analyser" class="w-full h-full object-contain select-none" />
                     <canvas id="imageRoiCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
-                    
-                    <div id="imageRoiBanner" class="absolute top-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs font-medium z-20 flex items-center gap-2 border border-emerald-500/50 shadow-lg">
-                        <span class="text-emerald-400 font-bold">📍 Image Drone :</span> Tracez une zone (ou laissez vide pour toute l'image) puis cliquez <strong>Lancer l'analyse</strong>
+
+                    <div id="imageRoiBanner" class="absolute top-3 left-3 bg-slate-950/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs font-medium z-20 flex items-center gap-2 border border-emerald-500/40 shadow-lg">
+                        <span class="text-emerald-400 font-bold">YOLO11m-Drone (Meknès) :</span> Tracez une zone ROI (ou laissez vide) puis lancez l'analyse
                     </div>
 
-                    <div class="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] font-mono z-20 flex items-center gap-3 border border-gray-700 shadow-lg flex-wrap">
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> <strong>Sains</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> <strong>Stress</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> <strong>Suspects</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-dashed border-[#e879f9] bg-[#e879f9]/25 inline-block"></span> <strong>? Incertain</strong></span>
+                    <div class="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] mono z-20 flex items-center gap-3 border border-slate-700/80 shadow-lg flex-wrap">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> Sains</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> Stress</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> Suspects</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-dashed border-[#e879f9] bg-[#e879f9]/25 inline-block"></span> Incertains</span>
                     </div>
                 </div>
 
-                <!-- 4. VUE TEST VIDÉO DRONE (TRACKING RÉEL BoT-SORT + FLUX OPTIQUE) -->
-                <div id="videoUploadContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-[#0d1117]">
-                    <video id="videoPlayer" src="demo_drone_flight.mp4" class="max-w-full max-h-full object-contain" playsinline preload="auto" muted loop></video>
+                <!-- 4. VUE TEST VIDÉO DRONE -->
+                <div id="videoUploadContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">
+                    <video id="videoPlayer" src="demo_drone_flight.mp4" class="w-full h-full object-contain" playsinline preload="auto" muted loop></video>
                     <canvas id="videoRoiCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
-                    
-                    <div id="videoRoiBanner" class="absolute top-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs font-medium z-20 flex items-center gap-2 border border-emerald-500/50 shadow-lg">
-                        <span class="text-emerald-400 font-bold">🛰️ Vidéo / Live Drone :</span> Tracez une zone ROI (ou plein écran) puis lancez le suivi en mouvement
+
+                    <div id="videoRoiBanner" class="absolute top-3 left-3 bg-slate-950/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-xs font-medium z-20 flex items-center gap-2 border border-emerald-500/40 shadow-lg">
+                        <span class="text-emerald-400 font-bold">Vidéo / Live Drone :</span> Tracez une zone ROI puis lancez le suivi
                     </div>
 
-                    <div id="videoHud" class="absolute top-3 right-3 bg-black/85 backdrop-blur-md text-emerald-400 px-3 py-1.5 rounded-xl text-xs z-20 font-mono border border-emerald-500/40 flex items-center gap-3 shadow-lg">
-                        <span>🛰️ BoT-SORT + Flow</span>
+                    <div id="videoHud" class="absolute top-3 right-3 bg-slate-950/85 backdrop-blur-md text-emerald-400 px-3 py-1.5 rounded-xl text-xs z-20 mono tabular-nums border border-emerald-500/40 flex items-center gap-3 shadow-lg">
+                        <span>YOLO11m + BoT-SORT</span>
                         <span>• <strong id="videoFps">-- FPS</strong></span>
-                        <span>• En vue: <strong id="videoTrackingCount">0</strong></span>
-                        <span class="text-amber-300">• Uniques: <strong id="videoUniqueCount">0</strong></span>
+                        <span>• En vue : <strong id="videoTrackingCount">0</strong></span>
+                        <span class="text-amber-300">• Uniques : <strong id="videoUniqueCount">0</strong></span>
                     </div>
 
-                    <div class="absolute bottom-3 left-3 bg-black/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] font-mono z-20 flex items-center gap-3 border border-gray-700 shadow-lg flex-wrap">
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> <strong>Sains</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> <strong>Stress</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> <strong>Suspects</strong></span>
-                        <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm border-2 border-dashed border-[#e879f9] bg-[#e879f9]/25 inline-block"></span> <strong>? Incertain</strong></span>
+                    <div class="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-md text-white px-3 py-1.5 rounded-xl text-[11px] mono z-20 flex items-center gap-3 border border-slate-700/80 shadow-lg flex-wrap">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#00e676] bg-[#00e676]/30 inline-block"></span> Sains</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#ffb300] bg-[#ffb300]/30 inline-block"></span> Stress</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-[#ff5252] bg-[#ff5252]/30 inline-block"></span> Suspects</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs border-2 border-dashed border-[#e879f9] bg-[#e879f9]/25 inline-block"></span> Incertains</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Barre d'aide sous le visualiseur -->
-            <div class="flex items-center justify-between mt-2 pt-1 text-[11px] text-gray-500 font-medium shrink-0">
-                <span class="flex items-center gap-1">
-                    💡 <em><strong>Glissez-déposez les points blancs (S1..S6)</strong> sur la carte satellite pour choisir vous-même la surface exacte !</em>
-                </span>
-                <span class="font-mono text-[#5b732d] font-bold">Cadres ajustés à la taille du houppier</span>
+            <!-- Barre d'aide discrète -->
+            <div class="flex items-center justify-between mt-2 pt-1 text-[11px] text-slate-500 font-medium shrink-0">
+                <span>Glissez-déposez les sommets blancs (S1..S6) sur la carte pour ajuster l'emprise cadastrale.</span>
+                <span class="mono text-emerald-700 font-semibold hidden sm:inline">GSD ~0.25 m/px • Zoom 19</span>
             </div>
         </section>
 
         <!-- ================================================================= -->
-        <!-- COLONNE DROITE (45% largeur) : RÉSULTATS, SOMMETS & GUIDE ÉTATS    -->
+        <!-- RIGHT INSPECTOR DRAWER : CTA, KPI BENTO, TREE DETAIL, VERTICES     -->
         <!-- ================================================================= -->
-        <aside class="w-full md:w-[45%] flex flex-col h-full overflow-y-auto custom-scroll pr-1 gap-3">
-            
-            <!-- GRAND BOUTON D'ACTION PRINCIPAL : ANALYSER LA SURFACE CHOISIE -->
-            <div class="bg-white rounded-xl p-3.5 border border-gray-200 shadow-sm shrink-0">
-                <button id="btnAnalyzeYolo" class="olive-btn-primary w-full py-4 px-4 text-white font-extrabold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-lg tracking-wide">
-                    <span id="btnAnalyzeIcon" class="text-xl">🤖</span>
+        <aside class="w-full lg:w-[430px] xl:w-[460px] flex flex-col lg:h-full lg:overflow-y-auto custom-scroll pr-0.5 gap-2.5 shrink-0">
+
+            <!-- PRIMARY ACTION CTA -->
+            <div class="bg-white rounded-2xl p-3 border border-slate-200/90 shadow-xs shrink-0">
+                <button id="btnAnalyzeYolo" type="button" class="olive-btn-primary w-full py-3.5 px-4 text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer tracking-wide">
+                    <span id="btnAnalyzeIcon" class="text-base">⚡</span>
                     <span id="btnAnalyzeText">Analyser la surface choisie avec YOLO (Microservice) →</span>
                 </button>
-                <div class="flex items-center justify-between mt-2 text-[11px] text-gray-500 px-1">
-                    <span>📡 Microservice : <code class="text-[#5b732d] font-bold">:8080/api/v1/parcelles/analyser</code></span>
-                    <span>Surface polygonale dynamique</span>
+                <div class="flex items-center justify-between mt-2 text-[11px] text-slate-500 px-1">
+                    <span class="mono text-[10px]">Endpoint : <strong id="activeEndpointLabel" class="text-emerald-700">:8080/api/v1/parcelles/analyser</strong></span>
+                    <span id="activePipelineMode">Filtrage Ray-Casting actif</span>
                 </div>
             </div>
 
-            <!-- FICHE DE RÉSULTATS YOLO DE L'ANALYSE DÉTAILLÉE -->
-            <div id="resultsCard" class="bg-[#394924] text-white rounded-2xl p-4 shadow-xl border border-[#4d6331] shrink-0">
-                <div class="flex items-start justify-between">
+            <!-- EXECUTIVE KPI BENTO CARD -->
+            <div id="resultsCard" class="bg-gradient-to-br from-[#0f1f14] via-[#182e1d] to-[#1f3a24] text-white rounded-2xl p-4 shadow-lg border border-emerald-900/60 shrink-0">
+                <div class="flex items-start justify-between gap-2">
                     <div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-2xl">🫒</span>
-                            <h2 id="resTotalTrees" class="text-2xl font-black tracking-tight">120 oliviers</h2>
-                        </div>
-                        <p id="resSubtitle" class="text-xs text-[#a3b88c] mt-0.5">délimités dans la surface choisie par l'utilisateur</p>
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 mb-0.5">Inventaire &amp; Diagnostic</div>
+                        <h2 id="resTotalTrees" class="text-2xl font-extrabold tracking-tight tabular-nums">-- oliviers</h2>
+                        <p id="resSubtitle" class="text-[11px] text-emerald-100/70 mt-0.5">En attente d'analyse</p>
                     </div>
-                    <div class="text-right">
-                        <div class="text-xs text-[#a3b88c] font-medium">Confiance Moyenne</div>
-                        <div id="resConfidence" class="text-2xl font-black text-[#00e676]">89.4%</div>
+                    <div class="text-right bg-white/5 border border-white/10 rounded-xl px-3 py-1.5">
+                        <div class="text-[10px] text-emerald-200/70 font-semibold uppercase tracking-wider">Confiance</div>
+                        <div id="resConfidence" class="text-xl font-extrabold text-[#00e676] tabular-nums">--</div>
                     </div>
                 </div>
 
-                <!-- 4 Badges d'État Sanitaire (Sains, Stress, Suspects, Incertains) -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-                    <div class="bg-[#2c391c] rounded-xl p-2.5 border-b-4 border-[#00c853]">
-                        <div class="text-xs text-gray-300 font-semibold flex items-center gap-1">
-                            <span>✅</span> Sains
-                        </div>
-                        <div id="resSains" class="text-2xl font-black text-[#00e676] mt-0.5">98</div>
-                        <div class="text-[10px] text-gray-400 mt-0.5">Vigueur optimale</div>
+                <!-- 4 Health Status Bento Tiles -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3.5">
+                    <div class="bg-white/[0.06] hover:bg-white/[0.09] transition rounded-xl p-2.5 border border-white/10 border-b-2 border-b-[#00e676]">
+                        <div class="text-[11px] text-slate-200 font-semibold">Sains</div>
+                        <div id="resSains" class="text-xl font-extrabold text-[#00e676] mt-0.5 tabular-nums">--</div>
+                        <div class="text-[10px] text-slate-400">Vigueur OK</div>
                     </div>
-                    <div class="bg-[#2c391c] rounded-xl p-2.5 border-b-4 border-[#ffb300]">
-                        <div class="text-xs text-gray-300 font-semibold flex items-center gap-1">
-                            <span>⚠️</span> Stress
-                        </div>
-                        <div id="resStress" class="text-2xl font-black text-[#ffb300] mt-0.5">12</div>
-                        <div class="text-[10px] text-amber-300/80 mt-0.5">Manque d'eau</div>
+                    <div class="bg-white/[0.06] hover:bg-white/[0.09] transition rounded-xl p-2.5 border border-white/10 border-b-2 border-b-[#ffb300]">
+                        <div class="text-[11px] text-slate-200 font-semibold">Stress</div>
+                        <div id="resStress" class="text-xl font-extrabold text-[#ffb300] mt-0.5 tabular-nums">--</div>
+                        <div class="text-[10px] text-amber-200/70">Hydrique</div>
                     </div>
-                    <div class="bg-[#2c391c] rounded-xl p-2.5 border-b-4 border-[#ff5252]">
-                        <div class="text-xs text-gray-300 font-semibold flex items-center gap-1">
-                            <span>🔴</span> Suspects
-                        </div>
-                        <div id="resSuspects" class="text-2xl font-black text-[#ff5252] mt-0.5">10</div>
-                        <div class="text-[10px] text-red-300/80 mt-0.5">Risque maladie</div>
+                    <div class="bg-white/[0.06] hover:bg-white/[0.09] transition rounded-xl p-2.5 border border-white/10 border-b-2 border-b-[#ff5252]">
+                        <div class="text-[11px] text-slate-200 font-semibold">Suspects</div>
+                        <div id="resSuspects" class="text-xl font-extrabold text-[#ff5252] mt-0.5 tabular-nums">--</div>
+                        <div class="text-[10px] text-rose-200/70">Pathologie</div>
                     </div>
-                    <div class="bg-[#2c391c] rounded-xl p-2.5 border-b-4 border-[#e879f9]">
-                        <div class="text-xs text-gray-300 font-semibold flex items-center gap-1">
-                            <span>❔</span> Incertains
-                        </div>
-                        <div id="resUncertain" class="text-2xl font-black text-[#f0abfc] mt-0.5">0</div>
-                        <div class="text-[10px] text-fuchsia-200/80 mt-0.5">À vérifier</div>
+                    <div class="bg-white/[0.06] hover:bg-white/[0.09] transition rounded-xl p-2.5 border border-white/10 border-b-2 border-b-[#e879f9]">
+                        <div class="text-[11px] text-slate-200 font-semibold">Incertains</div>
+                        <div id="resUncertain" class="text-xl font-extrabold text-[#f0abfc] mt-0.5 tabular-nums">--</div>
+                        <div class="text-[10px] text-fuchsia-200/70">À vérifier</div>
                     </div>
                 </div>
 
-                <!-- Répartition par Âge Allométrique -->
-                <div class="mt-3 bg-[#2a361a] rounded-lg p-2.5 flex items-center justify-between text-xs text-gray-300 font-medium">
-                    <span id="resJeunes">🌱 <strong>38</strong> Jeunes (&lt;5 ans)</span>
-                    <span id="resAdultes">🌳 <strong>71</strong> Adultes (5-50 ans)</span>
-                    <span id="resCentenaires">🏛️ <strong>11</strong> Centenaires (&gt;50 ans)</span>
+                <!-- Allometric Age Breakdown -->
+                <div class="mt-3 bg-black/25 border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between text-[11px] text-slate-200 font-medium tabular-nums">
+                    <span id="resJeunes"><strong>--</strong> Jeunes (&lt;5a)</span>
+                    <span class="text-white/20">•</span>
+                    <span id="resAdultes"><strong>--</strong> Adultes</span>
+                    <span class="text-white/20">•</span>
+                    <span id="resCentenaires"><strong>--</strong> Centenaires</span>
                 </div>
 
-                <!-- Métriques d'Inférence & Diamètre Couronne -->
-                <div class="flex flex-wrap items-center justify-between text-xs text-[#a3b88c] mt-3 pt-2.5 border-t border-[#465c2b]">
-                    <span id="resInferenceTime">⏱️ 285 ms <span class="ml-1 text-[10px] bg-emerald-600 text-white px-1.5 py-0.5 rounded font-mono font-bold">API Spring Boot :8080</span></span>
-                    <span id="resDiameter">🌳 Ø 4.6 m couronne moyenne</span>
+                <!-- Inference & Crown Metrics -->
+                <div class="flex flex-wrap items-center justify-between text-[11px] text-emerald-200/80 mt-3 pt-2.5 border-t border-white/10 tabular-nums">
+                    <span id="resInferenceTime">En attente du lancement</span>
+                    <span id="resDiameter">Non analysé</span>
                 </div>
             </div>
 
-            <!-- FICHE DIAGNOSTIC DE L'ARBRE SÉLECTIONNÉ (CADRE CLIQUÉ) -->
-            <div id="treeDetailContainer" class="bg-white rounded-xl p-3.5 border border-gray-200 shadow-sm shrink-0">
-                <!-- Rempli au clic sur un rectangle -->
+            <!-- SELECTED TREE INSPECTION CARD -->
+            <div id="treeDetailContainer" class="bg-white rounded-2xl p-3.5 border border-slate-200/90 shadow-xs shrink-0">
+                <!-- Rempli au clic sur un arbre -->
             </div>
 
-            <!-- GUIDE AGRONOMIQUE DÉTAILLÉ : POURQUOI DÉTECTER LES ARBRES SUSPECTS ? -->
-            <div class="bg-white rounded-xl p-3.5 border border-gray-200 shadow-sm shrink-0">
-                <div class="flex items-center gap-2 mb-2 pb-1.5 border-b border-gray-100">
-                    <span class="text-base">📖</span>
-                    <h3 class="text-xs font-extrabold text-[#5b732d] uppercase tracking-wide">Guide Agronomique : Intérêt des 3 États</h3>
-                </div>
-                
-                <div class="space-y-2.5 text-xs text-gray-700">
-                    <!-- ÉTAT 1 : SAIN -->
+            <!-- COLLAPSIBLE AGRONOMIC GUIDE -->
+            <details class="bg-white rounded-2xl border border-slate-200/90 shadow-xs shrink-0 group">
+                <summary class="px-3.5 py-2.5 cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-800 hover:text-emerald-800 transition select-none">
+                    <span class="flex items-center gap-2">
+                        <i data-lucide="leaf" class="w-4 h-4 text-emerald-700"></i>
+                        <span>Guide Agronomique : Protocole Sanitaire</span>
+                    </span>
+                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform"></i>
+                </summary>
+                <div class="px-3.5 pb-3.5 pt-1 space-y-2 text-xs text-slate-700 border-t border-slate-100">
                     <div class="bg-emerald-50/70 border-l-4 border-emerald-500 p-2.5 rounded-r-lg">
-                        <div class="font-bold text-emerald-900 flex items-center gap-1 mb-0.5">
-                            <span>✅</span> Arbre Sain (Feuillage dense et vert)
-                        </div>
-                        <p class="text-[11px] text-gray-600 leading-relaxed">
-                            Photosynthèse et taux de chlorophylle maximaux. La couronne se développe normalement sans stress hydrique. Aucune intervention requise.
-                        </p>
+                        <div class="font-bold text-emerald-900 mb-0.5">Arbre Sain (Feuillage dense)</div>
+                        <p class="text-[11px] text-slate-600 leading-relaxed">Activité chlorophyllienne optimale. Aucune intervention requise.</p>
                     </div>
-
-                    <!-- ÉTAT 2 : STRESS -->
                     <div class="bg-amber-50/70 border-l-4 border-amber-500 p-2.5 rounded-r-lg">
-                        <div class="font-bold text-amber-900 flex items-center gap-1 mb-0.5">
-                            <span>⚠️</span> Arbre en Stress (Hydrique ou Carence)
-                        </div>
-                        <p class="text-[11px] text-gray-600 leading-relaxed">
-                            <strong>Intérêt : C'est un état RÉVERSIBLE !</strong> L'arbre ferme ses stomates pour économiser l'eau ou manque de potassium/azote. Si l'agriculteur intervient rapidement (débouchage de goutte-à-goutte, fertilisation ciblée), l'arbre retrouve sa pleine vigueur sans perte de récolte.
-                        </p>
+                        <div class="font-bold text-amber-900 mb-0.5">Stress Hydrique / Carence (Réversible)</div>
+                        <p class="text-[11px] text-slate-600 leading-relaxed">Vérifier le goutte-à-goutte et appliquer une fertilisation potassique/azotée ciblée.</p>
                     </div>
-
-                    <!-- ÉTAT 3 : SUSPECT (L'INTÉRÊT CAPITAL) -->
-                    <div class="bg-red-50/80 border-l-4 border-red-500 p-2.5 rounded-r-lg">
-                        <div class="font-bold text-red-900 flex items-center gap-1 mb-0.5">
-                            <span>🔴</span> Arbre Suspect (Alerte Sanitaire Vitale)
-                        </div>
-                        <p class="text-[11px] text-gray-600 leading-relaxed">
-                            <strong>Pourquoi c'est capital ?</strong> Au Maroc et en Méditerranée, les oliveraies sont menacées par des maladies dévastatrices :
-                        </p>
-                        <ul class="list-disc list-inside text-[11px] text-gray-600 mt-1 space-y-0.5">
-                            <li><strong>Verticilliose de l'olivier</strong> (<em>Verticillium dahliae</em>) : champignon du sol qui bouche la sève et tue l'arbre.</li>
-                            <li><strong>Bactérie tueuse <em>Xylella fastidiosa</em></strong> : provoque un dessèchement rapide et incurable.</li>
-                        </ul>
-                        <p class="text-[11px] text-red-800 font-semibold mt-1">
-                            🎯 <em>L'intérêt est d'ISOLER l'arbre immédiatement pour faire un test PCR avant que la maladie ne contamine tout le verger !</em>
-                        </p>
+                    <div class="bg-rose-50/80 border-l-4 border-rose-500 p-2.5 rounded-r-lg">
+                        <div class="font-bold text-rose-900 mb-0.5">Suspect Pathologique (Alerte PCR)</div>
+                        <p class="text-[11px] text-slate-600 leading-relaxed">Suspicion <em>Verticillium dahliae</em> ou <em>Xylella fastidiosa</em>. Isoler et prélever immédiatement pour test PCR.</p>
                     </div>
                 </div>
-            </div>
+            </details>
 
-            <!-- TABLEAU DES SOMMETS GÉODÉSIQUES MODIFIABLES -->
-            <div class="bg-white rounded-xl p-3 border border-gray-200 shadow-sm shrink-0">
-                <div class="text-xs font-bold text-[#5b732d] mb-2 flex items-center justify-between">
-                    <div class="flex items-center gap-1.5">
-                        <span>📍</span>
-                        <span id="verticesCount">Sommets géodésiques de la surface choisie :</span>
+            <!-- COLLAPSIBLE GEODESIC VERTICES -->
+            <details id="verticesSection" open class="bg-white rounded-2xl border border-slate-200/90 shadow-xs shrink-0 group">
+                <summary class="px-3.5 py-2.5 cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-800 hover:text-emerald-800 transition select-none">
+                    <span class="flex items-center gap-2">
+                        <i data-lucide="compass" class="w-4 h-4 text-emerald-700"></i>
+                        <span id="verticesCount">Sommets géodésiques (WGS84)</span>
+                    </span>
+                    <span class="text-[10px] text-slate-400 font-mono">S1..S6</span>
+                </summary>
+                <div class="px-3.5 pb-3 pt-1 border-t border-slate-100">
+                    <div id="verticesGrid" class="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto custom-scroll">
+                        <!-- Rempli en JS -->
                     </div>
-                    <span class="text-[10px] text-gray-400 font-mono">Déplaçables à la souris</span>
                 </div>
-                <div id="verticesGrid" class="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto">
-                    <!-- Rempli en JS -->
-                </div>
-            </div>
+            </details>
 
-            <!-- CRÉDITS & CONTEXTE DU PROJET -->
-            <div class="text-center text-xs text-gray-400 py-2 border-t border-gray-200 shrink-0">
-                OliveSmart AI • Sujet OLV-1 Drone &amp; Satellite • Meknès &amp; Haouz<br>
-                <strong class="text-gray-700">Moad Moussaoui • Noussaire Benassou • Pr. Mohamed Lachgar</strong>
+            <!-- PROJECT CREDITS -->
+            <div class="text-center text-[11px] text-slate-400 py-1.5 shrink-0">
+                OliveSmart Enterprise • Meknès &amp; Haouz • <strong class="text-slate-600">M. Moussaoui • N. Benassou • Pr. M. Lachgar</strong>
             </div>
         </aside>
         </div>
@@ -5490,25 +5594,16 @@
         let activeTreesList = [];
         let isAnalysisCompleted = false;
 
-        // Variables dédiées au mode Upload Media (Image & Vidéo)
-        let imageRoiPoints = [
-            { x: 0.18, y: 0.22 },
-            { x: 0.82, y: 0.20 },
-            { x: 0.85, y: 0.78 },
-            { x: 0.16, y: 0.80 }
-        ];
-        let videoRoiPoints = [
-            { x: 0.20, y: 0.25 },
-            { x: 0.80, y: 0.22 },
-            { x: 0.85, y: 0.80 },
-            { x: 0.15, y: 0.82 }
-        ];
+        // Variables dédiées au mode Upload Media (Image & Vidéo — plein cadre par défaut, sans sélecteur 4 points)
+        let imageRoiPoints = [];
+        let videoRoiPoints = [];
         let isImageAnalyzed = false;
         let isVideoRunning = false;
         let imageDetectedTrees = [];
         let selectedMediaTreeId = null;
         let videoSessionId = 'vid_' + Math.random().toString(36).slice(2, 10);
         let liveMediaStream = null;
+        let lastSyncedVideoFrame = null;
         let inFlightTrackReq = false;
         let lastVideoTime = 0;
         let lastTrackSendMs = 0;
@@ -6273,32 +6368,32 @@
             return inside;
         }
 
-        // Géométrie exacte du média affiché dans un conteneur object-contain (supprime tout décalage letterbox)
+        // Géométrie exacte du média affiché (supporte max-w-full/max-h-full ET object-contain)
         function getRenderedMediaRect(mediaEl, canvas) {
             const cw = canvas ? canvas.clientWidth : 1;
             const ch = canvas ? canvas.clientHeight : 1;
-            if (!mediaEl || cw <= 0 || ch <= 0) {
+            if (!mediaEl || !canvas || cw <= 0 || ch <= 0) {
                 return { rx: 0, ry: 0, rw: Math.max(1, cw), rh: Math.max(1, ch) };
             }
             const natW = mediaEl.naturalWidth || mediaEl.videoWidth || cw;
             const natH = mediaEl.naturalHeight || mediaEl.videoHeight || ch;
-            if (!natW || !natH) {
+            const mRect = mediaEl.getBoundingClientRect();
+            const cRect = canvas.getBoundingClientRect();
+            if (!natW || !natH || mRect.width <= 0 || mRect.height <= 0) {
                 return { rx: 0, ry: 0, rw: cw, rh: ch };
             }
             const mediaAspect = natW / natH;
-            const boxAspect = cw / ch;
-            let rw, rh, rx, ry;
-            if (mediaAspect > boxAspect) {
-                rw = cw;
-                rh = cw / mediaAspect;
-                rx = 0;
-                ry = (ch - rh) / 2.0;
+            const elAspect = mRect.width / mRect.height;
+            let rw, rh;
+            if (mediaAspect > elAspect) {
+                rw = mRect.width;
+                rh = rw / mediaAspect;
             } else {
-                rh = ch;
-                rw = ch * mediaAspect;
-                ry = 0;
-                rx = (cw - rw) / 2.0;
+                rh = mRect.height;
+                rw = rh * mediaAspect;
             }
+            const rx = (mRect.left - cRect.left) + (mRect.width - rw) / 2.0;
+            const ry = (mRect.top - cRect.top) + (mRect.height - rh) / 2.0;
             return { rx, ry, rw, rh };
         }
 
@@ -6394,6 +6489,11 @@
 
             const rect = getRenderedMediaRect(video, canvas);
 
+            // Double-buffering : affiche exactement la frame analysée sous ses boîtes (0 px de décalage)
+            if (isVideoRunning && !liveMediaStream && lastSyncedVideoFrame && lastSyncedVideoFrame.width > 0) {
+                ctx.drawImage(lastSyncedVideoFrame, rect.rx, rect.ry, rect.rw, rect.rh);
+            }
+
             // 1. Dessin du polygone ROI dans le repère vidéo exact
             if (videoRoiPoints.length >= 3) {
                 ctx.beginPath();
@@ -6430,8 +6530,13 @@
                 ctx.shadowBlur = 0;
             });
 
-            // 3. Boîtes BoT-SORT temps réel en mouvement
+            // 3. Boîtes BoT-SORT temps réel en mouvement (clippées dans le cadre vidéo)
             const activeTracks = tracksList || (lastTrackRes && lastTrackRes.tracks) || [];
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(rect.rx, rect.ry, rect.rw, rect.rh);
+            ctx.clip();
+            const compactLabels = activeTracks.length > 15;
             activeTracks.forEach(tr => {
                 const bx = rect.rx + tr.x * rect.rw;
                 const by = rect.ry + tr.y * rect.rh;
@@ -6454,14 +6559,18 @@
                 ctx.fillStyle = '#ffffff';
                 ctx.fill();
 
-                const label = '#' + tr.id + (tr.trackId ? ' (T' + tr.trackId + ')' : '') + (tr.isUncertain ? '?' : '') + ' ' + tr.health;
+                const label = compactLabels
+                    ? ('#' + tr.id + (tr.isUncertain ? '?' : ''))
+                    : ('#' + tr.id + (tr.trackId ? ' (T' + tr.trackId + ')' : '') + (tr.isUncertain ? '?' : '') + ' ' + tr.health);
                 ctx.font = 'bold 10px monospace';
                 const lw = ctx.measureText(label).width + 6;
+                const ly = Math.max(rect.ry + 1, by - 14);
                 ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-                ctx.fillRect(bx, Math.max(0, by - 14), lw, 13);
+                ctx.fillRect(bx, ly, lw, 13);
                 ctx.fillStyle = tr.isUncertain ? '#f0abfc' : col;
-                ctx.fillText(label, bx + 3, Math.max(10, by - 4));
+                ctx.fillText(label, bx + 3, ly + 10);
             });
+            ctx.restore();
         }
 
         // Interaction Canvas ROI + Inspection au clic sur les détections
@@ -6680,25 +6789,27 @@
             }
         }
 
-        // Tracking temps réel RÉEL sur flux vidéo drone (YOLO11s + Flux Optique RANSAC + YOLO11s-cls)
+        // Tracking temps réel RÉEL sur flux vidéo drone (YOLO11m + Flux Optique RANSAC + YOLO11m-cls)
         async function toggleVideoTest() {
             const video = document.getElementById('videoPlayer');
             if (!video) return;
 
-            if (video.paused) {
+            if (!isVideoRunning) {
                 if (!lastTrackRes) {
                     await resetVideoTrackerServer(true);
                 }
-                if (!liveMediaStream) {
-                    video.playbackRate = 0.70;
-                }
-                await video.play();
                 isVideoRunning = true;
+                if (liveMediaStream) {
+                    video.playbackRate = 1.0;
+                    await video.play();
+                } else {
+                    video.pause();
+                }
                 document.getElementById('videoPlayIcon').innerText = '⏸️';
                 document.getElementById('videoPlayText').innerText = 'Pause';
                 document.getElementById('btnAnalyzeIcon').innerText = '⏸️';
                 document.getElementById('btnAnalyzeText').innerText = 'Mettre en pause le tracking vidéo';
-                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-emerald-400 font-bold">▶️ Flux Optique Réel Actif</span> • Suivi en mouvement sans double comptage';
+                document.getElementById('videoRoiBanner').innerHTML = '<span class="text-emerald-400 font-bold">▶️ Flux Optique Sync Actif</span> • Suivi sans décalage (0 ms lag)';
                 startVideoTrackingLoop();
             } else {
                 video.pause();
@@ -6706,13 +6817,14 @@
                 document.getElementById('videoPlayIcon').innerText = '▶️';
                 document.getElementById('videoPlayText').innerText = 'Reprendre';
                 document.getElementById('btnAnalyzeIcon').innerText = '▶️';
-                document.getElementById('btnAnalyzeText').innerText = 'Reprendre le tracking vidéo (YOLO11s + Optical Flow)';
+                document.getElementById('btnAnalyzeText').innerText = 'Reprendre le tracking vidéo (YOLO11m + Optical Flow)';
                 document.getElementById('videoRoiBanner').innerHTML = '<span class="text-amber-400 font-bold">⏸️ Vidéo en Pause</span> • Tracez ou ajustez la ROI puis reprenez';
             }
         }
 
         function restartVideoTest() {
             const video = document.getElementById('videoPlayer');
+            lastSyncedVideoFrame = null;
             resetVideoTrackerServer(true);
             if (video) {
                 if (!liveMediaStream) {
@@ -6737,9 +6849,12 @@
             const canvas = document.getElementById('videoRoiCanvas');
             if (!video || !canvas) return;
 
-            async function sendFrameToTracker() {
-                if (inFlightTrackReq || video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
-                const frameB64 = captureMediaToBase64(video, 640, 0.78);
+            async function sendFrameToTracker(preCapturedCanvas) {
+                if (inFlightTrackReq || !isVideoRunning || currentActiveTab !== 'UPLOAD_VIDEO') return;
+                if (liveMediaStream && (video.paused || video.ended)) return;
+                const frameB64 = preCapturedCanvas
+                    ? preCapturedCanvas.toDataURL('image/jpeg', 0.80)
+                    : captureMediaToBase64(video, 640, 0.78);
                 if (!frameB64) return;
                 const reqEpoch = videoResetEpoch;
                 const shouldReset = pendingLoopReset;
@@ -6796,39 +6911,67 @@
                 }
             }
 
-            function frameLoop() {
-                if (video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
+            // Mode Vidéo enregistrée : Double-Buffering atomique (frame + boîtes exactement synchronisées, 0 px de décalage)
+            async function stepSyncLoop() {
+                while (isVideoRunning && !liveMediaStream && currentActiveTab === 'UPLOAD_VIDEO') {
+                    if (video.readyState < 2 || !video.videoWidth) {
+                        await new Promise(r => setTimeout(r, 60));
+                        continue;
+                    }
+                    const snap = document.createElement('canvas');
+                    const scale = Math.min(1.0, 640 / Math.max(video.videoWidth, video.videoHeight));
+                    snap.width = Math.max(1, Math.round(video.videoWidth * scale));
+                    snap.height = Math.max(1, Math.round(video.videoHeight * scale));
+                    snap.getContext('2d').drawImage(video, 0, 0, snap.width, snap.height);
 
-                if (!liveMediaStream && lastVideoTime > 0.5 && video.currentTime + 0.5 < lastVideoTime) {
-                    pendingLoopReset = true;
-                }
-                lastVideoTime = video.currentTime;
+                    await sendFrameToTracker(snap);
+                    if (!isVideoRunning || liveMediaStream || currentActiveTab !== 'UPLOAD_VIDEO') break;
+                    lastSyncedVideoFrame = snap;
+                    redrawVideoCanvas((lastTrackRes && lastTrackRes.tracks) ? lastTrackRes.tracks : []);
 
-                redrawVideoCanvas((lastTrackRes && lastTrackRes.tracks) ? lastTrackRes.tracks : []);
+                    const dur = video.duration || 10;
+                    let nextT = video.currentTime + 0.18;
+                    if (nextT >= dur - 0.05) {
+                        nextT = 0;
+                        pendingLoopReset = true;
+                    }
+                    await new Promise((resolve) => {
+                        let done = false;
+                        const finish = () => { if (!done) { done = true; video.removeEventListener('seeked', finish); resolve(); } };
+                        video.addEventListener('seeked', finish, { once: true });
+                        video.currentTime = nextT;
+                        setTimeout(finish, 250);
+                    });
 
-                if (!inFlightTrackReq && (performance.now() - lastTrackSendMs >= 85)) {
-                    sendFrameToTracker();
-                }
-
-                if (!liveMediaStream) {
                     const curM = Math.floor(video.currentTime / 60);
                     const curS = Math.floor(video.currentTime % 60);
-                    const durM = Math.floor((video.duration || 6) / 60);
-                    const durS = Math.floor((video.duration || 6) % 60);
+                    const durM = Math.floor(dur / 60);
+                    const durS = Math.floor(dur % 60);
                     const timeEl = document.getElementById('videoTimeDisplay');
                     if (timeEl) {
                         timeEl.innerText = (curM < 10 ? '0' : '') + curM + ':' + (curS < 10 ? '0' : '') + curS + ' / ' +
                                            (durM < 10 ? '0' : '') + durM + ':' + (durS < 10 ? '0' : '') + durS;
                     }
-                } else {
-                    const timeEl = document.getElementById('videoTimeDisplay');
-                    if (timeEl) timeEl.innerText = 'LIVE STREAM';
                 }
+            }
 
+            function frameLoop() {
+                if (!isVideoRunning || !liveMediaStream || video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
+
+                redrawVideoCanvas((lastTrackRes && lastTrackRes.tracks) ? lastTrackRes.tracks : []);
+                if (!inFlightTrackReq && (performance.now() - lastTrackSendMs >= 85)) {
+                    sendFrameToTracker();
+                }
+                const timeEl = document.getElementById('videoTimeDisplay');
+                if (timeEl) timeEl.innerText = 'LIVE STREAM';
                 requestAnimationFrame(frameLoop);
             }
 
-            requestAnimationFrame(frameLoop);
+            if (liveMediaStream) {
+                requestAnimationFrame(frameLoop);
+            } else {
+                stepSyncLoop();
+            }
         }
 
         // 7. Gestion des onglets de visualisation
@@ -6848,15 +6991,15 @@
             const btnImg = document.getElementById('tabUploadImage');
             const btnVid = document.getElementById('tabUploadVideo');
 
-            const normalClass = "px-2.5 py-1.5 rounded-lg text-xs font-bold text-gray-600 hover:text-gray-900 transition flex items-center gap-1";
-            const activeClass = "px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#5b732d] text-white shadow-sm transition flex items-center gap-1";
+            const normalClass = "nav-rail-btn w-full";
+            const activeClass = "nav-rail-btn nav-tab-active w-full";
 
-            btnSat.className = normalClass;
-            if (btnGoogle) btnGoogle.className = normalClass;
-            btnHd.className = normalClass;
-            btnOsm.className = normalClass;
-            if (btnImg) btnImg.className = normalClass;
-            if (btnVid) btnVid.className = normalClass;
+            [btnSat, btnGoogle, btnHd, btnOsm, btnImg, btnVid].forEach(b => {
+                if (b) {
+                    b.className = normalClass;
+                    b.setAttribute('aria-selected', 'false');
+                }
+            });
 
             const video = document.getElementById('videoPlayer');
             if (video && !video.paused) video.pause();
@@ -6874,12 +7017,18 @@
             const reportEl = document.getElementById('scientificReportContainer');
             const workspaceEl = document.getElementById('detectionWorkspaceView');
             const btnReport = document.getElementById('tabScientificReport');
-            if (btnReport) btnReport.className = "px-3 py-1.5 rounded-lg text-xs font-black bg-gradient-to-r from-emerald-700 via-[#5b732d] to-amber-600 text-white shadow hover:opacity-95 transition flex items-center gap-1.5 cursor-pointer border border-emerald-400/40";
+            if (btnReport) {
+                btnReport.className = "nav-rail-btn nav-report-btn w-full";
+                btnReport.setAttribute('aria-selected', 'false');
+            }
 
             if (tab === 'SCIENTIFIC_REPORT') {
                 if (workspaceEl) workspaceEl.classList.add('hidden');
                 if (reportEl) reportEl.classList.remove('hidden');
-                if (btnReport) btnReport.className = "px-3 py-1.5 rounded-lg text-xs font-black bg-amber-500 text-white ring-4 ring-amber-300 shadow-lg transition flex items-center gap-1.5 cursor-pointer";
+                if (btnReport) {
+                    btnReport.className = "nav-rail-btn nav-report-btn nav-tab-active w-full";
+                    btnReport.setAttribute('aria-selected', 'true');
+                }
                 return;
             } else {
                 if (workspaceEl) workspaceEl.classList.remove('hidden');
@@ -6895,13 +7044,31 @@
 
             const mainBtnIcon = document.getElementById('btnAnalyzeIcon');
             const mainBtnText = document.getElementById('btnAnalyzeText');
+            const epLabel = document.getElementById('activeEndpointLabel');
+            const pipeLabel = document.getElementById('activePipelineMode');
+            const vertSec = document.getElementById('verticesSection');
+            const isMediaTab = (tab === 'UPLOAD_IMAGE' || tab === 'UPLOAD_VIDEO');
+            if (vertSec) vertSec.classList.toggle('hidden', isMediaTab);
+            if (epLabel && pipeLabel) {
+                if (tab === 'UPLOAD_IMAGE') {
+                    epLabel.innerText = ':8000/api/v1/analyze-image';
+                    pipeLabel.innerText = 'Two-Stage YOLO11m + Health';
+                } else if (tab === 'UPLOAD_VIDEO') {
+                    epLabel.innerText = ':8000/api/v1/track-video-frame';
+                    pipeLabel.innerText = 'BoT-SORT + Optical Flow';
+                } else {
+                    epLabel.innerText = ':8080/api/v1/parcelles/analyser';
+                    pipeLabel.innerText = 'Filtrage Ray-Casting actif';
+                }
+            }
 
             if (tab === 'MAP_SAT') {
                 btnSat.className = activeClass;
+                btnSat.setAttribute('aria-selected', 'true');
                 mapEl.classList.remove('hidden');
                 mediaBar.classList.add('hidden');
                 satDraw.classList.remove('hidden');
-                if (mainBtnIcon) mainBtnIcon.innerText = '🤖';
+                if (mainBtnIcon) mainBtnIcon.innerText = '⚡';
                 if (mainBtnText) mainBtnText.innerText = 'Analyser la surface choisie avec YOLO (Microservice) →';
                 if (!map) initMap();
                 if (map) {
@@ -6910,11 +7077,14 @@
                     map.invalidateSize();
                 }
             } else if (tab === 'MAP_GOOGLE') {
-                if (btnGoogle) btnGoogle.className = activeClass;
+                if (btnGoogle) {
+                    btnGoogle.className = activeClass;
+                    btnGoogle.setAttribute('aria-selected', 'true');
+                }
                 mapEl.classList.remove('hidden');
                 mediaBar.classList.add('hidden');
                 satDraw.classList.remove('hidden');
-                if (mainBtnIcon) mainBtnIcon.innerText = '🤖';
+                if (mainBtnIcon) mainBtnIcon.innerText = '⚡';
                 if (mainBtnText) mainBtnText.innerText = 'Analyser la surface choisie avec YOLO (Microservice) →';
                 if (!map) initMap();
                 if (map) {
@@ -6923,37 +7093,61 @@
                     map.invalidateSize();
                 }
             } else if (tab === 'UPLOAD_IMAGE') {
-                if (btnImg) btnImg.className = activeClass;
+                if (btnImg) {
+                    btnImg.className = activeClass;
+                    btnImg.setAttribute('aria-selected', 'true');
+                }
                 imgEl.classList.remove('hidden');
                 mediaBar.classList.remove('hidden');
                 satDraw.classList.add('hidden');
                 document.getElementById('videoPlayControls').classList.add('hidden');
                 document.getElementById('uploadLabelText').innerText = 'Importer une Image';
                 document.getElementById('demoBtnText').innerText = 'Image Drone Démo';
-                document.getElementById('mediaHelpText').innerText = '📍 Tracez les points (S1..Sn) sur l\'image (ou laissez vide) puis cliquez sur Analyser l\'image';
-                if (mainBtnIcon) mainBtnIcon.innerText = '🚀';
-                if (mainBtnText) mainBtnText.innerText = 'Lancer l\'analyse de l\'image (YOLO11s-Drone) →';
+                document.getElementById('mediaHelpText').innerText = 'Tracez les points (S1..Sn) sur l\'image (ou laissez vide) puis cliquez sur Analyser';
+                if (mainBtnIcon) mainBtnIcon.innerText = '⚡';
+                if (mainBtnText) mainBtnText.innerText = 'Lancer l\'analyse de l\'image (YOLO11m-Drone) →';
+                if (!isImageAnalyzed) {
+                    showPreAnalysisState();
+                    document.getElementById('resSubtitle').innerText = 'En attente d\'analyse Image Drone';
+                    const tc = document.getElementById('treeDetailContainer');
+                    if (tc) tc.innerHTML = '<div class="border-2 border-dashed border-emerald-700/30 p-4 rounded-xl text-center bg-slate-50 text-xs text-slate-600">Importez une image drone (ou utilisez l\'image par défaut) puis cliquez sur <strong>Lancer l\'analyse</strong>.</div>';
+                    if (mainBtnIcon) mainBtnIcon.innerText = '⚡';
+                    if (mainBtnText) mainBtnText.innerText = 'Lancer l\'analyse de l\'image (YOLO11m-Drone) →';
+                }
                 setTimeout(redrawImageCanvas, 100);
             } else if (tab === 'UPLOAD_VIDEO') {
-                if (btnVid) btnVid.className = activeClass;
+                if (btnVid) {
+                    btnVid.className = activeClass;
+                    btnVid.setAttribute('aria-selected', 'true');
+                }
                 vidEl.classList.remove('hidden');
                 mediaBar.classList.remove('hidden');
                 satDraw.classList.add('hidden');
                 document.getElementById('videoPlayControls').classList.remove('hidden');
                 document.getElementById('uploadLabelText').innerText = 'Importer une Vidéo';
                 document.getElementById('demoBtnText').innerText = 'Vidéo Drone Démo';
-                document.getElementById('mediaHelpText').innerText = '🛰️ Tracez une zone ROI (ou plein écran) puis lancez la vidéo ou la caméra live !';
-                if (mainBtnIcon) mainBtnIcon.innerText = '▶️';
-                if (mainBtnText) mainBtnText.innerText = 'Lancer le suivi vidéo (YOLO11s + BoT-SORT) →';
+                document.getElementById('mediaHelpText').innerText = 'Tracez une zone ROI (ou plein écran) puis lancez la vidéo ou la caméra live';
+                if (mainBtnIcon) mainBtnIcon.innerText = '▶';
+                if (mainBtnText) mainBtnText.innerText = 'Lancer le suivi vidéo (YOLO11m + BoT-SORT) →';
+                if (!lastTrackRes) {
+                    showPreAnalysisState();
+                    document.getElementById('resSubtitle').innerText = 'En attente du lancement vidéo';
+                    const tc = document.getElementById('treeDetailContainer');
+                    if (tc) tc.innerHTML = '<div class="border-2 border-dashed border-emerald-700/30 p-4 rounded-xl text-center bg-slate-50 text-xs text-slate-600">Cliquez sur <strong>Lancer la Vidéo</strong> pour démarrer le suivi temps réel sans décalage.</div>';
+                    if (mainBtnIcon) mainBtnIcon.innerText = '▶';
+                    if (mainBtnText) mainBtnText.innerText = 'Lancer le suivi vidéo (YOLO11m + BoT-SORT) →';
+                }
                 setTimeout(() => redrawVideoCanvas(), 100);
             } else if (tab === 'YOLO_HD') {
                 btnHd.className = activeClass;
+                btnHd.setAttribute('aria-selected', 'true');
                 yoloEl.classList.remove('hidden');
                 mediaBar.classList.add('hidden');
                 satDraw.classList.remove('hidden');
                 renderSvgBoxes(activeTreesList);
             } else if (tab === 'MAP_OSM') {
                 btnOsm.className = activeClass;
+                btnOsm.setAttribute('aria-selected', 'true');
                 mapEl.classList.remove('hidden');
                 mediaBar.classList.add('hidden');
                 satDraw.classList.remove('hidden');
@@ -7020,6 +7214,24 @@
             });
         }
 
+        // Bouton Survol Meknès (WebM)
+        const btnMeknesVid = document.getElementById('btnLoadMeknesVideo');
+        if (btnMeknesVid) {
+            btnMeknesVid.addEventListener('click', () => {
+                stopLiveCameraStream();
+                resetVideoTrackerServer(true);
+                const video = document.getElementById('videoPlayer');
+                video.src = 'meknes_drone_flyover_test.webm';
+                video.currentTime = 0;
+                video.pause();
+                isVideoRunning = false;
+                document.getElementById('videoPlayIcon').innerText = '▶️';
+                document.getElementById('videoPlayText').innerText = 'Lancer la Vidéo';
+                videoRoiPoints = [];
+                setTimeout(() => redrawVideoCanvas([]), 200);
+            });
+        }
+
         // Demo Media Button
         const btnDemo = document.getElementById('btnLoadDemoMedia');
         if (btnDemo) {
@@ -7032,12 +7244,7 @@
                     video.currentTime = 0;
                     video.pause();
                     isVideoRunning = false;
-                    videoRoiPoints = [
-                        { x: 0.12, y: 0.12 },
-                        { x: 0.88, y: 0.12 },
-                        { x: 0.88, y: 0.88 },
-                        { x: 0.12, y: 0.88 }
-                    ];
+                    videoRoiPoints = [];
                     setTimeout(() => redrawVideoCanvas([]), 150);
                 } else {
                     const img = document.getElementById('imageViewerImg');
@@ -7046,12 +7253,7 @@
                         isImageAnalyzed = false;
                         imageDetectedTrees = [];
                         selectedMediaTreeId = null;
-                        imageRoiPoints = [
-                            { x: 0.10, y: 0.10 },
-                            { x: 0.90, y: 0.10 },
-                            { x: 0.90, y: 0.90 },
-                            { x: 0.10, y: 0.90 }
-                        ];
+                        imageRoiPoints = [];
                         redrawImageCanvas();
                     };
                 }
@@ -7493,9 +7695,66 @@
 
         // Démarrage automatique : Affichage propre sans cadres, attente du clic utilisateur
         window.addEventListener('DOMContentLoaded', () => {
+            if (window.lucide) window.lucide.createIcons();
             initMap();
             showPreAnalysisState();
+            pollMicroservicesHealth();
+            setInterval(pollMicroservicesHealth, 15000);
         });
+
+        async function pollMicroservicesHealth() {
+            const setBadge = (badgeId, dotId, ok, okText, failText, textId) => {
+                const badge = document.getElementById(badgeId);
+                const dot = document.getElementById(dotId);
+                const txt = textId ? document.getElementById(textId) : null;
+                if (!badge || !dot) return;
+                if (ok) {
+                    badge.className = badge.className.replace(/bg-\S+/g, '').replace(/border-\S+/g, '').replace(/text-\S+/g, '') + ' bg-emerald-50 border-emerald-200 text-emerald-800';
+                    dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+                    if (txt) txt.innerText = okText;
+                } else {
+                    badge.className = badge.className.replace(/bg-\S+/g, '').replace(/border-\S+/g, '').replace(/text-\S+/g, '') + ' bg-amber-50 border-amber-200 text-amber-800';
+                    dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                    if (txt) txt.innerText = failText;
+                }
+            };
+            try {
+                const rAi = await fetch('http://localhost:8000/health', { signal: AbortSignal.timeout(2500) });
+                setBadge('statusBadgeAi', 'statusDotAi', rAi.ok, 'AI Engine :8000', 'AI Engine Hors-ligne');
+            } catch {
+                setBadge('statusBadgeAi', 'statusDotAi', false, 'AI Engine :8000', 'AI Engine Hors-ligne');
+            }
+            try {
+                const rSp = await fetch('http://localhost:8080/api/v1/parcelles/metriques-modele', { signal: AbortSignal.timeout(2500) });
+                setBadge('statusBadgeSpring', 'statusDotSpring', rSp.ok, 'Spring Boot :8080', 'Mode Autonome', 'statusTextSpring');
+            } catch {
+                setBadge('statusBadgeSpring', 'statusDotSpring', false, 'Spring Boot :8080', 'Mode Autonome', 'statusTextSpring');
+            }
+        }
+
+        const btnExportCsv = document.getElementById('btnExportCsv');
+        if (btnExportCsv) {
+            btnExportCsv.addEventListener('click', () => {
+                const list = (typeof activeTreesList !== 'undefined' && activeTreesList.length) ? activeTreesList : [];
+                if (!list.length) {
+                    if (typeof showToast === 'function') showToast('Lancez d\'abord une analyse pour exporter les arbres.', 'warning');
+                    return;
+                }
+                const headers = ['id', 'health', 'conf', 'diam_m', 'crownAreaM2', 'ageCategory', 'lat', 'lng'];
+                const rows = list.map(t => [
+                    t.id ?? '', t.health ?? '', t.conf ?? '', t.diam ?? '', t.crownAreaM2 ?? '', t.ageCategory ?? '', t.lat ?? '', t.lng ?? ''
+                ].join(','));
+                const csv = [headers.join(','), ...rows].join('\n');
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `olivesmart_inventaire_${new Date().toISOString().slice(0,10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+                if (typeof showToast === 'function') showToast(`Export CSV réussi (${list.length} oliviers).`, 'success');
+            });
+        }
     </script>
 
     <!-- MODAL DE SAISIE ET GESTION DES 6 POINTS GPS -->

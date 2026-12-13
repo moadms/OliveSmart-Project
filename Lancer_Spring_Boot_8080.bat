@@ -6,7 +6,9 @@ echo   OLIVESMART - MICROSERVICE JAVA SPRING BOOT 3.2 (PORT 8080)
 echo   Auteur : Moad Moussaoui - Equipe OLV-1
 echo =======================================================================
 echo.
-if "%JAVA_HOME%"=="" (
+if exist "C:\Program Files\Eclipse Adoptium\jdk-17" (
+    set "JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-17"
+) else if "%JAVA_HOME%"=="" (
     if exist "C:\Program Files\Java\jdk-21" set "JAVA_HOME=C:\Program Files\Java\jdk-21"
     if exist "C:\Program Files\Java\jdk-17" set "JAVA_HOME=C:\Program Files\Java\jdk-17"
 )

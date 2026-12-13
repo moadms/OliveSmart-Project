@@ -340,7 +340,7 @@ def analyze_drone_image(image_b64: str, roi_points: list | None = None, gsd_m_px
     roi_poly = _build_roi_poly_px(roi_points, W, H)
 
     filtered_props = _detect_uav_trees(
-        bgr, bgr_gw, roi_poly=roi_poly, imgsz=640, conf=0.16, allow_sahi=True, sat_fallback_min=4
+        bgr, bgr_gw, roi_poly=roi_poly, imgsz=640, conf=0.20, allow_sahi=True, sat_fallback_min=4
     )
 
     row_band = max(18.0, H * 0.05)
@@ -521,7 +521,7 @@ class DroneVideoTrackerManager:
         roi_poly = _build_roi_poly_px(roi_points, proc_w, proc_h)
 
         dets = _detect_uav_trees(
-            bgr, bgr_gw, roi_poly=roi_poly, imgsz=576, conf=0.16, allow_sahi=False, sat_fallback_min=5
+            bgr, bgr_gw, roi_poly=roi_poly, imgsz=640, conf=0.20, allow_sahi=False, sat_fallback_min=5
         )
 
         sess = self._get_session(session_id)
