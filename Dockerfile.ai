@@ -1,0 +1,27 @@
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt grpcio grpcio-tools pika
+
+COPY ai_engine_server.py detect_any_polygon.py drone_media_analyzer.py \
+     experimental_drone_v2_detector.py experimental_olive_detector.py \
+     experimental_tree_detector.py model_registry.py \
+     grpc_ai_service.py rabbitmq_worker.py ./
+COPY proto/ ./proto/
+COPY models/ ./models/
+
+RUN python -m grpc_tools.protoc -I proto --python_out=. --grpc_python_out=. proto/olive_inference.proto
+
+EXPOSE 8000 50051
+
+CMD ["python", "ai_engine_server.py"]

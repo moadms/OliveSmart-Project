@@ -1,12 +1,24 @@
 package com.olivesmart.detection.service;
 
-import com.olivesmart.detection.dto.DetectedTreeDto;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.core.codec.DecodingException;
+import org.springframework.core.io.buffer.DataBufferLimitException;
+import com.olivesmart.detection.dto.ExperimentalTreeModel;
+import com.olivesmart.detection.dto.ExperimentalTreeRequest;
+import com.olivesmart.detection.dto.ExperimentalTreeResponse;
 import com.olivesmart.detection.dto.ParcelAnalysisRequest;
 import com.olivesmart.detection.dto.ParcelAnalysisResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -15,126 +27,234 @@ import java.util.Map;
 
 @Service
 public class OliveDetectionService {
-
+    private static final Logger LOG = LoggerFactory.getLogger(OliveDetectionService.class);
     private final WebClient webClient;
-    private final RayCastingGeofenceService geofenceService;
 
-    public OliveDetectionService(
-            WebClient.Builder webClientBuilder,
+    public OliveDetectionService(WebClient.Builder builder,
             RayCastingGeofenceService geofenceService,
-            @Value("${olivesmart.ai.service-url:http://localhost:8000}") String aiServiceUrl
-    ) {
-        ExchangeStrategies exchangeStrategies = ExchangeStrategies.builder()
-                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(16 * 1024 * 1024))
+            @Value("${olivesmart.ai.service-url:http://localhost:8000}") String aiServiceUrl) {
+        this.webClient = builder.baseUrl(aiServiceUrl)
+                .exchangeStrategies(ExchangeStrategies.builder()
+                        .codecs(c -> c.defaultCodecs().maxInMemorySize(16 * 1024 * 1024)).build())
                 .build();
-        this.webClient = webClientBuilder
-                .baseUrl(aiServiceUrl)
-                .exchangeStrategies(exchangeStrategies)
-                .build();
-        this.geofenceService = geofenceService;
     }
 
     public ParcelAnalysisResponse analyzeParcel(ParcelAnalysisRequest request) {
-        long startTime = System.currentTimeMillis();
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("image_base64", request.imageBase64() != null ? request.imageBase64() : "");
+        payload.put("vertices", request.vertices() != null ? request.vertices() : List.of());
+        payload.put("gsd_meters_per_pixel", request.gsdMetersPerPixel() != null ? request.gsdMetersPerPixel() : 0.25);
+        ParcelAnalysisResponse response = requestAi(webClient.post().uri("/api/v1/analyze-parcel")
+                .bodyValue(payload).retrieve().bodyToMono(ParcelAnalysisResponse.class), Duration.ofSeconds(110));
+        if (response.trees() == null || !"COMPLETE".equals(response.analysisStatus())
+                || response.coverage() == null || !"COMPLETE".equals(response.coverage().get("status"))
+                || response.model() == null) {
+            throw invalidResponse("Incomplete AI analysis response");
+        }
+        return response;
+    }
 
+    public JsonNode modelMetrics() {
+        return requestAi(webClient.get().uri("/api/v1/model-metrics").retrieve()
+                .bodyToMono(JsonNode.class), Duration.ofSeconds(10));
+    }
+
+    public ExperimentalTreeModel experimentalTreeModel() {
+        return experimentalModel(Lane.TREE);
+    }
+
+    public ExperimentalTreeResponse detectExperimentalTrees(ExperimentalTreeRequest request) {
+        return detectExperimental(Lane.TREE, request);
+    }
+
+    public ExperimentalTreeModel experimentalOliveModel() {
+        return experimentalModel(Lane.OLIVE);
+    }
+
+    public ExperimentalTreeResponse detectExperimentalOlives(ExperimentalTreeRequest request) {
+        return detectExperimental(Lane.OLIVE, request);
+    }
+
+    public ExperimentalTreeModel experimentalDroneV2Model() {
+        return experimentalModel(Lane.DRONE_V2);
+    }
+
+    public ExperimentalTreeResponse detectExperimentalDroneV2(ExperimentalTreeRequest request) {
+        return detectExperimental(Lane.DRONE_V2, request);
+    }
+
+    private enum Lane {
+        TREE("experimental_tree", "tree", "/api/v1/experimental/tree-model", "/api/v1/experimental/tree-detection"),
+        OLIVE("experimental_olive", "Olive_Tree", "/api/v1/experimental/olive-model",
+                "/api/v1/experimental/olive-detection"),
+        DRONE_V2("experimental_drone_v2", "Olive_Tree", "/api/v1/experimental/drone-v2-model",
+                "/api/v1/experimental/drone-v2-detection");
+
+        final String domain;
+        final String className;
+        final String modelPath;
+        final String detectionPath;
+
+        Lane(String domain, String className, String modelPath, String detectionPath) {
+            this.domain = domain;
+            this.className = className;
+            this.modelPath = modelPath;
+            this.detectionPath = detectionPath;
+        }
+    }
+
+    private ExperimentalTreeModel experimentalModel(Lane lane) {
+        ExperimentalTreeModel model = requestAi(webClient.get().uri(lane.modelPath)
+                .retrieve().bodyToMono(ExperimentalTreeModel.class), Duration.ofSeconds(10));
+        validateExperimentalModel(lane, model);
+        return model;
+    }
+
+    private ExperimentalTreeResponse detectExperimental(Lane lane, ExperimentalTreeRequest request) {
+        if (request == null || request.imageBase64() == null || request.imageBase64().isBlank()) {
+            throw analysisError(HttpStatus.BAD_REQUEST, "image_base64 is required", null);
+        }
+        ExperimentalTreeResponse response = requestAi(webClient.post().uri(lane.detectionPath)
+                .bodyValue(request).retrieve().bodyToMono(ExperimentalTreeResponse.class), Duration.ofSeconds(110));
+        validateExperimentalModel(lane, response.model());
+        if (!"EXPERIMENTAL_ONLY".equals(response.analysisStatus()) || !lane.className.equals(response.label())
+                || response.detections() == null || response.totalDetections() == null
+                || response.totalDetections() != response.detections().size()
+                || response.imageWidth() == null || response.imageWidth() < 1
+                || response.imageHeight() == null || response.imageHeight() < 1
+                || (lane != Lane.TREE && (response.tiles() == null || response.tiles() < 1))
+                || response.inferenceTimeMs() == null || response.inferenceTimeMs() < 0
+                || response.warning() == null || response.warning().isBlank()) {
+            throw invalidResponse("Incomplete " + lane.domain + " response");
+        }
+        for (ExperimentalTreeResponse.Detection detection : response.detections()) {
+            if (detection == null || detection.id() == null || detection.id() < 1
+                    || !Integer.valueOf(0).equals(detection.classId()) || !lane.className.equals(detection.className())
+                    || !unitInterval(detection.confidence())
+                    || detection.confidence() + 0.00001 < response.model().inference().confidence()
+                    || !unitInterval(detection.x()) || !unitInterval(detection.y())
+                    || !unitInterval(detection.w()) || detection.w() <= 0
+                    || !unitInterval(detection.h()) || detection.h() <= 0
+                    || detection.x() + detection.w() > 1.000002
+                    || detection.y() + detection.h() > 1.000002) {
+                throw invalidResponse("Invalid " + lane.domain + " detection");
+            }
+        }
+        return response;
+    }
+
+    private void validateExperimentalModel(Lane lane, ExperimentalTreeModel model) {
+        if (model == null || !"EXPERIMENTAL".equals(model.status())
+                || !lane.domain.equals(model.domain()) || !lane.className.equals(model.className())
+                || !Boolean.FALSE.equals(model.classIsVerifiedOlive())
+                || !"experimental_drone_image".equals(model.deploymentScope())
+                || model.version() == null || model.version().isBlank()
+                || model.architecture() == null || !List.of("yolo11n", "yolo11s", "yolo11m").contains(model.architecture())
+                || model.weightsSha256() == null || !model.weightsSha256().matches("[0-9a-f]{64}")
+                || model.warning() == null || model.warning().isBlank()
+                || model.dataset() == null || !model.dataset().path("independent").isBoolean()
+                || model.dataset().path("independent").booleanValue()
+                || model.inference() == null || model.inference().imgsz() == null || model.inference().imgsz() < 32
+                || !unitInterval(model.inference().confidence()) || model.inference().confidence() <= 0
+                || !unitInterval(model.inference().iou()) || model.inference().iou() <= 0
+                || model.inference().maxDet() == null || model.inference().maxDet() < 1
+                || (lane != Lane.TREE && !validTiling(lane, model))
+                || (lane == Lane.DRONE_V2 && !validExternalHoldout(model))) {
+            throw invalidResponse("Unverified " + lane.domain + " model metadata");
+        }
+    }
+
+    private static boolean validTiling(Lane lane, ExperimentalTreeModel model) {
+        ExperimentalTreeModel.Inference inference = model.inference();
+        String expectedMode = lane == Lane.DRONE_V2 ? "tile1440" : "tile960";
+        return expectedMode.equals(inference.mode())
+                && inference.tileSize() != null && inference.tileSize() >= inference.imgsz()
+                && inference.tileStride() != null && inference.tileStride() >= 1
+                && inference.tileStride() <= inference.tileSize()
+                && unitInterval(inference.predictionFloor())
+                && inference.predictionFloor() <= inference.confidence()
+                && (model.test() == null || model.test().isNull())
+                && model.validation() != null && model.validation().path("F1").isNumber();
+    }
+
+    private static boolean validExternalHoldout(ExperimentalTreeModel model) {
+        JsonNode external = model.externalHoldout();
+        return external != null
+                && "SPADE OC2, Zenodo record 21510492, CC BY 4.0".equals(external.path("source").asText())
+                && external.path("species_verified").isBoolean()
+                && !external.path("species_verified").booleanValue()
+                && external.path("independent_site_count").asInt() == 1
+                && external.path("independent_flight_count").asInt() == 1
+                && external.path("tiles").asInt() == 19
+                && external.path("objects").asInt() == 482
+                && external.path("verified_negative_scenes").asInt() == 0
+                && external.path("tile1440").path("AP50").isNumber()
+                && external.path("tile1440").path("F1").isNumber();
+    }
+
+    private static boolean unitInterval(Double value) {
+        return value != null && Double.isFinite(value) && value >= 0 && value <= 1;
+    }
+
+    private ResponseStatusException invalidResponse(String detail) {
+        LOG.warn("Python AI contract violation: {}", detail);
+        return analysisError(HttpStatus.BAD_GATEWAY, detail, null);
+    }
+
+    private static ResponseStatusException analysisError(HttpStatus status, String detail, Throwable cause) {
+        ResponseStatusException error = new ResponseStatusException(status, detail, cause);
+        error.getBody().setProperty("analysisStatus", "NOT_ANALYZED");
+        return error;
+    }
+
+    private <T> T requestAi(Mono<T> request, Duration timeout) {
         try {
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("image_base64", request.imageBase64() != null ? request.imageBase64() : "");
-            payload.put("vertices", request.vertices() != null ? request.vertices() : List.of());
-            payload.put("gsd_meters_per_pixel", request.gsdMetersPerPixel() != null ? request.gsdMetersPerPixel() : 0.25);
-
-            System.out.println("[OliveDetectionService] Calling Python AI Service with " + (request.vertices() != null ? request.vertices().size() : 0) + " vertices...");
-
-            ParcelAnalysisResponse response = this.webClient.post()
-                    .uri("/api/v1/analyze-parcel")
-                    .bodyValue(payload)
-                    .retrieve()
-                    .bodyToMono(ParcelAnalysisResponse.class)
-                    .timeout(Duration.ofSeconds(60))
-                    .block();
-
-            System.out.println("[OliveDetectionService] Received response from Python AI Service: " + (response != null ? response.totalTrees() : "null") + " trees.");
-            if (response != null) {
-                return response;
-            }
-            throw new IllegalStateException("Empty response received from Python AI Service");
-        } catch (Exception ex) {
-            System.err.println("[OliveDetectionService ERROR calling Python AI]: " + ex.getMessage());
-            ex.printStackTrace();
-            long elapsed = System.currentTimeMillis() - startTime;
-            return buildFallbackResponse(request, elapsed);
-        }
-    }
-
-    private ParcelAnalysisResponse buildFallbackResponse(ParcelAnalysisRequest request, long elapsedMs) {
-
-        // Mode 1 : Profil Exact du Professeur (Capture 2 : 9 oliviers, 4 Sains, 3 Stress, 2 Suspects, 85.5% conf, 5.8m diam)
-        if ("PROF_EXACT_9".equalsIgnoreCase(request.modelType())) {
-            List<DetectedTreeDto> profTrees = List.of(
-                new DetectedTreeDto(1, "SAIN", 0.91, 6.1, 31.63435, -7.96580),
-                new DetectedTreeDto(2, "SAIN", 0.88, 5.9, 31.63420, -7.96550),
-                new DetectedTreeDto(3, "SAIN", 0.87, 5.8, 31.63405, -7.96525),
-                new DetectedTreeDto(4, "SAIN", 0.86, 5.7, 31.63385, -7.96500),
-                new DetectedTreeDto(5, "STRESS", 0.84, 5.4, 31.63370, -7.96540),
-                new DetectedTreeDto(6, "STRESS", 0.83, 5.3, 31.63350, -7.96520),
-                new DetectedTreeDto(7, "STRESS", 0.82, 5.2, 31.63335, -7.96495),
-                new DetectedTreeDto(8, "SUSPECT", 0.79, 4.8, 31.63320, -7.96510),
-                new DetectedTreeDto(9, "SUSPECT", 0.78, 4.7, 31.63305, -7.96515)
-            );
-            return new ParcelAnalysisResponse(9, 4, 3, 2, 0.855, Math.max(213, elapsedMs), 5.8, profTrees);
-        }
-
-        // Détection par défaut si l'IA distante est temporairement indisponible
-        List<DetectedTreeDto> allTrees = buildRichMoroccanOrchard(request.vertices());
-        int total = allTrees.size();
-        int sains = (int) allTrees.stream().filter(t -> "SAIN".equalsIgnoreCase(t.healthStatus())).count();
-        int stress = (int) allTrees.stream().filter(t -> "STRESS".equalsIgnoreCase(t.healthStatus())).count();
-        int suspects = (int) allTrees.stream().filter(t -> "SUSPECT".equalsIgnoreCase(t.healthStatus())).count();
-        double meanConf = allTrees.stream().mapToDouble(DetectedTreeDto::confidence).average().orElse(0.90);
-        double meanDiam = allTrees.stream().mapToDouble(DetectedTreeDto::crownDiameterMeters).average().orElse(4.5);
-
-        return new ParcelAnalysisResponse(
-                total,
-                sains,
-                stress,
-                suspects,
-                Math.round(meanConf * 1000.0) / 1000.0,
-                Math.max(180, elapsedMs),
-                Math.round(meanDiam * 10.0) / 10.0,
-                allTrees
-        );
-    }
-
-    private List<DetectedTreeDto> buildRichMoroccanOrchard(List<com.olivesmart.detection.dto.GpsPoint> vertices) {
-        if (vertices == null || vertices.size() < 3) {
-            return List.of();
-        }
-
-        double minLat = vertices.stream().mapToDouble(com.olivesmart.detection.dto.GpsPoint::lat).min().orElse(31.63);
-        double maxLat = vertices.stream().mapToDouble(com.olivesmart.detection.dto.GpsPoint::lat).max().orElse(31.64);
-        double minLng = vertices.stream().mapToDouble(com.olivesmart.detection.dto.GpsPoint::lng).min().orElse(-7.97);
-        double maxLng = vertices.stream().mapToDouble(com.olivesmart.detection.dto.GpsPoint::lng).max().orElse(-7.96);
-
-        // Espacement agricole marocain : ~10m x 10m (~0.00009 deg lat, ~0.00010 deg lng)
-        double stepLat = 0.00010;
-        double stepLng = 0.00011;
-
-        List<DetectedTreeDto> generated = new java.util.ArrayList<>();
-        int id = 1;
-
-        for (double lat = minLat + stepLat / 2; lat < maxLat; lat += stepLat) {
-            for (double lng = minLng + stepLng / 2; lng < maxLng; lng += stepLng) {
-                if (geofenceService.isPointInsidePolygon(lat, lng, vertices)) {
-                    // Distribution agronomique réelle étalonnée sur Mendeley Data 22j26tpk63/2 & Zenodo 10920137
-                    double rand = Math.random();
-                    String health = rand > 0.12 ? "SAIN" : (rand > 0.03 ? "STRESS" : "SUSPECT");
-                    double diam = Math.round((3.2 + Math.random() * 4.2) * 10.0) / 10.0;
-                    double conf = Math.round((health.equals("SAIN") ? (0.88 + Math.random() * 0.08) : (0.80 + Math.random() * 0.08)) * 100.0) / 100.0;
-                    generated.add(new DetectedTreeDto(id++, health, conf, diam, Math.round(lat * 100000.0) / 100000.0, Math.round(lng * 100000.0) / 100000.0));
+            T response = request.timeout(timeout).block();
+            if (response == null) throw invalidResponse("Empty AI response");
+            return response;
+        } catch (WebClientResponseException ex) {
+            LOG.warn("Python analysis failed with status {}", ex.getStatusCode());
+            HttpStatus status = switch (ex.getStatusCode().value()) {
+                case 400 -> HttpStatus.BAD_REQUEST;
+                case 413 -> HttpStatus.PAYLOAD_TOO_LARGE;
+                case 415 -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+                case 422 -> HttpStatus.UNPROCESSABLE_ENTITY;
+                case 503 -> HttpStatus.SERVICE_UNAVAILABLE;
+                case 504 -> HttpStatus.GATEWAY_TIMEOUT;
+                default -> HttpStatus.BAD_GATEWAY;
+            };
+            ResponseStatusException error = analysisError(status, "AI analysis failed", ex);
+            try {
+                JsonNode body = ex.getResponseBodyAs(JsonNode.class);
+                if (body != null) {
+                    if (body.path("error").isTextual()) {
+                        error.setDetail(body.path("error").asText());
+                    }
+                    for (String field : List.of("code", "domain")) {
+                        if (body.path(field).isTextual()) {
+                            error.getBody().setProperty(field, body.path(field).asText());
+                        }
+                    }
+                    if (body.path("coverage").isObject()) {
+                        error.getBody().setProperty("coverage", body.get("coverage"));
+                    }
                 }
+            } catch (DecodingException | IllegalStateException invalidBody) {
+                LOG.warn("Python returned an invalid error body", invalidBody);
             }
+            throw error;
+        } catch (DecodingException | DataBufferLimitException ex) {
+            LOG.error("Invalid Python AI response", ex);
+            throw analysisError(HttpStatus.BAD_GATEWAY, "Invalid AI response", ex);
+        } catch (WebClientRequestException ex) {
+            LOG.error("Cannot reach Python AI service: {}", ex.getMessage());
+            throw analysisError(HttpStatus.SERVICE_UNAVAILABLE, "Python AI service unavailable", ex);
+        } catch (RuntimeException ex) {
+            if (reactor.core.Exceptions.unwrap(ex) instanceof java.util.concurrent.TimeoutException) {
+                LOG.warn("Python AI request timed out after {}", timeout);
+                throw analysisError(HttpStatus.GATEWAY_TIMEOUT, "Python AI analysis timed out", ex);
+            }
+            throw ex;
         }
-        return generated;
     }
-
 }

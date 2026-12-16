@@ -18,7 +18,11 @@ public record ParcelAnalysisResponse(
     int adultCount,
     int centenaryCount,
     double totalCanopyAreaM2,
-    String droneVideoStatus
+    String droneVideoStatus,
+    String analysisStatus,
+    java.util.Map<String, Object> coverage,
+    java.util.Map<String, Object> model,
+    String healthWarning
 ) {
     // Constructeur rétro-compatible à 13 arguments
     public ParcelAnalysisResponse(
@@ -50,7 +54,8 @@ public record ParcelAnalysisResponse(
             adultCount,
             centenaryCount,
             totalCanopyAreaM2,
-            droneVideoStatus
+            droneVideoStatus,
+            null, null, null, null
         );
     }
 
@@ -79,7 +84,8 @@ public record ParcelAnalysisResponse(
             (int) (trees != null ? trees.stream().filter(t -> "ADULTE".equalsIgnoreCase(t.ageCategory())).count() : 0),
             (int) (trees != null ? trees.stream().filter(t -> "CENTENAIRE".equalsIgnoreCase(t.ageCategory())).count() : 0),
             trees != null ? Math.round(trees.stream().mapToDouble(DetectedTreeDto::crownAreaM2).sum() * 10.0) / 10.0 : 0.0,
-            "PRÊT (YOLO11s + BoT-SORT Optical Flow)"
+            "PRÊT (YOLO11s + BoT-SORT Optical Flow)",
+            null, null, null, null
         );
     }
 }

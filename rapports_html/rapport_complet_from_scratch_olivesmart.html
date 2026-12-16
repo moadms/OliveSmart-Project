@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OliveSmart — Rapport Complet From Scratch (IA, Microservices, gRPC, RabbitMQ, Ngrok &amp; Jenkins)</title>
+  <style>
+    :root {
+      --bg: #0b130e;
+      --surface: #131f17;
+      --card: #1a2a20;
+      --border: #2c4333;
+      --text: #eef5ef;
+      --muted: #a6bcae;
+      --accent: #6ee787;
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.65; }
+    header { background: linear-gradient(135deg, #13281b, #0c1610); border-bottom: 1px solid var(--border); padding: 38px 20px; text-align: center; }
+    header h1 { margin: 0 0 8px; color: var(--accent); font-size: 1.9rem; }
+    header p { margin: 0 auto; max-width: 840px; color: var(--muted); }
+    main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
+    section { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; margin-bottom: 24px; }
+    h2 { margin-top: 0; color: var(--accent); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    h3 { color: var(--cyan); }
+    figure { margin: 18px 0; background: #09100b; border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+    figure img { max-width: 100%; border-radius: 6px; }
+    figcaption { margin-top: 8px; font-size: 0.88rem; color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 0.92rem; }
+    th, td { border: 1px solid var(--border); padding: 9px 11px; text-align: left; }
+    th { background: var(--card); color: var(--accent); }
+    code { background: #09100b; color: #bef264; padding: 2px 5px; border-radius: 4px; font-family: Consolas, monospace; font-size: 0.88em; }
+    pre { background: #09100b; border: 1px solid var(--border); border-radius: 8px; padding: 14px; overflow-x: auto; color: #d9f99d; font-size: 0.88rem; }
+    .step-badge { display: inline-block; background: rgba(110, 231, 135, 0.14); color: var(--accent); padding: 2px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>OliveSmart — Rapport Complet <em>From Scratch</em></h1>
+    <p>Parcours intégral étape par étape : IA Kaggle V3 (OTD + Meknès + Vidéo), Microservices Node / Spring Boot / Python, gRPC HTTP/2, RabbitMQ DLQ et Déclenchement CI/CD Automatique GitHub → Ngrok → Jenkins.</p>
+  </header>
+  <main>
+    <section>
+      <h2><span class="step-badge">STEP 1</span> IA Multi-Résolution Kaggle V3 &amp; Diagnostic Santé RGB</h2>
+      <p>Remplacement complet des anciens checkpoints Colab par un modèle unique <strong>YOLO11s Kaggle V3</strong> entraîné sur Tesla T4 (4 734 tuiles train combinant Meknès 5472×3648, OTD et augmentations obliques/vidéo, arrêt anticipé époque 46/60 sans surapprentissage).</p>
+      <table>
+        <thead><tr><th>Jeu / Scénario</th><th>Précision</th><th>Rappel</th><th>F1</th><th>AP50</th></tr></thead>
+        <tbody>
+          <tr><td>Meknès val (<code>tile1440</code>, 359 couronnes)</td><td>82.97 %</td><td>94.99 %</td><td>88.57 %</td><td>95.44 %</td></tr>
+          <tr><td>Frames vidéo simulées (183 frames)</td><td>97.62 %</td><td>88.09 %</td><td>92.61 %</td><td>95.98 %</td></tr>
+          <tr><td>OTD held-out test (572 images)</td><td>84.73 %</td><td>77.70 %</td><td>81.06 %</td><td>85.98 %</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Explication Santé :</strong> <code>get_health_model()</code> retournant <code>None</code>, <code>_classify_crops_hybrid</code> évalue la santé par proxy Gray-World (<code>ExG &gt;= 8.5</code> et <code>GCC &gt;= 0.35</code> → <code>SAIN</code>). Les couronnes vertes denses satisfont ce seuil, expliquant les prédictions <code>SAIN</code> sur la vidéo WhatsApp et Meknès.</p>
+    </section>
+
+    <section>
+      <h2><span class="step-badge">STEP 2</span> Architecture Microservices Sans Conflit de Port</h2>
+      <figure>
+        <img src="../figures/architecture/arch_global_microservices.jpg" alt="Architecture microservices OliveSmart" />
+        <figcaption>Architecture globale : Frontend (:3001 local / :3000 Docker) → Passerelle Spring Boot (:8080) → Moteur IA Python (:8000 / gRPC :50051) + RabbitMQ (:5672).</figcaption>
+      </figure>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
+        <figure><img src="../figures/architecture/ms_frontend_ui.jpg" alt="Frontend UI" /><figcaption>Frontend UI &amp; Proxy</figcaption></figure>
+        <figure><img src="../figures/architecture/ms_springboot_gateway.jpg" alt="Spring Boot Gateway" /><figcaption>Passerelle Spring Boot</figcaption></figure>
+        <figure><img src="../figures/architecture/ms_python_ai_engine.jpg" alt="Moteur IA Python" /><figcaption>Moteur IA Python</figcaption></figure>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="step-badge">STEP 3</span> Migration REST → gRPC HTTP/2 &amp; Files Asynchrones RabbitMQ</h2>
+      <figure>
+        <img src="../figures/architecture/arch_grpc_vs_rest_rabbitmq.jpg" alt="gRPC vs REST et RabbitMQ" />
+        <figcaption>Suppression du surcoût Base64 (+33 %) grâce au contrat Proto3 (<code>proto/olive_inference.proto</code>) et files durables AMQP avec Dead-Letter Queue (<code>dlq.errors</code>).</figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <h2><span class="step-badge">STEP 4</span> Automatisation GitHub → Ngrok → Jenkins JCasC</h2>
+      <figure>
+        <img src="../figures/architecture/arch_github_ngrok_jenkins_webhook.jpg" alt="GitHub Webhook Ngrok Jenkins" />
+        <figcaption>Chaque <code>git push</code> d'un collègue sur GitHub déclenche automatiquement le pipeline Jenkins via le tunnel HTTPS Ngrok (<code>/github-webhook/</code>) sur port hôte <code>8081</code> sans affecter Spring Boot (<code>:8080</code>).</figcaption>
+      </figure>
+      <figure>
+        <img src="../figures/architecture/arch_jenkins_cicd.jpg" alt="Jenkins Pipeline Stages" />
+        <figcaption>Les 7 étapes automatisées du <code>Jenkinsfile</code> déclaratif.</figcaption>
+      </figure>
+      <h3>Commandes de lancement CI/CD</h3>
+      <pre>Copy-Item .env.cicd.example .env.cicd
+# Editer .env.cicd et renseigner votre vrai NGROK_AUTHTOKEN
+powershell -ExecutionPolicy Bypass -File scripts/start_jenkins_ngrok.ps1</pre>
+      <p>Puis ajoutez dans GitHub (<code>Settings → Webhooks → Add webhook</code>) l'URL affichée par le script : <code>https://&lt;id&gt;.ngrok-free.app/github-webhook/</code> avec <strong>Content type</strong> <code>application/json</code> et l'événement <code>push</code>.</p>
+    </section>
+  </main>
+</body>
+</html>

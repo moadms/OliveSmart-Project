@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package olivesmart.ai.v1;
+
+option java_multiple_files = true;
+option java_package = "com.olivesmart.detection.grpc.v1";
+option java_outer_classname = "OliveInferenceProto";
+
+service OliveInferenceService {
+  // Analyse satellite d'une parcelle tracee sur la carte (polygone GPS).
+  rpc AnalyzeSatelliteParcel (SatelliteParcelRequest) returns (SatelliteParcelResponse);
+
+  // Analyse d'une image drone haute resolution (charge binaire brute, sans Base64 JSON).
+  rpc AnalyzeDroneImage (DroneImageRequest) returns (DroneImageResponse);
+
+  // Flux bidirectionnel temps-reel pour suivi video drone multi-images.
+  rpc StreamVideoTracking (stream VideoFrameRequest) returns (stream VideoFrameResponse);
+
+  // Metadonnees et metriques des modeles charges dans le registre.
+  rpc GetModelMetrics (ModelMetricsRequest) returns (ModelMetricsResponse);
+}
+
+message GeoPoint {
+  double lat = 1;
+  double lng = 2;
+}
+
+message NormPoint {
+  double x = 1;
+  double y = 2;
+}
+
+message TreeDetection {
+  int32 id = 1;
+  string health = 2;
+  string species = 3;
+  double confidence = 4;
+  double x = 5;
+  double y = 6;
+  double radius = 7;
+  bool uncertain = 8;
+  bool health_uncertain = 9;
+  repeated double bbox = 10;
+  int32 track_id = 11;
+}
+
+message SatelliteParcelRequest {
+  string parcel_id = 1;
+  repeated GeoPoint vertices = 2;
+}
+
+message SatelliteParcelResponse {
+  string parcel_id = 1;
+  int32 total_trees = 2;
+  int32 sain_count = 3;
+  int32 stress_count = 4;
+  int32 suspect_count = 5;
+  repeated TreeDetection trees = 6;
+  string coverage_json = 7;
+}
+
+message DroneImageRequest {
+  string request_id = 1;
+  bytes image_bytes = 2;
+  repeated NormPoint roi_points = 3;
+  double gsd_m_px = 4;
+  string detector = 5;
+}
+
+message DroneImageResponse {
+  string request_id = 1;
+  int32 total_trees = 2;
+  double inference_ms = 3;
+  string model_version = 4;
+  repeated TreeDetection trees = 5;
+  string summary_json = 6;
+}
+
+message VideoFrameRequest {
+  string session_id = 1;
+  int64 frame_index = 2;
+  bytes frame_bytes = 3;
+  repeated NormPoint roi_points = 4;
+  double gsd_m_px = 5;
+  bool reset = 6;
+  string detector = 7;
+}
+
+message VideoFrameResponse {
+  string session_id = 1;
+  int64 frame_index = 2;
+  int32 in_frame_count = 3;
+  int32 unique_tracks_total = 4;
+  int32 sain_count = 5;
+  int32 stress_count = 6;
+  int32 suspect_count = 7;
+  double inference_ms = 8;
+  repeated TreeDetection tracks = 9;
+  string payload_json = 10;
+}
+
+message ModelMetricsRequest {
+  string domain = 1;
+}
+
+message ModelMetricsResponse {
+  string metadata_json = 1;
+}

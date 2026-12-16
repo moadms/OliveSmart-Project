@@ -1,0 +1,20 @@
+{
+  "satellite": {
+    "domain": "satellite",
+    "architecture": "yolo11s",
+    "version": "replace-with-export-version",
+    "classes": ["Olive_Tree"],
+    "checkpoint_classes": ["Olive_Tree"],
+    "weights": "satellite/best.pt",
+    "metrics": "satellite/metrics.json"
+  },
+  "drone": {
+    "domain": "drone",
+    "architecture": "yolo11s",
+    "version": "replace-with-export-version",
+    "classes": ["Olive_Tree"],
+    "checkpoint_classes": ["Olive_Tree"],
+    "weights": "drone/best.pt",
+    "metrics": "drone/metrics.json"
+  }
+}

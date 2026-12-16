@@ -17,9 +17,6 @@ echo.
 echo [1/3] Demarrage du Moteur IA Python (Port 8000)...
 start "OliveSmart AI Engine :8000" cmd /k "cd /d "%SCRIPT_DIR%" && (if exist venv\Scripts\activate.bat (call venv\Scripts\activate.bat) else if exist .venv\Scripts\activate.bat (call .venv\Scripts\activate.bat)) && python ai_engine_server.py"
 
-if exist "C:\Program Files\Eclipse Adoptium\jdk-17" set "JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-17"
-if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
-
 echo [2/3] Demarrage du Microservice Spring Boot (Port 8080)...
 start "OliveSmart Spring Boot :8080" cmd /k "cd /d "%SCRIPT_DIR%\springboot-microservice-olive" && (if exist target\olivesmart-detection-microservice-1.0.0.jar (java -jar target\olivesmart-detection-microservice-1.0.0.jar --server.port=8080) else (mvn spring-boot:run))"
 

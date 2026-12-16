@@ -1,0 +1,47 @@
+services:
+  jenkins:
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile.jenkins
+    container_name: olivesmart-jenkins
+    # Port hote 8081 pour ne jamais entrer en conflit avec la passerelle Spring Boot (:8080)
+    ports:
+      - "8081:8080"
+      - "50000:50000"
+    environment:
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false"
+      CASC_JENKINS_CONFIG: "/var/jenkins_home/casc_configs/casc.yaml"
+      JENKINS_ADMIN_USER: "${JENKINS_ADMIN_USER:-olivesmart-admin}"
+      JENKINS_ADMIN_PASSWORD: "${JENKINS_ADMIN_PASSWORD:-OliveSmartCI2026!}"
+      JENKINS_PUBLIC_URL: "${JENKINS_PUBLIC_URL:-http://localhost:8081/}"
+      GITHUB_REPO_URL: "${GITHUB_REPO_URL:-https://github.com/moadms/OliveSmart-Project.git}"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./jenkins/casc.yaml:/var/jenkins_home/casc_configs/casc.yaml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+    networks:
+      - olivesmart-cicd-net
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: olivesmart-ngrok-webhook
+    command: ["start", "--all", "--config", "/etc/ngrok.yml"]
+    ports:
+      - "4040:4040"
+    environment:
+      NGROK_AUTHTOKEN: "${NGROK_AUTHTOKEN}"
+    volumes:
+      - ./ngrok/ngrok.yml:/etc/ngrok.yml:ro
+    depends_on:
+      - jenkins
+    restart: unless-stopped
+    networks:
+      - olivesmart-cicd-net
+
+volumes:
+  jenkins_home:
+
+networks:
+  olivesmart-cicd-net:
+    driver: bridge
