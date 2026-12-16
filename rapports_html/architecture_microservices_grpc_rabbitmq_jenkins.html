@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OliveSmart — Architecture Microservices, gRPC, RabbitMQ &amp; Jenkins CI/CD</title>
+  <style>
+    :root {
+      --bg: #0c140e;
+      --surface: #142018;
+      --card: #1a2a1f;
+      --border: #2c4333;
+      --text: #eef5ef;
+      --muted: #a6bcae;
+      --accent: #6ee787;
+      --accent2: #f59e0b;
+      --accent3: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, #132518 0%, #0d1711 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 40px 24px;
+      text-align: center;
+    }
+    header h1 {
+      margin: 0 0 10px;
+      font-size: 2rem;
+      color: var(--accent);
+    }
+    header p {
+      margin: 0 auto;
+      max-width: 820px;
+      color: var(--muted);
+    }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 26px;
+      margin-bottom: 28px;
+    }
+    h2 {
+      margin-top: 0;
+      color: var(--accent);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    h3 {
+      color: var(--accent3);
+      margin-top: 22px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 18px;
+      margin-top: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: rgba(110, 231, 135, 0.14);
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    figure {
+      margin: 20px 0;
+      background: #09100b;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      text-align: center;
+    }
+    figure img {
+      max-width: 100%;
+      border-radius: 8px;
+      display: block;
+      margin: 0 auto;
+    }
+    figcaption {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 0.94rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      text-align: left;
+    }
+    th {
+      background: var(--card);
+      color: var(--accent);
+    }
+    code {
+      background: #0a110c;
+      color: #bef264;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 0.9em;
+    }
+    pre {
+      background: #09100b;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      overflow-x: auto;
+      color: #d9f99d;
+      font-size: 0.88rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>OliveSmart — Architecture Microservices, gRPC, RabbitMQ &amp; Jenkins</h1>
+    <p>Documentation technique complète de l'architecture backend distribuée : passerelle Java Spring Boot, moteur d'inférence IA Python (REST + gRPC HTTP/2 Protobuf), bus asynchrone RabbitMQ avec DLQ et pipeline CI/CD Jenkins.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Architecture Globale des Microservices</h2>
+      <p>OliveSmart sépare clairement la présentation web, l'orchestration API, l'inférence Deep Learning / Vision par ordinateur et l'exécution asynchrone par file de messages.</p>
+      <figure>
+        <img src="../figures/architecture/arch_global_microservices.jpg" alt="Architecture globale des microservices OliveSmart" />
+        <figcaption>Figure 1 — Topologie complète des microservices OliveSmart et des flux synchrones / asynchrones.</figcaption>
+      </figure>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Service</th>
+            <th>Technologie</th>
+            <th>Ports</th>
+            <th>Fichiers Principaux</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>frontend-ui</strong></td>
+            <td>Node.js 20 Alpine (HTTP &amp; Proxy <code>proxyApi</code>)</td>
+            <td><code>:3000</code></td>
+            <td><code>frontend-react/server.js</code>, <code>frontend-react/Dockerfile</code></td>
+          </tr>
+          <tr>
+            <td><strong>springboot-gateway</strong></td>
+            <td>Java 17, Spring Boot <code>3.2.4</code>, WebFlux, ONNX Runtime</td>
+            <td><code>:8080</code></td>
+            <td><code>springboot-microservice-olive/pom.xml</code>, <code>application-microservices.yml</code></td>
+          </tr>
+          <tr>
+            <td><strong>ai-engine</strong></td>
+            <td>Python, YOLO11 / PyTorch, OpenCV, gRPC</td>
+            <td><code>:8000</code> (REST) / <code>:50051</code> (gRPC)</td>
+            <td><code>ai_engine_server.py</code>, <code>grpc_ai_service.py</code>, <code>proto/olive_inference.proto</code></td>
+          </tr>
+          <tr>
+            <td><strong>rabbitmq + ai-worker</strong></td>
+            <td>RabbitMQ <code>3.13-management</code> + Worker Pika Python</td>
+            <td><code>:5672</code> (AMQP) / <code>:15672</code> (UI)</td>
+            <td><code>rabbitmq_worker.py</code>, <code>docker-compose.yml</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>2. Focus sur Chaque Microservice</h2>
+      <div class="grid-3">
+        <div class="card">
+          <span class="badge">PORT :3000</span>
+          <h3>Frontend &amp; Reverse Proxy</h3>
+          <p>Sert l'interface utilisateur (sans cache HTML grâce à <code>Cache-Control: no-store</code>), les scènes de test OTD &amp; Meknès, et relaie <code>/api/*</code> vers <code>OLIVESMART_GATEWAY_URL</code>.</p>
+        </div>
+        <div class="card">
+          <span class="badge">PORT :8080</span>
+          <h3>Passerelle Spring Boot</h3>
+          <p>Valide les requêtes entrantes, orchestre les analyses parcelles/images/vidéos, expose la copie statique de secours et dialogue via WebClient, gRPC ou RabbitMQ.</p>
+        </div>
+        <div class="card">
+          <span class="badge">PORTS :8000 / :50051</span>
+          <h3>Moteur IA Python</h3>
+          <p>Exécute YOLO11s satellite Z19, tuilage SAHI sur images <code>5472×3648</code>, suivi optique Lucas-Kanade/RANSAC et vérification SHA-256 des poids Kaggle.</p>
+        </div>
+      </div>
+
+      <figure>
+        <img src="../figures/architecture/ms_frontend_ui.jpg" alt="Microservice Frontend UI" />
+        <figcaption>Figure 2 — Microservice Frontend UI (<code>:3000</code>) : carte satellite, tracé ROI et proxy API.</figcaption>
+      </figure>
+      <figure>
+        <img src="../figures/architecture/ms_springboot_gateway.jpg" alt="Microservice Passerelle Spring Boot" />
+        <figcaption>Figure 3 — Microservice Passerelle Spring Boot (<code>:8080</code>) : contrôleurs REST, WebClient et profil <code>microservices</code>.</figcaption>
+      </figure>
+      <figure>
+        <img src="../figures/architecture/ms_python_ai_engine.jpg" alt="Microservice Moteur IA Python" />
+        <figcaption>Figure 4 — Microservice Moteur IA Python (<code>:8000</code> / <code>:50051</code>) : registres de modèles Kaggle et trackers vidéo.</figcaption>
+      </figure>
+    </section>
+
+    <section>
+      <h2>3. Transition REST → gRPC et Intégration RabbitMQ</h2>
+      <figure>
+        <img src="../figures/architecture/arch_grpc_vs_rest_rabbitmq.jpg" alt="REST vs gRPC et architecture RabbitMQ" />
+        <figcaption>Figure 5 — Gain de performance gRPC binaire (HTTP/2 + Protobuf) et découplage asynchrone RabbitMQ.</figcaption>
+      </figure>
+
+      <h3>Pourquoi remplacer les échanges internes REST/JSON par gRPC ?</h3>
+      <ul>
+        <li><strong>Suppression du surcoût Base64 (+33 %)</strong> : en REST/JSON, les photos drone et frames vidéo sont encodées en texte Base64 ; via <code>AnalyzeDroneImage</code> dans <code>proto/olive_inference.proto</code>, les octets bruts (<code>bytes image_bytes</code>) transitent directement en binaire Protobuf sur HTTP/2.</li>
+        <li><strong>Streaming vidéo bidirectionnel</strong> : le RPC <code>StreamVideoTracking</code> maintient un flux continu (<code>stream VideoFrameRequest</code> ↔ <code>stream VideoFrameResponse</code>) au lieu d'ouvrir une requête HTTP par image.</li>
+        <li><strong>Contrat fortement typé inter-langages</strong> : le même fichier <code>olive_inference.proto</code> génère les classes Java (<code>com.olivesmart.detection.grpc.v1</code>) et les stubs Python (<code>grpc_tools.protoc</code>).</li>
+      </ul>
+
+      <h3>Topologie RabbitMQ (<code>rabbitmq_worker.py</code>)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Routing Key</th>
+            <th>File Durable</th>
+            <th>Traitement Associé</th>
+            <th>Dead-Letter Queue</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>olive.satellite.parcel</code></td>
+            <td><code>satellite.parcel.q</code></td>
+            <td><code>analyze_satellite_polygon</code></td>
+            <td><code>olive.dlx</code> → <code>dlq.errors</code></td>
+          </tr>
+          <tr>
+            <td><code>olive.drone.image</code></td>
+            <td><code>drone.image.q</code></td>
+            <td><code>analyze_drone_image</code></td>
+            <td><code>olive.dlx</code> → <code>dlq.errors</code></td>
+          </tr>
+          <tr>
+            <td><code>olive.drone.video</code></td>
+            <td><code>drone.video.q</code></td>
+            <td><code>VIDEO_TRACKER_MANAGER.track_frame</code></td>
+            <td><code>olive.dlx</code> → <code>dlq.errors</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>4. Pipeline CI/CD Jenkins &amp; Déploiement Docker</h2>
+      <figure>
+        <img src="../figures/architecture/arch_jenkins_cicd.jpg" alt="Pipeline CI/CD Jenkins" />
+        <figcaption>Figure 6 — Chaîne d'intégration et de déploiement continus définie dans le <code>Jenkinsfile</code>.</figcaption>
+      </figure>
+      <pre>Checkout → Node Tests (test_frontend*.js) → Python Unittest (test_*.py) → Maven Test &amp; Package (JAR) → Docker Compose Config &amp; Proto Check → Docker Build → Deploy Stack (main)</pre>
+    </section>
+  </main>
+</body>
+</html>

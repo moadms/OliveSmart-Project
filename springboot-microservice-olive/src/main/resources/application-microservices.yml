@@ -1,0 +1,33 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: olivesmart-detection-microservice
+  main:
+    banner-mode: off
+  rabbitmq:
+    host: ${RABBITMQ_HOST:rabbitmq}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:olivesmart}
+    password: ${RABBITMQ_PASS:olivesmart}
+
+olivesmart:
+  ai:
+    service-url: ${AI_SERVICE_HTTP_URL:http://ai-engine:8000}
+    grpc:
+      host: ${AI_SERVICE_GRPC_HOST:ai-engine}
+      port: ${AI_SERVICE_GRPC_PORT:50051}
+      enabled: ${AI_GRPC_ENABLED:true}
+  messaging:
+    exchange: olive.analysis.exchange
+    dlx: olive.dlx
+    dlq: dlq.errors
+    routing-keys:
+      satellite-parcel: olive.satellite.parcel
+      drone-image: olive.drone.image
+      drone-video: olive.drone.video
+    queues:
+      satellite-parcel: satellite.parcel.q
+      drone-image: drone.image.q
+      drone-video: drone.video.q

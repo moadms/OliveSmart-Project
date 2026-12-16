@@ -1,0 +1,78 @@
+jenkins:
+  systemMessage: "OliveSmart CI/CD Controller — Auto-triggered by GitHub Webhooks via Ngrok Tunnel (:8081)"
+  numExecutors: 2
+  mode: NORMAL
+  scmCheckoutRetryCount: 2
+  crumbIssuer:
+    standard:
+      excludeClientIPFromCrumb: true
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER:-olivesmart-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD:-OliveSmartCI2026!}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "${JENKINS_PUBLIC_URL:-http://localhost:8081/}"
+  gitHubPluginConfig:
+    configs:
+      - name: "GitHub Public"
+        apiUrl: "https://api.github.com"
+
+jobs:
+  - script: >
+      pipelineJob('olivesmart-webhook-main') {
+        displayName('OliveSmart — GitHub Webhook Auto-Pipeline')
+        description('Declenche automatiquement a chaque commit pousse sur GitHub par les collegues via le tunnel Ngrok (/github-webhook/).')
+        properties {
+          githubProjectUrl('https://github.com/moadms/OliveSmart-Project/')
+        }
+        triggers {
+          githubPush()
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('${GITHUB_REPO_URL:-https://github.com/moadms/OliveSmart-Project.git}')
+                }
+                branches('**')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
+  - script: >
+      multibranchPipelineJob('olivesmart-team-branches') {
+        displayName('OliveSmart — Multi-Branches Equipe')
+        description('Decouvre et teste automatiquement toutes les branches poussees par les membres du projet.')
+        branchSources {
+          git {
+            id('olivesmart-github-team-origin')
+            remote('${GITHUB_REPO_URL:-https://github.com/moadms/OliveSmart-Project.git}')
+          }
+        }
+        triggers {
+          periodicFolderTrigger {
+            interval('5m')
+          }
+        }
+        orphanedItemStrategy {
+          discardOldItems {
+            numToKeep(15)
+          }
+        }
+        factory {
+          workflowBranchProjectFactory {
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }

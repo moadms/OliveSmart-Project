@@ -1,0 +1,178 @@
+{
+  "domain": "satellite",
+  "version": "sat-sat_A_otd-yolo11s-766ee95eb151",
+  "architecture": "yolo11s",
+  "weights_sha256": "766ee95eb1517ebdc3b490b1346c8d404613d55157cddb452bd710f99441e36a",
+  "candidate": "sat_A_otd",
+  "inference": {
+    "conf": 0.01,
+    "target_gsd_m": 0.16524,
+    "nms_iou": 0.5,
+    "selected_on": "Esri z18 validation zone (Meknes)",
+    "validation_upsample_factor": 3
+  },
+  "training": {
+    "platform": "Kaggle GPU (private kernel moadmoussaoui/olivesmart-satellite-gpu)",
+    "data": "OTD (Zenodo 13121962, CC BY 4.0) + OliveTreeCrownsDb Meknes train-zone photos (CC BY 4.0), degraded to satellite-like resolution; no Esri pixels used for training",
+    "dataset_manifest": {
+      "seed": 0,
+      "canonical_gsd_m": 0.125,
+      "native_crown_px": [
+        4.0,
+        32.0
+      ],
+      "tile_crown_px": [
+        14.0,
+        72.0
+      ],
+      "upsample_factors": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "tile": 640,
+      "stride": 512,
+      "max_boxes_per_tile": 600,
+      "esri_used_for_training": false,
+      "train_otd": {
+        "tiles": 2698,
+        "boxes": 337025,
+        "empty_tiles": 0,
+        "scenes": 496,
+        "source_images": 1719,
+        "median_source_crown_px": 181.71267700195312,
+        "passes": 10,
+        "skipped_dense_tiles": 0,
+        "max_boxes_per_tile": 577
+      },
+      "val_otd_simulated": {
+        "tiles": 84,
+        "boxes": 10308,
+        "empty_tiles": 0,
+        "scenes": 17,
+        "source_images": 202,
+        "median_source_crown_px": 194.1309585571289,
+        "passes": 3,
+        "skipped_dense_tiles": 0,
+        "max_boxes_per_tile": 340
+      }
+    },
+    "simulated_validation": {
+      "weights_sha256": "766ee95eb1517ebdc3b490b1346c8d404613d55157cddb452bd710f99441e36a",
+      "simulated_val_map50": 0.93216572371255,
+      "simulated_val_map50_95": 0.6314426908148103,
+      "simulated_val_precision": 0.9253900839904525,
+      "simulated_val_recall": 0.8711490102154251,
+      "note": "Simulated OTD-test satellite rendering; not a real satellite measurement."
+    }
+  },
+  "evaluation": {
+    "imagery": "Esri World Imagery z18 (evaluation only, never used for training); acquisition date unknown",
+    "meters_per_pixel": 0.4957263478287907,
+    "labels": "Meknes RTK drone crown boxes transferred to Esri z18 by per-pass/per-photo similarity registration",
+    "match_rule": "centre distance <= 1.5 m; AP50 uses IoU >= 0.5 on 2021 crown boxes",
+    "selection_rule": "max F1 (centre distance <= 1.5 m) on the Esri validation zone; tie -> lower count MAE",
+    "validation": {
+      "model": "sat_A_otd",
+      "factor": 3,
+      "conf": 0.01,
+      "labelled_trees": 228,
+      "predictions": 205,
+      "true_positives": 187,
+      "precision": 0.9121951219512195,
+      "recall": 0.8201754385964912,
+      "F1": 0.8637413394919169,
+      "AP_center_1_5m": 0.7561006100610062,
+      "AP50_iou": 0.07775933947335087,
+      "count_error_total": -23,
+      "false_positives_far_from_any_tree": 13,
+      "far_false_positives_per_ha": 11.52414772926703,
+      "area_ha": 1.1280660666111435,
+      "cells": 19,
+      "cell_size_px": 40,
+      "count_MAE_per_cell": 1.0526315789473684,
+      "count_bias_per_cell": -0.8421052631578947,
+      "trees_in_full_cells": 164,
+      "predicted_in_full_cells": 148
+    },
+    "test": {
+      "labelled_trees": 248,
+      "predictions": 192,
+      "true_positives": 152,
+      "precision": 0.7916666666666666,
+      "recall": 0.6129032258064516,
+      "F1": 0.6909090909090909,
+      "AP_center_1_5m": 0.5019322138190947,
+      "AP50_iou": 0.12289836950875328,
+      "count_error_total": -56,
+      "false_positives_far_from_any_tree": 28,
+      "far_false_positives_per_ha": 21.8446338875062,
+      "area_ha": 1.2817793213744038,
+      "cells": 22,
+      "cell_size_px": 40,
+      "count_MAE_per_cell": 2.9545454545454546,
+      "count_bias_per_cell": -2.3181818181818183,
+      "trees_in_full_cells": 193,
+      "predicted_in_full_cells": 142
+    },
+    "baseline_dog_blob": {
+      "min_contrast": 10,
+      "validation": {
+        "model": "blob_baseline",
+        "factor": 10,
+        "conf": 0.0,
+        "labelled_trees": 228,
+        "predictions": 223,
+        "true_positives": 190,
+        "precision": 0.852017937219731,
+        "recall": 0.8333333333333334,
+        "F1": 0.8425720620842573,
+        "AP_center_1_5m": 0.7272414334701103,
+        "AP50_iou": 0.5141432302591173,
+        "count_error_total": -5,
+        "false_positives_far_from_any_tree": 20,
+        "far_false_positives_per_ha": 17.7294580450262,
+        "area_ha": 1.1280660666111435,
+        "cells": 19,
+        "cell_size_px": 40,
+        "count_MAE_per_cell": 1.2105263157894737,
+        "count_bias_per_cell": -0.15789473684210525,
+        "trees_in_full_cells": 164,
+        "predicted_in_full_cells": 161
+      },
+      "test": {
+        "labelled_trees": 248,
+        "predictions": 259,
+        "true_positives": 189,
+        "precision": 0.7297297297297297,
+        "recall": 0.7620967741935484,
+        "F1": 0.7455621301775147,
+        "AP_center_1_5m": 0.5563286058335564,
+        "AP50_iou": 0.36379020497698683,
+        "count_error_total": 11,
+        "false_positives_far_from_any_tree": 54,
+        "far_false_positives_per_ha": 42.12893678304767,
+        "area_ha": 1.2817793213744038,
+        "cells": 22,
+        "cell_size_px": 40,
+        "count_MAE_per_cell": 1.5909090909090908,
+        "count_bias_per_cell": -0.22727272727272727,
+        "trees_in_full_cells": 193,
+        "predicted_in_full_cells": 188
+      }
+    }
+  },
+  "limitations": [
+    "One farm and one drone flight (2021-04-27); Esri acquisition date unknown and later imagery may differ.",
+    "Labels are 2021 drone crown boxes transferred by RTK projection and registration; sizes reflect 2021 crowns.",
+    "Zones are spatially separated within the same farm; this is not a multi-site independent test.",
+    "Only Esri z18 (~0.50 m/px) is labelled; z19 performance (e.g. Haouz) is not measured.",
+    "Species is taken from the dataset (olive orchard); boundary windbreak trees are included as labelled.",
+    "Validation and test zones are spatially separated parts of the same farm and flight: not a multi-site test.",
+    "The DoG blob baseline shares the blob detector used to register the labels, so its scores are optimistic.",
+    "Esri z19 (e.g. Haouz) and other regions are not measured; results there are qualitative only.",
+    "The confidence grid was first clipped at 0.05; it was extended to the 0.01 prediction floor and factor 2 added after the first test read. Selection still used validation only, but the test zone has now been seen twice.",
+    "Health categories are RGB ExG proxies relative to the parcel, not field measurements or a diagnosis."
+  ]
+}

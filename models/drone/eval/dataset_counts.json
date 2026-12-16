@@ -1,0 +1,20 @@
+{
+  "train": {
+    "meknes_tiles": 2055,
+    "otd_tiles": 924,
+    "aug_tiles": 1754,
+    "negatives": 1
+  },
+  "val": {
+    "meknes_tiles": 45,
+    "otd_tiles": 429,
+    "aug_tiles": 0,
+    "negatives": 1
+  },
+  "test": {
+    "meknes_tiles": 0,
+    "otd_tiles": 572,
+    "aug_tiles": 0,
+    "negatives": 0
+  }
+}

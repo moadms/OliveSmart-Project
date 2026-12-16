@@ -1,0 +1,659 @@
+{
+  "dataset": "OliveTreeCrownsDb",
+  "version": 3,
+  "doi": "10.17632/xym8rd2srf.3",
+  "license": "CC BY 4.0",
+  "source": "https://data.mendeley.com/datasets/xym8rd2srf/3",
+  "folder": "OliveTreeCrownsDb/1x1",
+  "description": "46 original DJI Phantom 4 RTK photos and paired YOLO labels from one Meknes farm",
+  "files": {
+    "images": [
+      {
+        "name": "DJI_0364.JPG",
+        "id": "9b4f5c6d-36d4-48a9-93f3-7e9bcaa591f0",
+        "size": 8449479,
+        "sha256": "c5b6e6a0c7c65a508c9f8b323dd454371ae8d39296971526b074b81ffcab6285",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9b4f5c6d-36d4-48a9-93f3-7e9bcaa591f0/file_downloaded"
+      },
+      {
+        "name": "DJI_0365.JPG",
+        "id": "497a172c-b6f1-4b7f-822c-997bfe90d16e",
+        "size": 8362395,
+        "sha256": "871dac7021c97c799af01997265c3fa1dd1c57c146f26f4996b1ebc5526f00ec",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/497a172c-b6f1-4b7f-822c-997bfe90d16e/file_downloaded"
+      },
+      {
+        "name": "DJI_0366.JPG",
+        "id": "48e2c270-f9ac-47f8-a1f6-fb29d2ae45d9",
+        "size": 8559089,
+        "sha256": "62e22c79f3eafce859053c26621fc82b082a654e6154a6d8c2dd59696cfc01a1",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/48e2c270-f9ac-47f8-a1f6-fb29d2ae45d9/file_downloaded"
+      },
+      {
+        "name": "DJI_0367.JPG",
+        "id": "f598dd69-6bc4-42f4-b674-88b7f192a3aa",
+        "size": 8468799,
+        "sha256": "c817485e947c6230e76603defdbd700f230731126efc9acd2e45fe0bf6c41a49",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/f598dd69-6bc4-42f4-b674-88b7f192a3aa/file_downloaded"
+      },
+      {
+        "name": "DJI_0368.JPG",
+        "id": "1563ed03-003a-41db-99be-db4e23ef74cd",
+        "size": 8493883,
+        "sha256": "a64f4f3978936d3dd19cb98843b815cd9a241402302b43b60713053c37309f03",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/1563ed03-003a-41db-99be-db4e23ef74cd/file_downloaded"
+      },
+      {
+        "name": "DJI_0369.JPG",
+        "id": "296b4bb6-a851-4203-b9fa-452ddd8a4d93",
+        "size": 8513096,
+        "sha256": "5df01f095d9988e57f931a5d23f2e16807950ff9f06e9c656c17c4861e3261f8",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/296b4bb6-a851-4203-b9fa-452ddd8a4d93/file_downloaded"
+      },
+      {
+        "name": "DJI_0370.JPG",
+        "id": "055b6492-03c3-4a4d-9bd3-5f7347ae97bd",
+        "size": 8481860,
+        "sha256": "78d7bf522e10a98904a4e2a7543ce66bead9652d3769c102b1082920d06f74c8",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/055b6492-03c3-4a4d-9bd3-5f7347ae97bd/file_downloaded"
+      },
+      {
+        "name": "DJI_0371.JPG",
+        "id": "cfaffde1-0fe4-4c6f-8cd3-ad96b784db39",
+        "size": 8521088,
+        "sha256": "af037243b352818a8912626f103aaa851255720ea0c274cb6f3cdab1f07776c4",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/cfaffde1-0fe4-4c6f-8cd3-ad96b784db39/file_downloaded"
+      },
+      {
+        "name": "DJI_0372.JPG",
+        "id": "4f40d48f-0345-4175-994c-ca87509d1c01",
+        "size": 8569853,
+        "sha256": "07bdf03a925d86da99416e346d81ec0aac7cc6ebdf5678391f2c880608576839",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/4f40d48f-0345-4175-994c-ca87509d1c01/file_downloaded"
+      },
+      {
+        "name": "DJI_0373.JPG",
+        "id": "444af07b-2a1a-4d84-aeed-43869607e050",
+        "size": 8579130,
+        "sha256": "f07a6deb080ca0f3908b881fb1ac5e42e41f22a85daf8fae950084bfcdc868dd",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/444af07b-2a1a-4d84-aeed-43869607e050/file_downloaded"
+      },
+      {
+        "name": "DJI_0374.JPG",
+        "id": "736ecffd-e670-4e53-9584-c8959aee60be",
+        "size": 8610403,
+        "sha256": "bacf4d2eba50b622d789ead9592054993804db7a5bb4580cbf1c4621fe7f1862",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/736ecffd-e670-4e53-9584-c8959aee60be/file_downloaded"
+      },
+      {
+        "name": "DJI_0375.JPG",
+        "id": "37628183-8050-4607-bb4f-750655beaa7a",
+        "size": 8352834,
+        "sha256": "a7c7d40155a935540feaf944f48bc6ecc8f4b59c60c79f2b760cf1583ab5e4b5",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/37628183-8050-4607-bb4f-750655beaa7a/file_downloaded"
+      },
+      {
+        "name": "DJI_0376.JPG",
+        "id": "e03aefc3-5422-4de3-b3b8-e9a1f6aa93db",
+        "size": 8669553,
+        "sha256": "754c1f72804bb9452f05e04cc6a9790ce209a30a3f190eace32f35fe2e88c448",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/e03aefc3-5422-4de3-b3b8-e9a1f6aa93db/file_downloaded"
+      },
+      {
+        "name": "DJI_0377.JPG",
+        "id": "e78ce80a-b80d-4c37-92b7-edf13664bea2",
+        "size": 8503414,
+        "sha256": "bbdc6ba5825daa12b1d9fdb66d3f1280c9afdcb6448975a085ce7e2440bceaa2",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/e78ce80a-b80d-4c37-92b7-edf13664bea2/file_downloaded"
+      },
+      {
+        "name": "DJI_0378.JPG",
+        "id": "7579cbd7-614f-4046-ad17-2696c8547059",
+        "size": 8507559,
+        "sha256": "78fb46cf3f9b7b4cc11be85a8d12f4797e80b99225b903fb0e56320c7d4e608c",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/7579cbd7-614f-4046-ad17-2696c8547059/file_downloaded"
+      },
+      {
+        "name": "DJI_0379.JPG",
+        "id": "39e96db4-5c64-401b-9b96-482090311191",
+        "size": 8467842,
+        "sha256": "01d1399d03fa1ec3f980c228848151ffec72e140de61365484f9ebf93cb8f453",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/39e96db4-5c64-401b-9b96-482090311191/file_downloaded"
+      },
+      {
+        "name": "DJI_0380.JPG",
+        "id": "c6905102-4681-4f41-b276-e5020588b403",
+        "size": 8476552,
+        "sha256": "698ebbe68040da61a046ee880865fac7c245cf0ede4354c8bd9c076812706b95",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/c6905102-4681-4f41-b276-e5020588b403/file_downloaded"
+      },
+      {
+        "name": "DJI_0381.JPG",
+        "id": "6f7ff2b9-86e3-4573-9185-bce065624c2a",
+        "size": 8460338,
+        "sha256": "c000f5d836aa15ff9d77151b200eae302f6ab4b93e0713417a7ff332eb0d3b2e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/6f7ff2b9-86e3-4573-9185-bce065624c2a/file_downloaded"
+      },
+      {
+        "name": "DJI_0382.JPG",
+        "id": "145c9191-20d1-480d-b98d-cbbc5e0005fe",
+        "size": 8504712,
+        "sha256": "03dd32620d04f4df8888a8940b6609925736ea810b3eaeec7a8a43caf85fef43",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/145c9191-20d1-480d-b98d-cbbc5e0005fe/file_downloaded"
+      },
+      {
+        "name": "DJI_0383.JPG",
+        "id": "f365fcd6-0248-4953-b63b-b4e2cd06e3b6",
+        "size": 8385686,
+        "sha256": "6b96aa3a84b256a1b01504f6fc6f949b3de3ecbfa82e9c3608e17ac661caf1af",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/f365fcd6-0248-4953-b63b-b4e2cd06e3b6/file_downloaded"
+      },
+      {
+        "name": "DJI_0384.JPG",
+        "id": "ad9930f6-a2bc-403a-94ab-6cd9dac25aeb",
+        "size": 8548419,
+        "sha256": "8add9605e73e35092417a99c11393fe193798730c1cb33cf90c9418d2de786a2",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/ad9930f6-a2bc-403a-94ab-6cd9dac25aeb/file_downloaded"
+      },
+      {
+        "name": "DJI_0385.JPG",
+        "id": "dab3577f-40f4-4247-9ca5-c9772ccac428",
+        "size": 8368374,
+        "sha256": "1730c00bbc6b18a0ac1e989757f6a6c9355fa6e4be157fad3186234373899d3d",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/dab3577f-40f4-4247-9ca5-c9772ccac428/file_downloaded"
+      },
+      {
+        "name": "DJI_0386.JPG",
+        "id": "5151e536-5de1-4f2e-b892-933c4af3a894",
+        "size": 8406414,
+        "sha256": "4da052546845473579d60caa7266bb8617fb704a87f8462315b18490c1759571",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/5151e536-5de1-4f2e-b892-933c4af3a894/file_downloaded"
+      },
+      {
+        "name": "DJI_0387.JPG",
+        "id": "9a1f5bdd-4f5f-449e-902d-3778766cbe23",
+        "size": 8464184,
+        "sha256": "ae0de8dd5a3ae751deed62a81bb947998db3410eae4d3bb336f09dceb4c644f0",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9a1f5bdd-4f5f-449e-902d-3778766cbe23/file_downloaded"
+      },
+      {
+        "name": "DJI_0388.JPG",
+        "id": "9cb9c8f3-23cf-4ad2-94b8-6a34297ac6bd",
+        "size": 8476584,
+        "sha256": "2e6087678e56ad500a62d7bf41778526549890904fd11b47e565c59c704832c4",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9cb9c8f3-23cf-4ad2-94b8-6a34297ac6bd/file_downloaded"
+      },
+      {
+        "name": "DJI_0389.JPG",
+        "id": "64f7b1e3-02cd-4169-8d6a-2129eca6e67c",
+        "size": 8476589,
+        "sha256": "2f5eacd185792d20926cca951c40606ef4309f3b8b68bfeb5b362d76e12af3d2",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/64f7b1e3-02cd-4169-8d6a-2129eca6e67c/file_downloaded"
+      },
+      {
+        "name": "DJI_0390.JPG",
+        "id": "2b8de5d2-c7b1-4106-bbd1-ceb69c6263dc",
+        "size": 8433441,
+        "sha256": "985dc9b97b7cc6decdb27a264fb134cba80765ef27f45fa3e8cb4065cff3f8e0",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/2b8de5d2-c7b1-4106-bbd1-ceb69c6263dc/file_downloaded"
+      },
+      {
+        "name": "DJI_0391.JPG",
+        "id": "b368b096-d724-49c9-a394-4280bde3e6d4",
+        "size": 8482860,
+        "sha256": "1257a2f794a520c3bd1343a72f024968593474588db67a42f31ac764b19d9699",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/b368b096-d724-49c9-a394-4280bde3e6d4/file_downloaded"
+      },
+      {
+        "name": "DJI_0392.JPG",
+        "id": "2c59cdf4-7f1a-4de0-9f2f-ece85aaa4f9b",
+        "size": 8518396,
+        "sha256": "67cdb51ecdcf216599181cc64d49b3338288a5722566c05795cb180d7ad93681",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/2c59cdf4-7f1a-4de0-9f2f-ece85aaa4f9b/file_downloaded"
+      },
+      {
+        "name": "DJI_0393.JPG",
+        "id": "835b975f-d8f4-462a-ad44-f3b8873ebbbd",
+        "size": 8439979,
+        "sha256": "54e113b29e5c7d711553eed74c18a7e1d6fbe5dbcc3121a418c63d2fe9a7c033",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/835b975f-d8f4-462a-ad44-f3b8873ebbbd/file_downloaded"
+      },
+      {
+        "name": "DJI_0394.JPG",
+        "id": "c0804084-f4f0-4938-be39-42fd230e95d6",
+        "size": 8419584,
+        "sha256": "2d95e1c722b183f4609c26b6adb873ea7d41f1dc6f3570e164e747cc73b1cd98",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/c0804084-f4f0-4938-be39-42fd230e95d6/file_downloaded"
+      },
+      {
+        "name": "DJI_0395.JPG",
+        "id": "36b08b39-5f5b-4a0b-9648-145b0c02657c",
+        "size": 8464893,
+        "sha256": "eb82d5c997de5ba305e0b6251426bf5f142ed8c1fea6da787fd6735ce868de4d",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/36b08b39-5f5b-4a0b-9648-145b0c02657c/file_downloaded"
+      },
+      {
+        "name": "DJI_0396.JPG",
+        "id": "4a33434b-359b-4cd5-b060-848039349a88",
+        "size": 8711065,
+        "sha256": "6fa35fff2915af5bb52f9d65ed40a777f4dbf9549a5ad7d1ce8e3baa52e95f8c",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/4a33434b-359b-4cd5-b060-848039349a88/file_downloaded"
+      },
+      {
+        "name": "DJI_0397.JPG",
+        "id": "9bac19f1-13c3-44fa-b1e8-42bab0ddfc40",
+        "size": 8711930,
+        "sha256": "2b714bd377953a190fd2aa58e9086df283191c55babc18b68848c05dc011f8c7",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9bac19f1-13c3-44fa-b1e8-42bab0ddfc40/file_downloaded"
+      },
+      {
+        "name": "DJI_0398.JPG",
+        "id": "b126db82-e19a-4b27-8be6-7c4d4365f2ee",
+        "size": 8452592,
+        "sha256": "f87c7cf47e11eb1f3d18e05fea520457f4767bd3fcd84da76f28505479a254ea",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/b126db82-e19a-4b27-8be6-7c4d4365f2ee/file_downloaded"
+      },
+      {
+        "name": "DJI_0399.JPG",
+        "id": "9d1e4252-9038-4fdf-87a6-cfdcfa857d5f",
+        "size": 8401911,
+        "sha256": "42601eccc10077a43fbb080316c2f0952dd51a617f705d2df8f850f6a8e22dd8",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9d1e4252-9038-4fdf-87a6-cfdcfa857d5f/file_downloaded"
+      },
+      {
+        "name": "DJI_0400.JPG",
+        "id": "8a98f833-a2ec-44f8-9389-baf8465e430e",
+        "size": 8384027,
+        "sha256": "6145fc262968f3c678ded030c65924575ebe1e45843090adcb3e2f7affd960da",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/8a98f833-a2ec-44f8-9389-baf8465e430e/file_downloaded"
+      },
+      {
+        "name": "DJI_0401.JPG",
+        "id": "547925ec-d3ef-467c-a3d7-6e6581495434",
+        "size": 8639987,
+        "sha256": "7899979bb64e8224c10f9211b3301aba5615abecd10362d09c61cc719726e0a4",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/547925ec-d3ef-467c-a3d7-6e6581495434/file_downloaded"
+      },
+      {
+        "name": "DJI_0402.JPG",
+        "id": "6eb2b34f-b4fb-409c-8c15-767fd714b459",
+        "size": 8424620,
+        "sha256": "a2b29a84208e80a563148fb8d2168a0c5fa84b7749eab8de1b85b2cca491a825",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/6eb2b34f-b4fb-409c-8c15-767fd714b459/file_downloaded"
+      },
+      {
+        "name": "DJI_0403.JPG",
+        "id": "492b5f88-fedd-42c2-9446-2b9d38035873",
+        "size": 8385934,
+        "sha256": "b0bab4b7e5ba554967c4556efcaa975ca8c7632264676619695d8fcd7c6634a3",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/492b5f88-fedd-42c2-9446-2b9d38035873/file_downloaded"
+      },
+      {
+        "name": "DJI_0404.JPG",
+        "id": "35e8bbd0-13b9-467c-9a67-b62589998abf",
+        "size": 8582607,
+        "sha256": "cce2c670db2253dd050d4f7d92f56c897d7997293eef384c1da311638d3dd5cc",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/35e8bbd0-13b9-467c-9a67-b62589998abf/file_downloaded"
+      },
+      {
+        "name": "DJI_0405.JPG",
+        "id": "52aac653-280c-4973-ba15-3217a5e3ae47",
+        "size": 8412835,
+        "sha256": "1f2ead47cd6780ef4f3ee5d6a3d318ffcf7ee0c1bd8f64e67de4cbbbb4a4bf1c",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/52aac653-280c-4973-ba15-3217a5e3ae47/file_downloaded"
+      },
+      {
+        "name": "DJI_0406.JPG",
+        "id": "5b561718-166e-44f9-9c31-0df3aaa12657",
+        "size": 8475105,
+        "sha256": "7072163a161fad728a3abb924b779b1792b68abd592d96585ace27b87c63a2b3",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/5b561718-166e-44f9-9c31-0df3aaa12657/file_downloaded"
+      },
+      {
+        "name": "DJI_0407.JPG",
+        "id": "db43448a-b6ff-4153-bad1-08085b07eb14",
+        "size": 8654096,
+        "sha256": "ca8bccfbb09ae370b35bc38bef234d163bc3a03bc7577d5c60a82efb3ead71f9",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/db43448a-b6ff-4153-bad1-08085b07eb14/file_downloaded"
+      },
+      {
+        "name": "DJI_0408.JPG",
+        "id": "ede81f0d-80d3-44b4-8f9e-c4ff01eb4ed7",
+        "size": 8393752,
+        "sha256": "18118e38828903f0f6186ccb3da1f8e55800be27fbd20f8931b28caf3a57a828",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/ede81f0d-80d3-44b4-8f9e-c4ff01eb4ed7/file_downloaded"
+      },
+      {
+        "name": "DJI_0409.JPG",
+        "id": "31bb4b04-a615-4e8b-9797-5a0308551781",
+        "size": 8319480,
+        "sha256": "5ab780706c08c82760d9a7837563245e5c9744ebd7d9c587d99fadf356934b7f",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/31bb4b04-a615-4e8b-9797-5a0308551781/file_downloaded"
+      }
+    ],
+    "labels": [
+      {
+        "name": "DJI_0364.txt",
+        "id": "d50bc695-21c9-4e57-8db4-f4bb1e51da59",
+        "size": 5109,
+        "sha256": "a17a23e4e3f34523768f1217287133bd73d062d5a27f301ec8295047640ac290",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/d50bc695-21c9-4e57-8db4-f4bb1e51da59/file_downloaded"
+      },
+      {
+        "name": "DJI_0365.txt",
+        "id": "447686da-d319-4901-9d1c-d7b3d4d18efd",
+        "size": 5434,
+        "sha256": "a0814f66a16c8813df80299758c16cff19d96ed716a8b12c16c32ecd6884fb53",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/447686da-d319-4901-9d1c-d7b3d4d18efd/file_downloaded"
+      },
+      {
+        "name": "DJI_0366.txt",
+        "id": "44c66103-39be-43dc-b6e0-f6342849c67e",
+        "size": 5624,
+        "sha256": "1c34b1acd00ad8f1ff7b88f5f78ba71e01ba041d8c1474c4c9a3cc20175262a1",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/44c66103-39be-43dc-b6e0-f6342849c67e/file_downloaded"
+      },
+      {
+        "name": "DJI_0367.txt",
+        "id": "1936cb34-8a15-4bdc-8a7b-9ca5e17c3d2f",
+        "size": 5548,
+        "sha256": "156f599412a8d1b185988ec528bdcfa634d10b0191321891257542da1ae477f9",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/1936cb34-8a15-4bdc-8a7b-9ca5e17c3d2f/file_downloaded"
+      },
+      {
+        "name": "DJI_0368.txt",
+        "id": "fb8de3e4-6296-464d-942e-d5128744d189",
+        "size": 5967,
+        "sha256": "46958843bcdb44414d767bf6be5ef366bccc02bd569625ddef6ce089fcc76e17",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/fb8de3e4-6296-464d-942e-d5128744d189/file_downloaded"
+      },
+      {
+        "name": "DJI_0369.txt",
+        "id": "d7ae92cd-bd22-4711-a8e4-24f6199563e6",
+        "size": 6045,
+        "sha256": "fe8a956a09302e75eba9c6431ae4768114a0ed203a6215dfb3b923af42927583",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/d7ae92cd-bd22-4711-a8e4-24f6199563e6/file_downloaded"
+      },
+      {
+        "name": "DJI_0370.txt",
+        "id": "fd436b55-530d-4478-bd17-ea2c9cf15d44",
+        "size": 6004,
+        "sha256": "b04584b20b2e7908f2e3b9349858b9b465e5e1543af2c185541e9ae2f760fc4e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/fd436b55-530d-4478-bd17-ea2c9cf15d44/file_downloaded"
+      },
+      {
+        "name": "DJI_0371.txt",
+        "id": "a47647aa-c01f-46e3-a5de-03d4c7716d3d",
+        "size": 6194,
+        "sha256": "4c5d2fecc2947684aaa8a93474ff56ba40cace3cffb344d03936bb78b7e7d112",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/a47647aa-c01f-46e3-a5de-03d4c7716d3d/file_downloaded"
+      },
+      {
+        "name": "DJI_0372.txt",
+        "id": "6f0cae72-e592-4d76-a8a4-949e9cec6627",
+        "size": 6156,
+        "sha256": "bf031b4b6ef50ff1dd9692077ccfa40de3ea106c808bb25002b595a924bec27d",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/6f0cae72-e592-4d76-a8a4-949e9cec6627/file_downloaded"
+      },
+      {
+        "name": "DJI_0373.txt",
+        "id": "f613a718-2a47-4fa5-9bce-1a6276251f94",
+        "size": 6552,
+        "sha256": "dbdbbbb92a7b654757f2c1a893cedb31ec49541371986755b3993dfad81ec741",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/f613a718-2a47-4fa5-9bce-1a6276251f94/file_downloaded"
+      },
+      {
+        "name": "DJI_0374.txt",
+        "id": "794f5a98-1dbd-4877-bd7d-92de441abf3b",
+        "size": 6669,
+        "sha256": "c111d9291e47c047099ae88f6a9b0fdfa07e35d257f4bc58f707ab3209d29aa7",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/794f5a98-1dbd-4877-bd7d-92de441abf3b/file_downloaded"
+      },
+      {
+        "name": "DJI_0375.txt",
+        "id": "d52cf61e-c7cc-4f16-b478-466fff15fe91",
+        "size": 6864,
+        "sha256": "4c48dde812076085f4a08415c7657c503d0553d45c8d910583adfe7fd381c5e8",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/d52cf61e-c7cc-4f16-b478-466fff15fe91/file_downloaded"
+      },
+      {
+        "name": "DJI_0376.txt",
+        "id": "9ea1d8c8-eedd-442c-ad17-7ebf811288a7",
+        "size": 6981,
+        "sha256": "1b51a6b9a837e3219a5d814ba1bf4a91a9db1e6f85b041e467a66de2aa6b48b4",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9ea1d8c8-eedd-442c-ad17-7ebf811288a7/file_downloaded"
+      },
+      {
+        "name": "DJI_0377.txt",
+        "id": "906ade6f-7510-4d88-877a-ee7499e0819c",
+        "size": 7293,
+        "sha256": "35891599a13ba4ef36753942a44b2f137c24570f961cd34ed54d95fda6af715b",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/906ade6f-7510-4d88-877a-ee7499e0819c/file_downloaded"
+      },
+      {
+        "name": "DJI_0378.txt",
+        "id": "a13168d3-b4b4-405b-bb12-7ff062db30e7",
+        "size": 7254,
+        "sha256": "df44902dda72b0d25c27869be472aeebed11ee2631886dd3a4afdcbee6cf9fbd",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/a13168d3-b4b4-405b-bb12-7ff062db30e7/file_downloaded"
+      },
+      {
+        "name": "DJI_0379.txt",
+        "id": "99e19e83-652e-4393-b6cd-18eb2899b226",
+        "size": 7254,
+        "sha256": "901a2af376f1226abbae6565ee381600f2359fd4be5af954ddf5b3a1135c5b7d",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/99e19e83-652e-4393-b6cd-18eb2899b226/file_downloaded"
+      },
+      {
+        "name": "DJI_0380.txt",
+        "id": "c99e3b40-7ffb-4df4-92c7-a9dc5896bba5",
+        "size": 7254,
+        "sha256": "df3f056eb54f3594e49f54f875538df77f3a5e2e2a2d61d0abcbde9f43729378",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/c99e3b40-7ffb-4df4-92c7-a9dc5896bba5/file_downloaded"
+      },
+      {
+        "name": "DJI_0381.txt",
+        "id": "f80853df-d107-49d7-8947-c5ed2607055c",
+        "size": 6981,
+        "sha256": "edff0d497f8cec06a7c13a68d232700557dc0d6203d729a7bb3268ab34862af0",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/f80853df-d107-49d7-8947-c5ed2607055c/file_downloaded"
+      },
+      {
+        "name": "DJI_0382.txt",
+        "id": "3a329aea-e32a-4542-87f3-f4fe3998057d",
+        "size": 6552,
+        "sha256": "cf3eace65b2f6ddba1c02b1b038f9a5dcfa12e6bc4bce08e6294a9a385d3e93e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/3a329aea-e32a-4542-87f3-f4fe3998057d/file_downloaded"
+      },
+      {
+        "name": "DJI_0383.txt",
+        "id": "bdf3b60d-0dd9-4edd-a61f-c4c53a8ef68b",
+        "size": 5889,
+        "sha256": "7b0fa55f19cfdac9d01d16c3dd22ae1f1c4bedb4ac287f62bc8ef452b0609e1a",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/bdf3b60d-0dd9-4edd-a61f-c4c53a8ef68b/file_downloaded"
+      },
+      {
+        "name": "DJI_0384.txt",
+        "id": "a42868de-7612-49d5-975b-50abb188546c",
+        "size": 5226,
+        "sha256": "3f3ae28ded42f639af2804f50af61ddb71ee863a73b162c9c6156c302372849e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/a42868de-7612-49d5-975b-50abb188546c/file_downloaded"
+      },
+      {
+        "name": "DJI_0385.txt",
+        "id": "0e826198-9f5d-4cf8-9069-3eb3516bc318",
+        "size": 4290,
+        "sha256": "10724970c286c835dc5a2a618b857da544e7c5a3046fcd6002e2d41964b1b563",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/0e826198-9f5d-4cf8-9069-3eb3516bc318/file_downloaded"
+      },
+      {
+        "name": "DJI_0386.txt",
+        "id": "8587bb69-f53c-4c2b-9c08-a87a9dcd8019",
+        "size": 4485,
+        "sha256": "4d7767a9cf1b074e723bdd4a147e79517e0eda7a0fa2555148f77e69dd3b7042",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/8587bb69-f53c-4c2b-9c08-a87a9dcd8019/file_downloaded"
+      },
+      {
+        "name": "DJI_0387.txt",
+        "id": "585a74ec-9f41-4784-9141-202cc01460cf",
+        "size": 4758,
+        "sha256": "1ab483d2481a7b735f67ab7e109a8dc443e1f189de7b981659f27ff76f6c30a1",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/585a74ec-9f41-4784-9141-202cc01460cf/file_downloaded"
+      },
+      {
+        "name": "DJI_0388.txt",
+        "id": "b9c2bb54-41ef-4208-8fc7-9b9e089561ef",
+        "size": 4719,
+        "sha256": "d2f0d36395784fcdb102eb7c0100d52ecafbe26f2bd55ff5e2711a3a5129cf8b",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/b9c2bb54-41ef-4208-8fc7-9b9e089561ef/file_downloaded"
+      },
+      {
+        "name": "DJI_0389.txt",
+        "id": "00a11621-1db2-4808-8bf1-eae75e2c07fc",
+        "size": 4719,
+        "sha256": "a70333d8cc384d938227460b427ad44eabc6bf6cc438304dc680ea97d3155f8e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/00a11621-1db2-4808-8bf1-eae75e2c07fc/file_downloaded"
+      },
+      {
+        "name": "DJI_0390.txt",
+        "id": "780a3003-a52e-4c57-8a40-4d921f0b687b",
+        "size": 3978,
+        "sha256": "5736a65c9c098c6d60ed31103d8a27b746e341df7f9268d8567d0937de909c4c",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/780a3003-a52e-4c57-8a40-4d921f0b687b/file_downloaded"
+      },
+      {
+        "name": "DJI_0391.txt",
+        "id": "5caf7a4e-474d-4886-a06d-c5c026296296",
+        "size": 3315,
+        "sha256": "6319b9d91c433af967342e4b7455db3c096d7aedca0045c545751f82ee5b6a81",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/5caf7a4e-474d-4886-a06d-c5c026296296/file_downloaded"
+      },
+      {
+        "name": "DJI_0392.txt",
+        "id": "e89a53e2-1437-40c5-9f62-f22e06691d56",
+        "size": 3120,
+        "sha256": "9a147ff6faf9ae4a4055891e7b01b2aebf435408640c30816f63e27e4cea34c3",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/e89a53e2-1437-40c5-9f62-f22e06691d56/file_downloaded"
+      },
+      {
+        "name": "DJI_0393.txt",
+        "id": "513192fd-4b81-442e-8338-1f95112e72ed",
+        "size": 3666,
+        "sha256": "03c0d1b2dd1a121787016f246cc449a143f9c9418ff7b9c4adf46190bfd4b66e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/513192fd-4b81-442e-8338-1f95112e72ed/file_downloaded"
+      },
+      {
+        "name": "DJI_0394.txt",
+        "id": "c07b5a96-83f9-4d71-952f-0534ef140c26",
+        "size": 3627,
+        "sha256": "6f39fffa35219106d4b6e601c928750616e9451b1c777507da7a6b77065bc45c",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/c07b5a96-83f9-4d71-952f-0534ef140c26/file_downloaded"
+      },
+      {
+        "name": "DJI_0395.txt",
+        "id": "748cd0b5-d6f4-4b4a-bf7a-0aa400e21761",
+        "size": 3666,
+        "sha256": "bb0a86e31817c603164191be533187e4a896018218a2d765a55956d78128f47e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/748cd0b5-d6f4-4b4a-bf7a-0aa400e21761/file_downloaded"
+      },
+      {
+        "name": "DJI_0396.txt",
+        "id": "2de9d01b-67d6-47cf-b880-7ca1342110a4",
+        "size": 3432,
+        "sha256": "3e39fc1c445a892796aacf4f6604e3b1f5de8bae08b34e1ef5f696b6aab4ec77",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/2de9d01b-67d6-47cf-b880-7ca1342110a4/file_downloaded"
+      },
+      {
+        "name": "DJI_0397.txt",
+        "id": "3933b778-43f6-4f64-a0e2-8fd1e4ca858d",
+        "size": 3471,
+        "sha256": "bc197b24ecc383d66b1e88db0bab3a74e2eb67b9488c207e7b2f17a723da20f4",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/3933b778-43f6-4f64-a0e2-8fd1e4ca858d/file_downloaded"
+      },
+      {
+        "name": "DJI_0398.txt",
+        "id": "d5c7b0e9-cbcf-4baf-ad16-48c5d5a3ff36",
+        "size": 6045,
+        "sha256": "64967df47511008115162b7bf8846918ed7ed1c3fa9dd81e3d12283a62601f3c",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/d5c7b0e9-cbcf-4baf-ad16-48c5d5a3ff36/file_downloaded"
+      },
+      {
+        "name": "DJI_0399.txt",
+        "id": "4c328644-5e4a-488b-bfc3-35aa55dd1ad1",
+        "size": 5967,
+        "sha256": "464b237d64f5c86f595663813cde1e8655da99161202d5b17e3718cf2d6c3dc6",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/4c328644-5e4a-488b-bfc3-35aa55dd1ad1/file_downloaded"
+      },
+      {
+        "name": "DJI_0400.txt",
+        "id": "9587a8be-fd70-4213-a2b3-956877aea264",
+        "size": 5811,
+        "sha256": "5c19422755e406c9f93ddefa7566c6956010d544c620467c2cfc1d98004698c8",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9587a8be-fd70-4213-a2b3-956877aea264/file_downloaded"
+      },
+      {
+        "name": "DJI_0401.txt",
+        "id": "b9fc71eb-b287-437b-8cf2-d5e3b78e70b8",
+        "size": 5811,
+        "sha256": "e8eaf77403883f8fe8669dc53bd46437d13a3b8cfb594601f9174e565f9e6103",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/b9fc71eb-b287-437b-8cf2-d5e3b78e70b8/file_downloaded"
+      },
+      {
+        "name": "DJI_0402.txt",
+        "id": "937c54b8-619c-4ca3-9747-17d1b52bb2c3",
+        "size": 5694,
+        "sha256": "bed52c9016371d6ecfbdb1c08eb052656a7f77d853501e94852226acf333b8c6",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/937c54b8-619c-4ca3-9747-17d1b52bb2c3/file_downloaded"
+      },
+      {
+        "name": "DJI_0403.txt",
+        "id": "6067b120-ed18-4649-9ae4-f4d4e7e7fca9",
+        "size": 5577,
+        "sha256": "310e0cea4cd00785d63dba3a5f8acbe759bd9b4ade356572520fcb8ddee44234",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/6067b120-ed18-4649-9ae4-f4d4e7e7fca9/file_downloaded"
+      },
+      {
+        "name": "DJI_0404.txt",
+        "id": "abdc34e6-fe0c-4b41-894a-78cd206d3efc",
+        "size": 5538,
+        "sha256": "900bba60225c6f959501a5efa0f9494545da0455e7bbd5114843d7133d3c3cb9",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/abdc34e6-fe0c-4b41-894a-78cd206d3efc/file_downloaded"
+      },
+      {
+        "name": "DJI_0405.txt",
+        "id": "4a66e155-d3fe-4af5-8da8-f6a694a13465",
+        "size": 5577,
+        "sha256": "65acbb0890ff162a82c23c399d4b0b3dca44c90df4d205afcfd2d10a30fb0034",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/4a66e155-d3fe-4af5-8da8-f6a694a13465/file_downloaded"
+      },
+      {
+        "name": "DJI_0406.txt",
+        "id": "2e352017-dfe2-40dc-aa66-bcf01bfde412",
+        "size": 5304,
+        "sha256": "ef749d98ce1c1488e1fd13bddeb804d83c5e8159d1c50745517acc59e23eb53e",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/2e352017-dfe2-40dc-aa66-bcf01bfde412/file_downloaded"
+      },
+      {
+        "name": "DJI_0407.txt",
+        "id": "7303f45b-8d47-454b-9563-28935a524d4c",
+        "size": 4953,
+        "sha256": "7d2f68bea515733918381d19ced04cb06dd40f83f08b2711f3ddd14bf9034f81",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/7303f45b-8d47-454b-9563-28935a524d4c/file_downloaded"
+      },
+      {
+        "name": "DJI_0408.txt",
+        "id": "9f376c9b-75fe-4464-9cc8-74dd3af91e7d",
+        "size": 4095,
+        "sha256": "b57770cd0064210e5753efc308c5e0d6ea4eaa277aa84899a44adb05657406fa",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/9f376c9b-75fe-4464-9cc8-74dd3af91e7d/file_downloaded"
+      },
+      {
+        "name": "DJI_0409.txt",
+        "id": "3853b22c-2aee-4aa0-a680-0485e4da66bb",
+        "size": 3159,
+        "sha256": "972765a1519173cecedcc53874706ea05534efc566050924201f3c41b4713282",
+        "url": "https://data.mendeley.com/public-files/datasets/xym8rd2srf/files/3853b22c-2aee-4aa0-a680-0485e4da66bb/file_downloaded"
+      }
+    ]
+  }
+}

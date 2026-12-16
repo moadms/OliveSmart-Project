@@ -1,0 +1,28 @@
+{
+  "drone": {
+    "domain": "drone",
+    "version": "kaggle-v3-multisite-yolo11s-9df614be0287",
+    "architecture": "yolo11s",
+    "classes": [
+      "Olive_Tree"
+    ],
+    "checkpoint_classes": [
+      "Olive_Tree"
+    ],
+    "weights": "drone/best.pt",
+    "metrics": "drone/metrics.json"
+  },
+  "satellite": {
+    "domain": "satellite",
+    "version": "sat-sat_A_otd-yolo11s-766ee95eb151",
+    "architecture": "yolo11s",
+    "classes": [
+      "Olive_Tree"
+    ],
+    "checkpoint_classes": [
+      "Olive_Tree"
+    ],
+    "weights": "satellite/best.pt",
+    "metrics": "satellite/metrics.json"
+  }
+}

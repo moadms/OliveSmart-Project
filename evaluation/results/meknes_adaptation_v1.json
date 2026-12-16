@@ -1,0 +1,429 @@
+{
+  "source": "https://www.kaggle.com/code/moadmoussaoui/olivesmart-meknes-adaptation-gpu",
+  "version": 1,
+  "status": "COMPLETE",
+  "runtime_seconds": 1294.3,
+  "environment": {
+    "gpu": "Tesla T4",
+    "torch": "2.11.0+cu130",
+    "ultralytics": "8.3.235"
+  },
+  "dataset_doi": "10.17632/xym8rd2srf.3",
+  "source_manifest_sha256": "20c91a948ad61679836df3d26842eee6c75f64436dc47bdb803e2571c4bcf810",
+  "split_sizes": {
+    "train": {
+      "original_images": 15,
+      "annotation_instances": 2057,
+      "source_groups": 1
+    },
+    "val": {
+      "original_images": 3,
+      "annotation_instances": 359,
+      "source_groups": 1
+    }
+  },
+  "excluded_images": 28,
+  "validation_scene_ids": [
+    "DJI_0385",
+    "DJI_0384",
+    "DJI_0386"
+  ],
+  "independent_evaluation": false,
+  "test": null,
+  "selection": {
+    "tag": "n640_otd_finetune",
+    "mode": "tile960",
+    "confidence": 0.75,
+    "checkpoint_sha256": "6748759a4037da43d9c6b1a92d1261e87864b967c3b2c2ceb268229e937e9ea5",
+    "rule": "Maximise validation F1 among adapted models; if the gap is below 0.005, prefer lower measured median pipeline latency"
+  },
+  "comparison": [
+    {
+      "tag": "baseline_n640_flight",
+      "mode": "full",
+      "class": "tree",
+      "confidence": 0.1,
+      "weights_sha256": "738ad90ff77d99ba25cdde57c53f5287243a24a0310aa50263bc3b052e880d94",
+      "validation": {
+        "AP50": 0.004492460171247579,
+        "mAP50-95": 0.0010666018703571398,
+        "precision": 0.0,
+        "recall": 0.0,
+        "F1": 0.0,
+        "count_MAE": 118.0,
+        "count_bias": -118.0,
+        "count_RMSE": 118.4933190803037,
+        "scenes": 3,
+        "objects": 359,
+        "confidence": 0.1,
+        "per_image": {
+          "tp": [
+            0,
+            0,
+            0
+          ],
+          "fp": [
+            2,
+            1,
+            2
+          ],
+          "fn": [
+            110,
+            134,
+            115
+          ],
+          "predicted": [
+            2,
+            1,
+            2
+          ],
+          "truth": [
+            110,
+            134,
+            115
+          ]
+        }
+      },
+      "negatives": {
+        "publisher_negative_crops": 2,
+        "FP_per_crop": 2.5,
+        "FP_total": 5,
+        "per_crop": {
+          "DJI_0385_3x3_0_0": 3,
+          "DJI_0386_3x3_0_0": 2
+        },
+        "independent_negative_scenes": 0,
+        "FP_per_independent_scene": null,
+        "note": "Same-farm publisher negative crops, not an independent species-confuser test"
+      },
+      "latency_ms_median_gpu_pipeline": 340.2131580000116
+    },
+    {
+      "tag": "baseline_n640_flight",
+      "mode": "tile960",
+      "class": "tree",
+      "confidence": 0.1,
+      "weights_sha256": "738ad90ff77d99ba25cdde57c53f5287243a24a0310aa50263bc3b052e880d94",
+      "validation": {
+        "AP50": 0.017606608502674613,
+        "mAP50-95": 0.006606841820322955,
+        "precision": 0.06569343065693431,
+        "recall": 0.025069637883008356,
+        "F1": 0.036290322580645164,
+        "count_MAE": 74.0,
+        "count_bias": -74.0,
+        "count_RMSE": 74.76630257007497,
+        "scenes": 3,
+        "objects": 359,
+        "confidence": 0.1,
+        "per_image": {
+          "tp": [
+            3,
+            5,
+            1
+          ],
+          "fp": [
+            48,
+            46,
+            34
+          ],
+          "fn": [
+            107,
+            129,
+            114
+          ],
+          "predicted": [
+            51,
+            51,
+            35
+          ],
+          "truth": [
+            110,
+            134,
+            115
+          ]
+        }
+      },
+      "negatives": {
+        "publisher_negative_crops": 2,
+        "FP_per_crop": 6.0,
+        "FP_total": 12,
+        "per_crop": {
+          "DJI_0385_3x3_0_0": 6,
+          "DJI_0386_3x3_0_0": 6
+        },
+        "independent_negative_scenes": 0,
+        "FP_per_independent_scene": null,
+        "note": "Same-farm publisher negative crops, not an independent species-confuser test"
+      },
+      "latency_ms_median_gpu_pipeline": 1046.0400260000142
+    },
+    {
+      "tag": "n640_otd_finetune",
+      "mode": "full",
+      "class": "Olive_Tree",
+      "confidence": 0.1,
+      "weights_sha256": "6748759a4037da43d9c6b1a92d1261e87864b967c3b2c2ceb268229e937e9ea5",
+      "validation": {
+        "AP50": 0.25794521167516665,
+        "mAP50-95": 0.04848201736958306,
+        "precision": 0.5240963855421686,
+        "recall": 0.24233983286908078,
+        "F1": 0.3314285714285714,
+        "count_MAE": 64.33333333333333,
+        "count_bias": -64.33333333333333,
+        "count_RMSE": 64.42308075009556,
+        "scenes": 3,
+        "objects": 359,
+        "confidence": 0.1,
+        "per_image": {
+          "tp": [
+            31,
+            28,
+            28
+          ],
+          "fp": [
+            18,
+            37,
+            24
+          ],
+          "fn": [
+            79,
+            106,
+            87
+          ],
+          "predicted": [
+            49,
+            65,
+            52
+          ],
+          "truth": [
+            110,
+            134,
+            115
+          ]
+        }
+      },
+      "negatives": {
+        "publisher_negative_crops": 2,
+        "FP_per_crop": 1.5,
+        "FP_total": 3,
+        "per_crop": {
+          "DJI_0385_3x3_0_0": 2,
+          "DJI_0386_3x3_0_0": 1
+        },
+        "independent_negative_scenes": 0,
+        "FP_per_independent_scene": null,
+        "note": "Same-farm publisher negative crops, not an independent species-confuser test"
+      },
+      "latency_ms_median_gpu_pipeline": 284.13426999998137
+    },
+    {
+      "tag": "n640_otd_finetune",
+      "mode": "tile960",
+      "class": "Olive_Tree",
+      "confidence": 0.75,
+      "weights_sha256": "6748759a4037da43d9c6b1a92d1261e87864b967c3b2c2ceb268229e937e9ea5",
+      "validation": {
+        "AP50": 0.8991625283595543,
+        "mAP50-95": 0.5181101702299722,
+        "precision": 0.9090909090909091,
+        "recall": 0.8356545961002786,
+        "F1": 0.8708272859216256,
+        "count_MAE": 9.666666666666666,
+        "count_bias": -9.666666666666666,
+        "count_RMSE": 10.535653752852738,
+        "scenes": 3,
+        "objects": 359,
+        "confidence": 0.75,
+        "per_image": {
+          "tp": [
+            90,
+            110,
+            100
+          ],
+          "fp": [
+            9,
+            10,
+            11
+          ],
+          "fn": [
+            20,
+            24,
+            15
+          ],
+          "predicted": [
+            99,
+            120,
+            111
+          ],
+          "truth": [
+            110,
+            134,
+            115
+          ]
+        }
+      },
+      "negatives": {
+        "publisher_negative_crops": 2,
+        "FP_per_crop": 0.0,
+        "FP_total": 0,
+        "per_crop": {
+          "DJI_0385_3x3_0_0": 0,
+          "DJI_0386_3x3_0_0": 0
+        },
+        "independent_negative_scenes": 0,
+        "FP_per_independent_scene": null,
+        "note": "Same-farm publisher negative crops, not an independent species-confuser test"
+      },
+      "latency_ms_median_gpu_pipeline": 1009.4714320000548
+    },
+    {
+      "tag": "s640_coco_finetune",
+      "mode": "full",
+      "class": "Olive_Tree",
+      "confidence": 0.15,
+      "weights_sha256": "7aa94f704254f6ae488f0d905c8b1cc217ed63098e54295484b41d0305586d33",
+      "validation": {
+        "AP50": 0.41862298700519895,
+        "mAP50-95": 0.10830814808336478,
+        "precision": 0.675392670157068,
+        "recall": 0.3593314763231198,
+        "F1": 0.4690909090909091,
+        "count_MAE": 56.0,
+        "count_bias": -56.0,
+        "count_RMSE": 56.11298126696412,
+        "scenes": 3,
+        "objects": 359,
+        "confidence": 0.15,
+        "per_image": {
+          "tp": [
+            36,
+            51,
+            42
+          ],
+          "fp": [
+            15,
+            32,
+            15
+          ],
+          "fn": [
+            74,
+            83,
+            73
+          ],
+          "predicted": [
+            51,
+            83,
+            57
+          ],
+          "truth": [
+            110,
+            134,
+            115
+          ]
+        }
+      },
+      "negatives": {
+        "publisher_negative_crops": 2,
+        "FP_per_crop": 1.0,
+        "FP_total": 2,
+        "per_crop": {
+          "DJI_0385_3x3_0_0": 1,
+          "DJI_0386_3x3_0_0": 1
+        },
+        "independent_negative_scenes": 0,
+        "FP_per_independent_scene": null,
+        "note": "Same-farm publisher negative crops, not an independent species-confuser test"
+      },
+      "latency_ms_median_gpu_pipeline": 293.2973199999651
+    },
+    {
+      "tag": "s640_coco_finetune",
+      "mode": "tile960",
+      "class": "Olive_Tree",
+      "confidence": 0.8,
+      "weights_sha256": "7aa94f704254f6ae488f0d905c8b1cc217ed63098e54295484b41d0305586d33",
+      "validation": {
+        "AP50": 0.932478944771781,
+        "mAP50-95": 0.5216720149446756,
+        "precision": 0.9123867069486404,
+        "recall": 0.841225626740947,
+        "F1": 0.8753623188405797,
+        "count_MAE": 9.333333333333334,
+        "count_bias": -9.333333333333334,
+        "count_RMSE": 9.66091783079296,
+        "scenes": 3,
+        "objects": 359,
+        "confidence": 0.8,
+        "per_image": {
+          "tp": [
+            91,
+            110,
+            101
+          ],
+          "fp": [
+            9,
+            12,
+            8
+          ],
+          "fn": [
+            19,
+            24,
+            14
+          ],
+          "predicted": [
+            100,
+            122,
+            109
+          ],
+          "truth": [
+            110,
+            134,
+            115
+          ]
+        }
+      },
+      "negatives": {
+        "publisher_negative_crops": 2,
+        "FP_per_crop": 0.0,
+        "FP_total": 0,
+        "per_crop": {
+          "DJI_0385_3x3_0_0": 0,
+          "DJI_0386_3x3_0_0": 0
+        },
+        "independent_negative_scenes": 0,
+        "FP_per_independent_scene": null,
+        "note": "Same-farm publisher negative crops, not an independent species-confuser test"
+      },
+      "latency_ms_median_gpu_pipeline": 1074.0692879999187
+    }
+  ],
+  "local_cpu_verification": {
+    "checkpoint_sha256": "6748759a4037da43d9c6b1a92d1261e87864b967c3b2c2ceb268229e937e9ea5",
+    "metrics_reproduced_for": 6,
+    "selection_reproduced": true,
+    "class": {
+      "0": "Olive_Tree"
+    },
+    "device": "cpu",
+    "training_performed_locally": false,
+    "held_out_scene": "DJI_0385",
+    "cpu_detections": 99,
+    "annotations": 110,
+    "kaggle_detections": 99,
+    "demo_detections": 0,
+    "demo_ground_truth_available": false,
+    "deployed": false,
+    "demo_image_sha256": "55471a716698077683618ff9fc6871302b331e6e2e7f77eba4cd5c1f9250fa17",
+    "demo_maximum_prediction_score": 0.013081350363790989
+  },
+  "limitations": [
+    "One farm, one mission, only three overlapping validation views; no independent confidence interval.",
+    "Estimated buffered footprints, not independently surveyed georegistration.",
+    "Different architectures AND initialisations; not an isolated architecture ablation.",
+    "Publisher negative crops are not a test of discrimination against other tree species.",
+    "No health diagnosis, satellite performance, unique farm count or video tracking claim."
+  ],
+  "note": "The unchanged application demo still returns zero at the predeclared threshold. No automatic deployment. These are original-scene within-farm validation metrics, not the earlier cross_site_meknes tile evaluation."
+}

@@ -1,0 +1,84 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: olivesmart-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: olivesmart
+      RABBITMQ_DEFAULT_PASS: olivesmart
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - olivesmart-net
+
+  ai-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.ai
+    container_name: olivesmart-ai-engine
+    ports:
+      - "8000:8000"
+      - "50051:50051"
+    environment:
+      OLIVESMART_GRPC_PORT: "50051"
+    networks:
+      - olivesmart-net
+
+  ai-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.ai
+    container_name: olivesmart-ai-worker
+    command: ["python", "rabbitmq_worker.py"]
+    environment:
+      RABBITMQ_URL: amqp://olivesmart:olivesmart@rabbitmq:5672/%2F
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - olivesmart-net
+
+  springboot-gateway:
+    build:
+      context: ./springboot-microservice-olive
+      dockerfile: Dockerfile
+    container_name: olivesmart-springboot-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: microservices
+      AI_SERVICE_HTTP_URL: http://ai-engine:8000
+      AI_SERVICE_GRPC_HOST: ai-engine
+      AI_SERVICE_GRPC_PORT: "50051"
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      ai-engine:
+        condition: service_started
+    networks:
+      - olivesmart-net
+
+  frontend-ui:
+    build:
+      context: ./frontend-react
+      dockerfile: Dockerfile
+    container_name: olivesmart-frontend-ui
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      OLIVESMART_GATEWAY_URL: http://springboot-gateway:8080
+    depends_on:
+      - springboot-gateway
+    networks:
+      - olivesmart-net
+
+networks:
+  olivesmart-net:
+    driver: bridge
