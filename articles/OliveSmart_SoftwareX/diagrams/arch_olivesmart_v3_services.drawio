@@ -1,0 +1,73 @@
+<mxfile host="app.diagrams.net" modified="2026-12-24T15:30:00.000Z" agent="OliveSmart-Architect" version="24.7.17">
+  <diagram id="olivesmart-v3-services" name="OliveSmart Hybrid Microservices v3">
+    <mxGraphModel dx="1900" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1850" pageHeight="1060" background="#ffffff">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" value="OliveSmart Hybrid Polyglot Microservices Architecture (gRPC HTTP/2 + RabbitMQ AMQP + SHA-256 Registry)" style="text;html=1;align=center;verticalAlign=middle;fontStyle=1;fontSize=16;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="60" y="15" width="1730" height="32" as="geometry"/>
+        </mxCell>
+        <mxCell id="net" value="Docker Bridge Network: olivesmart-net" style="rounded=1;whiteSpace=wrap;html=1;dashed=1;fillColor=#f8fafc;strokeColor=#94a3b8;verticalAlign=top;align=left;spacingLeft=12;spacingTop=6;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="20" y="60" width="1810" height="790" as="geometry"/>
+        </mxCell>
+        <mxCell id="z1" value="1. EDGE &amp; PRESENTATION TIER (:3000/:3001)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ecfdf5;strokeColor=#10b981;verticalAlign=top;fontStyle=1;fontColor=#047857;" vertex="1" parent="1">
+          <mxGeometry x="35" y="95" width="295" height="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="z1_ui" value="Browser GeoAI Portal&#xa;- Leaflet 1.9 + SVG Overlay&#xa;- 6-pt Satellite Polygon ROI&#xa;- Drone Ortho/Photo + Video Lockstep&#xa;- ARBRE_INCERTAIN &amp; SANTE_INCERTAINE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#059669;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="50" y="140" width="265" height="195" as="geometry"/>
+        </mxCell>
+        <mxCell id="z1_node" value="Node Reverse Proxy (:3000/:3001)&#xa;- frontend-react/server.js&#xa;- Allowlisted /parcelles/* &amp; /experimental/*&#xa;- Direct Satellite Fallback Flag&#xa;- 14 Node unit/contract tests" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#0f766e;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="50" y="365" width="265" height="200" as="geometry"/>
+        </mxCell>
+        <mxCell id="z2" value="2. SPRING BOOT GATEWAY (:8080/:8082)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff7ed;strokeColor=#f97316;verticalAlign=top;fontStyle=1;fontColor=#c2410c;" vertex="1" parent="1">
+          <mxGeometry x="360" y="95" width="350" height="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="z2_ctrl" value="REST Controllers (Java 21)&#xa;- ParcelAnalysisController&#xa;  /analyser, /analyser-async, /jobs/{id},&#xa;  /transport-status, /metriques-modele&#xa;- ExperimentalTreeController" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ea580c;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="375" y="140" width="320" height="195" as="geometry"/>
+        </mxCell>
+        <mxCell id="z2_svc" value="OliveDetectionService &amp; Transports&#xa;- OliveGrpcClient (Netty HTTP/2 :50051)&#xa;- OliveMessagingService (RabbitTemplate + JobStore)&#xa;- WebClient HTTP/1.1 REST Fallback&#xa;- RayCastingGeofenceService + 17 JUnit tests" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b45309;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="375" y="365" width="320" height="230" as="geometry"/>
+        </mxCell>
+        <mxCell id="z3" value="3. TRANSPORT &amp; AMQP BROKER PLANE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#3b82f6;verticalAlign=top;fontStyle=1;fontColor=#1d4ed8;" vertex="1" parent="1">
+          <mxGeometry x="740" y="95" width="340" height="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="z3_grpc" value="gRPC Protobuf (:50051, HTTP/2)&#xa;- proto/olive_inference.proto&#xa;- AnalyzeSatelliteParcel / AnalyzeDroneImage&#xa;- StreamVideoTracking / GetModelMetrics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#2563eb;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="755" y="140" width="310" height="165" as="geometry"/>
+        </mxCell>
+        <mxCell id="z3_rest" value="HTTP/1.1 REST Fallback (:8000)&#xa;- JSON + Base64 WebClient fallback" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#0369a1;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="755" y="325" width="310" height="95" as="geometry"/>
+        </mxCell>
+        <mxCell id="z3_rmq" value="RabbitMQ 3.13 (:5672 / :15672)&#xa;- Exchange: olive.analysis.exchange&#xa;- satellite.parcel.q | drone.image.q | drone.video.q&#xa;- analysis.events.q (olive.analysis.completed)&#xa;- DLX: olive.dlx -> dlq.errors" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6d28d9;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="755" y="445" width="310" height="260" as="geometry"/>
+        </mxCell>
+        <mxCell id="z4" value="4. PYTHON AI ENGINE &amp; WORKERS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f0fdf4;strokeColor=#22c55e;verticalAlign=top;fontStyle=1;fontColor=#15803d;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="95" width="360" height="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="z4_srv" value="Dual Serving + AMQP Worker&#xa;- ai_engine_server.py (:8000)&#xa;- grpc_ai_service.py (:50051)&#xa;- rabbitmq_worker.py (prefetch=1)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#16a34a;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="1125" y="140" width="330" height="175" as="geometry"/>
+        </mxCell>
+        <mxCell id="z4_pipe" value="Domain Inference Pipelines&#xa;- detect_any_polygon.py (Satellite sat_A_otd)&#xa;- drone_media_analyzer.py (Drone V3 + PyrLK RANSAC)&#xa;- Gray-World ExG/GCC + EMA (alpha=0.35)&#xa;- 86 Python unit/reliability tests" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#065f46;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="1125" y="340" width="330" height="220" as="geometry"/>
+        </mxCell>
+        <mxCell id="z5" value="5. REGISTRY &amp; GEO-STORAGE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fefce8;strokeColor=#ca8a04;verticalAlign=top;fontStyle=1;fontColor=#a16207;" vertex="1" parent="1">
+          <mxGeometry x="1500" y="95" width="315" height="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="z5_reg" value="SHA-256 Fail-Closed Registry&#xa;- model_registry.py + config.json&#xa;- Satellite sat_A_otd (766ee95e...)&#xa;- Drone Kaggle V3 (9df614be...)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#ca8a04;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="1515" y="140" width="285" height="220" as="geometry"/>
+        </mxCell>
+        <mxCell id="z5_cache" value="Esri Z19/Z18 &amp; Tile Cache&#xa;- ArcGIS World Imagery (Z19/Z18)&#xa;- LRU tile_cache/ (7x7 Grid Guard)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#713f12;align=left;spacingLeft=10;" vertex="1" parent="1">
+          <mxGeometry x="1515" y="390" width="285" height="210" as="geometry"/>
+        </mxCell>
+        <mxCell id="cicd" value="6. CI/CD &amp; QUALITY GATE: GitHub Push -> Ngrok (:4040->:8081) -> Jenkins JCasC -> 117 Automated Tests (14 Node + 86 Py + 17 JUnit) -> Docker Compose Up" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f1f5f9;strokeColor=#475569;fontStyle=1;fontColor=#1e293b;" vertex="1" parent="1">
+          <mxGeometry x="20" y="870" width="1810" height="75" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="z1_node" target="z2_ctrl" style="strokeColor=#059669;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="z2_svc" target="z3_grpc" style="strokeColor=#0f766e;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="z2_svc" target="z3_rmq" style="strokeColor=#7c3aed;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="z3_grpc" target="z4_srv" style="strokeColor=#0f766e;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="z3_rmq" target="z4_srv" style="strokeColor=#7c3aed;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="z4_srv" target="z5_reg" style="strokeColor=#a16207;strokeWidth=2;"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

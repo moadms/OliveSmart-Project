@@ -163,6 +163,7 @@ class TestMicroservicesInfra(unittest.TestCase):
 
         queue_names = {q[0] for q in ch.queues}
         self.assertIn(rabbitmq_worker.DLQ_NAME, queue_names)
+        self.assertIn(rabbitmq_worker.EVENTS_QUEUE, queue_names)
         for q_name in rabbitmq_worker.ROUTING_QUEUES.values():
             self.assertIn(q_name, queue_names)
 
@@ -176,9 +177,63 @@ class TestMicroservicesInfra(unittest.TestCase):
                 json.dumps({"vertices": [{"lat": 31.6, "lng": -7.9}]}).encode("utf-8"),
             )
         self.assertEqual(len(out["trees"]), 1)
+        self.assertEqual(out["analysisStatus"], "COMPLETE")
 
         with self.assertRaises(ValueError):
             rabbitmq_worker.process_analysis_message("unknown.route", "{}")
+
+    def test_java_and_root_proto_files_stay_in_sync_and_grpc_wire_roundtrip(self) -> None:
+        root_proto = (ROOT / "proto" / "olive_inference.proto").read_text(encoding="utf-8")
+        java_proto = (
+            ROOT / "springboot-microservice-olive" / "src" / "main" / "proto" / "olive_inference.proto"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(root_proto, java_proto)
+
+        if not grpc_ai_service.grpc_available():
+            self.skipTest("grpcio not installed")
+
+        import grpc
+        import olive_inference_pb2
+        import olive_inference_pb2_grpc
+
+        server = grpc_ai_service.start_grpc_server(port=0, max_workers=2, host="127.0.0.1")
+        try:
+            bound_port = server.bound_port
+            with patch.object(
+                grpc_ai_service,
+                "analyze_satellite_polygon",
+                return_value={
+                    "trees": [
+                        {
+                            "id": 1,
+                            "lat": 31.63,
+                            "lng": -7.96,
+                            "health": "SAIN",
+                            "confidence": 0.92,
+                            "crownDiameterMeters": 4.2,
+                            "crownAreaM2": 13.8,
+                            "ageCategory": "ADULTE",
+                        }
+                    ],
+                    "coverage": {"status": "COMPLETE", "provider": "Esri"},
+                },
+            ):
+                with grpc.insecure_channel(f"127.0.0.1:{bound_port}") as channel:
+                    stub = olive_inference_pb2_grpc.OliveInferenceServiceStub(channel)
+                    resp = stub.AnalyzeSatelliteParcel(
+                        olive_inference_pb2.SatelliteParcelRequest(
+                            parcel_id="P-WIRE",
+                            vertices=[olive_inference_pb2.GeoPoint(lat=31.63, lng=-7.96)],
+                        ),
+                        timeout=5,
+                    )
+            self.assertEqual(resp.total_trees, 1)
+            self.assertEqual(len(resp.trees), 1)
+            payload = json.loads(resp.payload_json)
+            self.assertEqual(payload["analysisStatus"], "COMPLETE")
+            self.assertEqual(payload["trees"][0]["lat"], 31.63)
+        finally:
+            server.stop(1)
 
 
 if __name__ == "__main__":

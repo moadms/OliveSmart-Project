@@ -1,6 +1,9 @@
 package com.olivesmart.detection.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.olivesmart.detection.grpc.OliveGrpcClient;
+import com.olivesmart.detection.messaging.OliveMessagingService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.codec.DecodingException;
 import org.springframework.core.io.buffer.DataBufferLimitException;
 import com.olivesmart.detection.dto.ExperimentalTreeModel;
@@ -22,6 +25,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -29,10 +33,31 @@ import java.util.Map;
 public class OliveDetectionService {
     private static final Logger LOG = LoggerFactory.getLogger(OliveDetectionService.class);
     private final WebClient webClient;
+    private final OliveGrpcClient grpcClient;
+    private final OliveMessagingService messagingService;
+    private final boolean grpcEnabled;
+    private final boolean grpcFallbackHttp;
+    private final String aiServiceUrl;
 
     public OliveDetectionService(WebClient.Builder builder,
             RayCastingGeofenceService geofenceService,
-            @Value("${olivesmart.ai.service-url:http://localhost:8000}") String aiServiceUrl) {
+            String aiServiceUrl) {
+        this(builder, geofenceService, aiServiceUrl, null, null, false, true);
+    }
+
+    @Autowired
+    public OliveDetectionService(WebClient.Builder builder,
+            RayCastingGeofenceService geofenceService,
+            @Value("${olivesmart.ai.service-url:http://localhost:8000}") String aiServiceUrl,
+            @Autowired(required = false) OliveGrpcClient grpcClient,
+            @Autowired(required = false) OliveMessagingService messagingService,
+            @Value("${olivesmart.ai.grpc.enabled:false}") boolean grpcEnabled,
+            @Value("${olivesmart.ai.grpc.fallback-http:true}") boolean grpcFallbackHttp) {
+        this.aiServiceUrl = aiServiceUrl;
+        this.grpcClient = grpcClient;
+        this.messagingService = messagingService;
+        this.grpcEnabled = grpcEnabled;
+        this.grpcFallbackHttp = grpcFallbackHttp;
         this.webClient = builder.baseUrl(aiServiceUrl)
                 .exchangeStrategies(ExchangeStrategies.builder()
                         .codecs(c -> c.defaultCodecs().maxInMemorySize(16 * 1024 * 1024)).build())
@@ -40,23 +65,96 @@ public class OliveDetectionService {
     }
 
     public ParcelAnalysisResponse analyzeParcel(ParcelAnalysisRequest request) {
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("image_base64", request.imageBase64() != null ? request.imageBase64() : "");
-        payload.put("vertices", request.vertices() != null ? request.vertices() : List.of());
-        payload.put("gsd_meters_per_pixel", request.gsdMetersPerPixel() != null ? request.gsdMetersPerPixel() : 0.25);
-        ParcelAnalysisResponse response = requestAi(webClient.post().uri("/api/v1/analyze-parcel")
-                .bodyValue(payload).retrieve().bodyToMono(ParcelAnalysisResponse.class), Duration.ofSeconds(110));
+        ParcelAnalysisResponse response = null;
+        String transport = "HTTP_REST";
+        if (grpcClient != null && grpcEnabled) {
+            try {
+                response = grpcClient.analyzeSatelliteParcel(request, Duration.ofSeconds(110));
+                transport = "gRPC";
+                LOG.info("[gRPC :50051] Satellite parcel analyzed: {} trees", response.totalTrees());
+            } catch (OliveGrpcClient.GrpcTransportUnavailableException ex) {
+                if (!grpcFallbackHttp) {
+                    throw analysisError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
+                }
+                LOG.warn("gRPC unreachable ({}); falling back to HTTP REST", ex.getMessage());
+            }
+        }
+        if (response == null) {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("image_base64", request.imageBase64() != null ? request.imageBase64() : "");
+            payload.put("vertices", request.vertices() != null ? request.vertices() : List.of());
+            payload.put("gsd_meters_per_pixel", request.gsdMetersPerPixel() != null ? request.gsdMetersPerPixel() : 0.25);
+            response = requestAi(webClient.post().uri("/api/v1/analyze-parcel")
+                    .bodyValue(payload).retrieve().bodyToMono(ParcelAnalysisResponse.class), Duration.ofSeconds(110));
+        }
         if (response.trees() == null || !"COMPLETE".equals(response.analysisStatus())
                 || response.coverage() == null || !"COMPLETE".equals(response.coverage().get("status"))
                 || response.model() == null) {
             throw invalidResponse("Incomplete AI analysis response");
         }
+        if (messagingService != null) {
+            messagingService.publishCompletionEvent(transport, response);
+        }
         return response;
     }
 
     public JsonNode modelMetrics() {
+        if (grpcClient != null && grpcEnabled) {
+            try {
+                return grpcClient.getModelMetrics(Duration.ofSeconds(10));
+            } catch (OliveGrpcClient.GrpcTransportUnavailableException ex) {
+                if (!grpcFallbackHttp) {
+                    throw analysisError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
+                }
+                LOG.warn("gRPC metrics unreachable ({}); falling back to HTTP REST", ex.getMessage());
+            }
+        }
         return requestAi(webClient.get().uri("/api/v1/model-metrics").retrieve()
                 .bodyToMono(JsonNode.class), Duration.ofSeconds(10));
+    }
+
+    public Map<String, Object> submitAsyncParcel(ParcelAnalysisRequest request) {
+        if (messagingService == null) {
+            throw analysisError(HttpStatus.SERVICE_UNAVAILABLE,
+                    "RabbitMQ messaging is disabled (set SPRING_PROFILES_ACTIVE=microservices or OLIVESMART_MESSAGING_ENABLED=true)",
+                    null);
+        }
+        return messagingService.submitSatelliteParcelAsync(request);
+    }
+
+    public Map<String, Object> getAsyncJob(String jobId) {
+        if (messagingService == null) {
+            throw analysisError(HttpStatus.SERVICE_UNAVAILABLE, "RabbitMQ messaging is disabled", null);
+        }
+        Map<String, Object> job = messagingService.getJobStatus(jobId);
+        if (job == null) {
+            throw analysisError(HttpStatus.NOT_FOUND, "Unknown async analysis job: " + jobId, null);
+        }
+        return job;
+    }
+
+    public Map<String, Object> transportStatus() {
+        Map<String, Object> status = new LinkedHashMap<>();
+        status.put("preferredParcelTransport", (grpcClient != null && grpcEnabled) ? "gRPC" : "HTTP_REST");
+        status.put("grpc", (grpcClient != null && grpcEnabled)
+                ? grpcClient.probeHealth()
+                : Map.of("enabled", false, "connected", false));
+        status.put("rabbitmq", messagingService != null
+                ? messagingService.probeHealth()
+                : Map.of("enabled", false, "connected", false));
+        Map<String, Object> httpInfo = new LinkedHashMap<>();
+        httpInfo.put("url", aiServiceUrl);
+        try {
+            JsonNode health = requestAi(webClient.get().uri("/health").retrieve().bodyToMono(JsonNode.class),
+                    Duration.ofSeconds(3));
+            httpInfo.put("connected", true);
+            httpInfo.put("health", health);
+        } catch (Exception ex) {
+            httpInfo.put("connected", false);
+            httpInfo.put("error", ex.getMessage());
+        }
+        status.put("http", httpInfo);
+        return status;
     }
 
     public ExperimentalTreeModel experimentalTreeModel() {

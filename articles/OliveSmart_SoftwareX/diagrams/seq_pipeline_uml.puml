@@ -1,0 +1,51 @@
+@startuml seq_pipeline_uml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam dpi 240
+skinparam defaultFontName "SansSerif"
+skinparam defaultFontSize 10
+skinparam ParticipantPadding 6
+skinparam BoxPadding 6
+skinparam maxMessageSize 210
+skinparam sequence {
+  ArrowColor #1E293B
+  LifeLineBorderColor #475569
+  ParticipantBorderColor #334155
+  ParticipantBackgroundColor #F8FAFC
+  BoxBorderColor #94A3B8
+  BoxBackgroundColor #F8FAFC
+}
+
+actor "Operator" as User
+participant "GeoAI UI\n(Node :3001)" as UI
+participant "Spring Gateway\n(:8080)" as GW
+participant "Python AI\n(:8000 / :50051)" as AI
+participant "Detection &\nHealth Stages" as Pipe
+database "SHA-256\nRegistry" as Reg
+
+== Scenario A: Satellite Polygon Inventory (Geodesic Esri/OSM Z19/Z18) ==
+User -> UI : Draw polygon S1..Sn on Leaflet map
+UI -> GW : POST /api/v1/parcelles/analyser (vertices, gsd)
+GW -> GW : Validate polygon & Geofence bounds
+GW -> AI : POST /api/v1/analyze-parcel
+AI -> Reg : Verify & fetch YOLO11s-Satellite (sat_A_otd)
+AI -> Pipe : Fetch/cache Z19 tiles (Z18 placeholder fallback)\nCanonical 0.125 m/px bicubic upsample + core-tiled 640px
+Pipe -> Pipe : Ray-cast polygon clip + Gray-World Z-ExG/GCC\nAssign ARBRE_INCERTAIN & SANTE_INCERTAINE
+Pipe --> AI : Numbered trees #1..#N + coverage audit
+AI --> GW : JSON ParcelAnalysisResponse
+GW -> GW : Enforce COMPLETE status & coverage integrity
+GW --> UI : Verified crowns, KPIs & SVG overlay
+
+== Scenario B: Moving UAV Video & Live Optical-Flow Tracking ==
+User -> UI : Select video / camera & trace ROI P1..P4
+loop Lockstep adaptive pacing (~4.8-5.7 FPS CPU evaluated; standard imgsz 416)
+  UI -> UI : Double-buffer snapCanvas capture (max 480px, JPEG 0.72)\nModulate playbackRate to match processing speed
+  UI -> AI : POST /api/v1/track-video-frame (REST) or StreamVideoTracking (gRPC)
+  AI -> Pipe : YOLO11s Kaggle V3 (imgsz 416/320, conf 0.35)\nGray-World non-sky mask + calcOpticalFlowPyrLK
+  Pipe -> Pipe : RANSAC estimateAffinePartial2D + IoU match\nUpdate cumulativeUniqueTrees & EMA health (alpha=0.35)
+  Pipe --> AI : Active tracks (T1..Tk), unique IDs, flags
+  AI --> UI : Track payload + inferenceTimeMs
+  UI -> UI : Blit snapCanvas + aligned boxes (0px desync)
+end
+
+@enduml

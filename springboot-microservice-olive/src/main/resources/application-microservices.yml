@@ -19,7 +19,9 @@ olivesmart:
       host: ${AI_SERVICE_GRPC_HOST:ai-engine}
       port: ${AI_SERVICE_GRPC_PORT:50051}
       enabled: ${AI_GRPC_ENABLED:true}
+      fallback-http: ${AI_GRPC_FALLBACK_HTTP:true}
   messaging:
+    enabled: ${OLIVESMART_MESSAGING_ENABLED:true}
     exchange: olive.analysis.exchange
     dlx: olive.dlx
     dlq: dlq.errors
@@ -27,7 +29,9 @@ olivesmart:
       satellite-parcel: olive.satellite.parcel
       drone-image: olive.drone.image
       drone-video: olive.drone.video
+      events: olive.analysis.completed
     queues:
       satellite-parcel: satellite.parcel.q
       drone-image: drone.image.q
       drone-video: drone.video.q
+      events: analysis.events.q

@@ -35,9 +35,19 @@ const API_ROUTES = new Map([
     ['/api/v1/experimental/olive-model', 'GET'],
     ['/api/v1/experimental/olive-detection', 'POST'],
     ['/api/v1/experimental/drone-v2-model', 'GET'],
-    ['/api/v1/experimental/drone-v2-detection', 'POST']
+    ['/api/v1/experimental/drone-v2-detection', 'POST'],
+    ['/api/v1/parcelles/analyser', 'POST'],
+    ['/api/v1/parcelles/analyser-async', 'POST'],
+    ['/api/v1/parcelles/metriques-modele', 'GET'],
+    ['/api/v1/parcelles/transport-status', 'GET']
 ]);
 const MAX_API_BYTES = 16 * 1024 * 1024;
+
+function resolveApiMethod(reqPath) {
+    if (API_ROUTES.has(reqPath)) return API_ROUTES.get(reqPath);
+    if (/^\/api\/v1\/parcelles\/jobs\/[A-Za-z0-9-]+$/.test(reqPath)) return 'GET';
+    return null;
+}
 
 function problem(res, status, detail) {
     if (res.destroyed || res.writableEnded) return;
@@ -50,7 +60,7 @@ function problem(res, status, detail) {
 }
 
 function proxyApi(req, res, reqPath, gateway, timeoutMs) {
-    const method = API_ROUTES.get(reqPath);
+    const method = resolveApiMethod(reqPath);
     if (!method) return problem(res, 404, 'Unknown API route');
     if (req.method !== method) {
         res.setHeader('Allow', method);

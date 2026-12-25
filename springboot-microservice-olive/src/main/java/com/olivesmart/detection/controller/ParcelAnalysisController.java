@@ -10,6 +10,9 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * Contrôleur REST pour l'analyse des parcelles oléicoles
  * Répond directement au clic "6 points tracés — Analyser avec YOLO"
@@ -29,6 +32,23 @@ public class ParcelAnalysisController {
     public ResponseEntity<ParcelAnalysisResponse> analyserParcelle(@RequestBody ParcelAnalysisRequest request) {
         ParcelAnalysisResponse response = detectionService.analyzeParcel(request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/analyser-async")
+    public ResponseEntity<Map<String, Object>> analyserParcelleAsync(@RequestBody ParcelAnalysisRequest request) {
+        Map<String, Object> job = new LinkedHashMap<>(detectionService.submitAsyncParcel(request));
+        job.put("pollUrl", "/api/v1/parcelles/jobs/" + job.get("jobId"));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(job);
+    }
+
+    @GetMapping("/jobs/{jobId}")
+    public ResponseEntity<Map<String, Object>> getJobStatus(@PathVariable String jobId) {
+        return ResponseEntity.ok(detectionService.getAsyncJob(jobId));
+    }
+
+    @GetMapping("/transport-status")
+    public ResponseEntity<Map<String, Object>> getTransportStatus() {
+        return ResponseEntity.ok(detectionService.transportStatus());
     }
 
     @PostMapping("/analyser-video")

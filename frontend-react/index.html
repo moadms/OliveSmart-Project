@@ -5571,6 +5571,17 @@
                 document.getElementById('aiServiceStatus').textContent =
                     'Poids drone : ' + (modelAvailability.drone ? 'vérifiés' : 'indisponibles') +
                     ' · satellite : ' + (modelAvailability.satellite ? 'vérifiés' : 'indisponibles');
+                try {
+                    const trRes = await fetch('/api/v1/parcelles/transport-status', { signal: AbortSignal.timeout(4000) });
+                    if (trRes.ok) {
+                        const tr = await trRes.json();
+                        if (tr && tr.grpc && tr.rabbitmq) {
+                            const grpcLabel = tr.grpc.connected ? 'gRPC :50051 OK' : 'gRPC off';
+                            const mqLabel = tr.rabbitmq.connected ? 'RabbitMQ :5672 OK' : 'RabbitMQ off';
+                            document.getElementById('aiServiceStatus').textContent += ' · ' + grpcLabel + ' · ' + mqLabel;
+                        }
+                    }
+                } catch (_ignored) {}
             } catch (error) {
                 modelAvailability = { satellite: null, drone: null };
                 output.textContent = 'Metriques indisponibles : ' + error.message;
@@ -5616,8 +5627,8 @@
             let analysisError = 'Les services IA sont indisponibles.';
 
             try {
-                // Essai 1 : Microservice Spring Boot :8080 (avec relais vers l'IA)
-                responsePayload = await requestAI('http://localhost:8080/api/v1/parcelles/analyser', {
+                // Essai 1 : Passerelle Spring Boot (via proxy /api -> gRPC :50051 + événement RabbitMQ)
+                responsePayload = await requestAI('/api/v1/parcelles/analyser', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

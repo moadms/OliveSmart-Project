@@ -1,0 +1,31 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName DejaVu Sans
+skinparam roundcorner 12
+skinparam ActivityBorderColor #334155
+skinparam ActivityBackgroundColor #F8FAFC
+skinparam ArrowColor #0F172A
+
+title Automated GitHub-to-Jenkins CI/CD Verification & Deployment Flow
+
+start
+:Developer pushes commit to GitHub\n(branches main / feature branches; triggers githubPush());
+:Ngrok Webhook Relay -> Jenkins JCasC\n(olivesmart-ngrok-webhook :4040 -> :8081/github-webhook/ | casc.yaml);
+
+fork
+  :Stage A: Node UI Tests\nnode --test (14 tests pass);
+fork again
+  :Stage B: Python AI Tests\nunittest discover (86 tests pass);
+fork again
+  :Stage C: Spring Boot Tests\nmvn -B test package (17 JUnit pass);
+end fork
+
+if (All 117 automated unit & integration tests pass?) then (yes)
+  :Contract & Compose Stack Validation\ndocker compose config -q + verify proto, ngrok.yml, casc.yaml\narchiveArtifacts (*.jar, *.proto);
+  :Build Docker Images & Deploy Microservices (branch 'main')\ndocker compose up -d --remove-orphans\n(rabbitmq, ai-engine, ai-worker, springboot-gateway, frontend-ui);
+  stop
+else (no)
+  :Abort Build & Alert Commit Author\nKeep prior live artifacts;
+  stop
+endif
+@enduml

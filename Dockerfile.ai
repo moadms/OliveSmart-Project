@@ -13,9 +13,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt grpcio grpcio-tools pika
 
-COPY ai_engine_server.py detect_any_polygon.py drone_media_analyzer.py \
-     experimental_drone_v2_detector.py experimental_olive_detector.py \
+COPY ai_engine_server.py ai_payload_utils.py detect_any_polygon.py \
+     drone_media_analyzer.py experimental_olive_detector.py \
      experimental_tree_detector.py model_registry.py \
+     satellite_coverage.py satellite_inference.py \
      grpc_ai_service.py rabbitmq_worker.py ./
 COPY proto/ ./proto/
 COPY models/ ./models/

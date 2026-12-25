@@ -1,0 +1,66 @@
+@startuml arch_olivesmart_uml
+!pragma layout smetana
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam dpi 240
+skinparam defaultFontName "SansSerif"
+skinparam defaultFontSize 10
+skinparam roundcorner 6
+skinparam packageStyle rectangle
+skinparam ArrowColor #1E293B
+skinparam ArrowThickness 1.2
+skinparam nodesep 25
+skinparam ranksep 32
+
+package "Presentation Layer (Clients)" as Clients #F1F5F9 {
+  component "Web GeoAI SPA & Static Proxy\nNode.js (frontend-react/server.js :3001/:3000)\nLeaflet Map, ROI Editor, Double-Buffer Video\nLanding Promo Stream (HTTP Range 206)" as WebUI #E0F2FE
+  component "CLI Verification & Eval Suite\nverify_all_e2e.py | evaluation/\nAutomated Benchmark Runners" as CliTools #E0F2FE
+}
+
+package "CI/CD Automation (olivesmart-cicd-net)" as CicdNet #FDF2F8 {
+  component "GitHub\n(main / last-commites)" as GitHub #FCE7F3
+  component "Ngrok Webhook\n(:4040 -> :8081)" as Ngrok #FCE7F3
+  component "Jenkins Controller\n(:8081, JCasC)\nNode(14)+Py(85)+JUnit(14)" as Jenkins #FCE7F3
+}
+
+package "Docker Network: olivesmart-net (5 Application Containers)" as DockerNet #F8FAFC {
+  component "Spring Boot 3.2 API Gateway\n(:8080, Java 17/21, WebFlux WebClient)\nGeofence Validation & Response Guard\n/api/v1/parcelles/* & /experimental/*" as Gateway #D1FAE5
+
+  queue "RabbitMQ 3.13 Broker (:5672 / :15672)\nExchange: olive.analysis.exchange\nsatellite.parcel.q | drone.image.q\ndrone.video.q -> olive.dlx (dlq.errors)" as Rabbit #FFEDD5
+
+  package "AI Inference Engine & Pipelines (ai-engine :8000 / :50051)" as AiPkg #EFF6FF {
+    component "REST Server\n(:8000, ai_engine_server.py)\nCPU Warmup & Thread Guard" as RestAI #DBEAFE
+    component "Async AI Worker\n(olivesmart-ai-worker)\nrabbitmq_worker.py (prefetch=1)" as Worker #FEF3C7
+    component "gRPC Binary Streamer\n(:50051, HTTP/2 Protobuf)\ngrpc_ai_service.py" as GrpcAI #DBEAFE
+
+    component "Satellite Pipeline\ndetect_any_polygon.py\nYOLO11s Kaggle (sat_A_otd)\nZ19/Z18 Canonical GSD + Core-Tiled 640px" as SatPipe #E0E7FF
+    component "Drone & Health Pipeline\ndrone_media_analyzer.py\nYOLO11s Kaggle V3 (1440px | 416px video)\nGray-World + Dual Uncertainty + RANSAC" as DronePipe #E0E7FF
+  }
+
+  database "Model Registry & Tile Cache\nmodel_registry.py (SHA-256 .pt)\nmodels/config.json | metrics.json\ntile_cache/ (Z19/Z18)" as Registry #FEF9C3
+}
+
+WebUI --> Gateway : "HTTP/REST JSON\n(Satellite & Metrics)"
+WebUI --> RestAI : "HTTP/REST JSON\n(Drone Image & Video)"
+CliTools --> Gateway : "HTTP/REST"
+CliTools --> RestAI : "HTTP/REST"
+
+Gateway --> RestAI : "WebClient HTTP (:8000)"
+Gateway ..> GrpcAI : "gRPC (:50051)"
+Gateway ..> Rabbit : "AMQP Publish"
+Rabbit --> Worker : "Consume Queues"
+
+RestAI --> SatPipe
+RestAI --> DronePipe
+GrpcAI --> DronePipe
+Worker --> SatPipe
+Worker --> DronePipe
+
+SatPipe --> Registry : "SHA-256 Load"
+DronePipe --> Registry : "SHA-256 Load"
+
+GitHub --> Ngrok : "Push Event"
+Ngrok --> Jenkins : "Trigger"
+Jenkins ..> DockerNet : "Test & Build"
+
+@enduml

@@ -1,0 +1,778 @@
+\documentclass[final,5p,times,twocolumn]{elsarticle}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{dblfloatfix}
+\usepackage{flushend}
+\usepackage[hidelinks]{hyperref}
+
+\journal{SoftwareX}
+
+\definecolor{codebg}{rgb}{0.96,0.97,0.98}
+\definecolor{codekw}{rgb}{0.08,0.32,0.62}
+\definecolor{codestr}{rgb}{0.55,0.12,0.18}
+\definecolor{codecmt}{rgb}{0.32,0.45,0.34}
+
+\lstset{
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\scriptsize,
+    breaklines=true,
+    frame=single,
+    rulecolor=\color{gray!35},
+    keywordstyle=\color{codekw}\bfseries,
+    stringstyle=\color{codestr},
+    commentstyle=\color{codecmt}\itshape,
+    showstringspaces=false,
+    tabsize=2,
+    aboveskip=5pt,
+    belowskip=5pt,
+    columns=flexible
+}
+
+\hyphenation{Open-Aerial-Map Gray-World Olive-Smart Spring-Boot Proto-buf Rabbit-MQ}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{OliveSmart: A Polyglot GeoAI Microservices Platform for Multi-Scale Olive Tree Inventory, Canopy Health Proxies, and Optical-Flow UAV Tracking}
+
+\author[fn1]{Moad Moussaoui\corref{cor1}}
+\ead{moussaoui9881@gmail.com}
+
+\author[fn1]{Noussaire Benassou}
+\ead{noussaire.benassou@emsi-edu.ma}
+
+\author[fn1]{Ibrahim Aboud}
+\ead{ibrahim.aboud@emsi-edu.ma}
+
+\author[fn1]{Mohamed Lachgar}
+\ead{m.lachgar@uca.ac.ma}
+
+\affiliation[fn1]{organization={ERIS Team, Department of Computer and Network Engineering (IIR), Moroccan School of Engineering Sciences (EMSI)},
+            city={Marrakesh},
+            country={Morocco}}
+
+\cortext[cor1]{Corresponding author.}
+
+\begin{abstract}
+Automating tree-level inventory and vigor monitoring across Mediterranean olive orchards remains difficult to operationalize across heterogeneous satellite and unmanned aerial vehicle (UAV) sensors due to extreme resolution gaps, cross-site domain collapse masked by leaky tile splits, false positives over non-orchard surfaces, sensor color drift biasing RGB vegetation indices, and temporal double counting in panning UAV videos. We present \textbf{OliveSmart} (v3.1), a containerized GeoAI microservices platform uniting a Node.js/Leaflet interactive web client, a Spring Boot 3.2.4 Java 21 gateway (\texttt{OliveDetectionService}), a dual-protocol Python 3.14 YOLO11s AI engine serving REST (\texttt{:8000}) and binary HTTP/2 gRPC (\texttt{:50051}), a RabbitMQ 3.13 asynchronous broker (\texttt{olive.analysis.exchange}) with durable dead-letter recovery, and a Jenkins/Ngrok CI/CD quality gate verified by 117 automated tests. Rather than exposing unvalidated monolithic checkpoints, OliveSmart enforces cryptographic SHA-256 weight locking across two sensor-routed Kaggle models: \texttt{Kaggle Drone V3} (YOLO11s, 9.4~M parameters), trained on 4,734 anti-leakage tiles combining flight-disjoint ICAERUS OTD, 10~m-buffered Mekn\`es RTK imagery, and synthetic oblique/motion-blur crops; and Zero-Esri \texttt{Kaggle Satellite (sat\_A\_otd)}, trained exclusively on 2,698 optically degraded drone tiles (337,025 crowns, zero Esri training pixels) with canonical $0.125$~m/px bicubic upsampling and Zoom-19/Zoom-18 fallback. All detections pair Gray-World relative ExG/GCC/VARI spectral proxies (\texttt{get\_health\_model()=None} diagnostic safety lock) with dual uncertainty flags (\texttt{ARBRE\_INCERTAIN}, \texttt{SANTE\_INCERTAINE}) and Lucas--Kanade + RANSAC optical-flow tracking. On a stratified 5-fold scene-disjoint benchmark (140 scenes, 10,924 crowns), the YOLO11s detector attains $84.78 \pm 1.52\%$ F1 and $85.23 \pm 1.57\%$ AP50 (vs.\ $74.06\%$ for Faster R-CNN), while contrast gating eliminates all false positives across tarmac and water negative zones ($0$ vs.\ $1,299$ unconstrained detections). On current Kaggle evaluations, \texttt{Drone V3} resolves prior cross-site collapse ($3.49\%$ F1) to reach $95.44\%$ AP50 ($88.57\%$ F1, $0$~negative FP) on Mekn\`es 1440-px tiles, $95.98\%$ AP50 ($92.61\%$ F1) on 183 simulated video frames, and $85.98\%$ AP50 ($81.06\%$ F1) on 572 disjoint OTD test scenes, while transparently reporting a $1.67\%$ AP50 limit on 7-channel SPADE OC2 holdout crops. Zero-Esri \texttt{sat\_A\_otd} reaches $86.37\%$ F1 ($\mathrm{AP}_c=75.61\%$) on real Esri Z18 Mekn\`es validation and $69.09\%$ on disjoint test while halving far-field noise relative to DoG ($21.84$ vs.\ $42.13$~FP/ha). Optical-flow tracking retains $95$--$137$ unique trees across $1.6$--$8.0$~FPS ($75.7\%$--$93.0\%$ duplicate suppression), CPU warmup cuts steady HTTP video latency to $180.4$--$213.5$~ms ($4.8$--$5.7$~FPS), and all 117/117 unit/integration checks pass.
+\end{abstract}
+
+\begin{keyword}
+Olive tree inventory \sep GeoAI microservices \sep YOLO11 \sep gRPC \& RabbitMQ \sep Anti-leakage validation \sep Sim-to-real satellite transfer \sep Optical-flow tracking
+\end{keyword}
+
+\end{frontmatter}
+
+% =========================================================================
+% MANDATORY SOFTWAREX METADATA TABLE (ON PAGE 1)
+% =========================================================================
+\section*{Metadata}
+\label{sec:metadata}
+Table~\ref{tab:metadata} reports the archival metadata of the OliveSmart platform release.
+
+\begin{table}[!htbp]
+\caption{Code metadata (mandatory).}
+\label{tab:metadata}
+\centering
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}p{2.35cm}X@{}}
+\toprule
+Nr. & Code metadata description & Metadata \\
+\midrule
+C1 & Current code version & v3.1.0 (branch \texttt{main}, commit \texttt{5f92557}) \\
+C2 & Permanent link to repository & \url{https://github.com/moadms/OliveSmart-Project} \\
+C3 & Permanent link to Reproducible Capsule & N/A (Kaggle GPU notebooks provided under \texttt{notebooks/}) \\
+C4 & Legal Code License & Academic open-source release (Ultralytics YOLO11 dependency under AGPL-3.0; CC BY 4.0 datasets) \\
+C5 & Code versioning system used & Git + Jenkins JCasC webhooks via Ngrok \\
+C6 & Software languages, tools, and services & Python 3.14, Java 21, Spring Boot 3.2.4, Node.js, Leaflet, PyTorch, Ultralytics YOLO11s, OpenCV, gRPC/Protobuf v3, RabbitMQ 3.13, Docker Compose \\
+C7 & Compilation \& runtime dependencies & Docker \& Docker Compose, JDK 17/21 + Maven, Python 3.11+, Node.js 18+ (CPU inference; Tesla T4 GPU for Kaggle training) \\
+C8 & Developer manual / docs & \url{https://github.com/moadms/OliveSmart-Project/blob/main/README.md} \\
+C9 & Support email for questions & \texttt{moussaoui9881@gmail.com} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+% SECTION 1: MOTIVATION AND SIGNIFICANCE
+% =========================================================================
+\section{Motivation and significance}
+\label{sec:motivation}
+
+Across semi-arid Mediterranean production zones such as Morocco's Haouz plain (Marrakesh) and Sa\"iss plateau (Mekn\`es), olive orchards (\textit{Olea europaea} L.) span hundreds of thousands of hectares where ground-based tree-by-tree censuses are labor-intensive and rapidly outdated. Generating spatially indexed canopy inventories alongside early vigor indicators from accessible satellite basemaps and unmanned aerial vehicle (UAV) surveys equips cooperatives, hydrologists, and agronomists with actionable field intelligence~\cite{alshammari2022,demissie2025}. Yet translating isolated computer-vision notebooks into trustworthy production software exposes five tightly coupled research and software-engineering challenges.
+
+\textbf{(1) Multi-sensor scale divergence:} An olive canopy (2--8~m diameter) occupies only 6--16~px on Esri World Imagery Zoom-18 tiles ($\approx 0.50$~m/px) and 10--24~px on Zoom-19 tiles ($\approx 0.25$~m/px), yet spans 80--300~px in $5472\times 3648$-px DJI Phantom 4 RTK orthophotos. Naive transfer of 640-px single-site UAV detectors across altitude regimes collapses catastrophically—yielding $3.49\%$ F1 when applying unadapted OTD checkpoints directly onto Mekn\`es RTK imagery~\cite{alshammari2022,akyon2022}.
+
+\textbf{(2) Spatial leakage hiding domain overfitting:} Splitting overlapping orchard crops randomly across train and test subsets lets correlated foliage and soil signatures leak between splits, producing deceptively high validation metrics~\cite{roberts2017,valavi2019}. In our cross-site audit, a detector achieving $98.54\%$ AP50 on its native UAV split fell to $2.77\%$ AP50 ($-6.95$ trees/tile count bias) on an unseen Moroccan farm, confirming that flight-disjoint and buffered geospatial holdouts are mandatory prior to deployment.
+
+\textbf{(3) Silent checkpoint drift and non-orchard hallucinations:} Without cryptographic binding between weights, inference policies, and model cards, web backends risk silently serving stale weights or emitting synthetic mock trees on startup failures. Similarly, unconstrained brightness-peak recovery generates hundreds of false detections across uniform asphalt, reservoirs, and bare desert soils.
+
+\textbf{(4) Chromatic bias and uncalibrated health proxies:} Illumination shifts distort raw RGB vegetation indices such as Excess Green ($\mathrm{ExG}$)~\cite{woebbecke1995}. Compounding this issue, neural classifiers tend to be overconfident~\cite{guo2017}: deploying laboratory leaf-disease networks onto nadir aerial crowns risks presenting noisy color variations as validated pathology diagnoses. Borderline cases require explicit uncertainty flags and strict proxy disclaimers.
+
+\textbf{(5) Panning drift and serialization latency in UAV videos:} Summing per-frame counts during drone traversal scales totals linearly with flight duration, while standard Kalman trackers such as BoT-SORT~\cite{aharon2022} drop identities under $1.6$--$3.0$~FPS CPU sampling gaps. Furthermore, JSON/Base64 HTTP payloads introduce $+33\%$ encoding overhead during multi-service image/video exchange unless backed by binary gRPC streams and asynchronous message queues~\cite{newman2015,richardson2018}.
+
+\textbf{OliveSmart} addresses these five gaps through four integrated contributions:
+\begin{enumerate}
+    \item \textbf{Hybrid polyglot microservices runtime:} A five-container Docker architecture (\texttt{olivesmart-net}) coupling a two-column GeoAI Node.js portal, a Spring Boot 3.2.4 / Java 21 orchestration gateway (\texttt{OliveDetectionService}), synchronous HTTP/2 binary gRPC (\texttt{proto/olive\_inference.proto}) with automatic HTTP/1.1 fallback, a RabbitMQ 3.13 broker with durable dead-letter exchange (\texttt{olive.dlx} $\rightarrow$ \texttt{dlq.errors}), and Python 3.14 YOLO11s inference workers.
+    \item \textbf{Anti-leakage Kaggle Drone V3 and Zero-Esri Satellite detectors:} Production YOLO11s weights pinned by SHA-256 checksums, uniting flight-disjoint ICAERUS OTD, 10~m-buffered Mekn\`es RTK tiles, synthetic oblique/video crops (\texttt{Kaggle Drone V3}), and Zero-Esri simulated-to-satellite transfer (\texttt{sat\_A\_otd}) via canonical $0.125$~m/px upsampling.
+    \item \textbf{Gray-World Z-score proxies, dual uncertainty flags, and RANSAC lockstep tracking:} Non-sky Gray-World calibration~\cite{buchsbaum1980} feeding parcel-relative proxies (enforcing \texttt{get\_health\_model()=None}), dual \texttt{ARBRE\_INCERTAIN} / \texttt{SANTE\_INCERTAINE} flags, Lucas--Kanade + RANSAC partial-2D camera compensation~\cite{lucas1981,fischler1981}, EMA smoothing ($\alpha=0.35$), CPU warmup, and zero-desync browser frame locking.
+    \item \textbf{Reproducible CI/CD governance and exhaustive auditing:} Automated GitHub--Ngrok--Jenkins verification executing 117 tests (14 Node + 86 Python + 17 Spring JUnit), paired with rigorous 5-fold spatial cross-validation ($N=140$ scenes), Wilcoxon specialization tests, 15-parcel negative gating audits ($16.82$~ha), and explicit out-of-domain failure boundaries on \texttt{SPADE OC2}.
+\end{enumerate}
+
+% =========================================================================
+% SECTION 2: SOFTWARE DESCRIPTION
+% =========================================================================
+\section{Software description}
+\label{sec:software}
+
+OliveSmart is engineered for dual accessibility: intensive multi-site model training runs reproducibly on cloud Kaggle Tesla T4 GPUs via self-contained scripts in \texttt{notebooks/}, whereas operational serving runs cleanly on standard CPU workstations or Docker hosts with low resident memory and deterministic startup warmup.
+
+\subsection{Software architecture}
+\label{subsec:architecture}
+
+\subsubsection{Hybrid microservices and transport design}
+\label{subsubsec:microservices}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/arch_olivesmart_v3_services.png}
+\caption{Hybrid polyglot microservices architecture of OliveSmart v3.1 across five horizontal service zones: (1) Node.js/Leaflet GeoAI Portal, (2) Spring Boot 3.2.4 Gateway with geofencing and fail-closed contracts, (3) Transport \& AMQP Plane uniting HTTP/2 gRPC (\texttt{:50051}), HTTP/1.1 REST fallback (\texttt{:8000}), and RabbitMQ 3.13 queues/DLX (\texttt{:5672}), (4) Python AI Engine and \texttt{rabbitmq\_worker.py}, and (5) SHA-256 Registry \& Esri LRU tile cache, underpinned by Jenkins/Ngrok CI/CD governance (117 automated checks).}
+\label{fig:arch_uml}
+\end{figure*}
+
+Figure~\ref{fig:arch_uml} presents the end-to-end horizontal microservices topology deployed over the \texttt{olivesmart-net} Docker bridge network, while Table~\ref{tab:microservices} details each unit's port bindings, transport role, and fault-isolation contract. Rather than forcing every payload through a single blocking HTTP bottleneck, OliveSmart separates synchronous low-latency control, binary RPC, and heavy asynchronous job queues:
+
+\begin{itemize}
+    \item \textbf{Tier 1 -- Edge \& GeoAI UI (\texttt{frontend-ui}, \texttt{:3000}/\texttt{:3001}):} Served by \texttt{frontend-react/server.js}, providing a two-column dashboard (left control sidebar, full-height interactive map/canvas on right), HTTP~206 range-streamed onboarding video, Leaflet geodesic polygon drawing (6 vertices), curated dataset pickers, and an allowlisted reverse proxy exposing \texttt{/api/v1/parcelles/*} and \texttt{/api/v1/experimental/*} to Spring without leaking browser credentials. High-frequency video lockstep frames can target \texttt{:8000} directly on localhost or stream over gRPC.
+    \item \textbf{Tier 2 -- Spring Boot Gateway (\texttt{springboot-gateway}, \texttt{:8080}/\texttt{:8082}):} Built on Java 21 and Spring Boot 3.2.4 WebFlux. \texttt{OliveDetectionService} routes synchronous satellite parcel inventory and model-metrics queries preferentially to \texttt{OliveGrpcClient} over HTTP/2 (\texttt{:50051}) using Netty (\texttt{maxInboundMessageSize} $32$~MiB, 110~s deadline) when \texttt{olivesmart.ai.grpc.enabled=true}, falling back seamlessly to \texttt{WebClient} HTTP/1.1 (\texttt{:8000}) if gRPC is disabled or unreachable. After enforcing strict \texttt{COMPLETE} status and non-null \texttt{model}/\texttt{coverage} fields, it emits audit events onto RabbitMQ (\texttt{olive.analysis.completed}). \texttt{OliveMessagingService} exposes asynchronous parcel submission (\texttt{/analyser-async}) backed by AMQP RPC correlation IDs and an in-memory bounded job tracker (\texttt{MAX\_TRACKED\_JOBS=50}).
+    \item \textbf{Tier 3 -- Polyglot Transport \& RabbitMQ Broker (\texttt{:50051}, \texttt{:5672}/\texttt{:15672}):} Defines four Protobuf RPCs in \texttt{proto/olive\_inference.proto} alongside RabbitMQ 3.13 Management (\texttt{DirectExchange} \texttt{olive.analysis.exchange}) routing \texttt{olive.satellite.parcel} $\rightarrow$ \texttt{satellite.parcel.q}, \texttt{olive.drone.image} $\rightarrow$ \texttt{drone.image.q}, \texttt{olive.drone.video} $\rightarrow$ \texttt{drone.video.q}, and domain events $\rightarrow$ \texttt{analysis.events.q}. Any poison or failing message routes automatically via \texttt{x-dead-letter-exchange} \texttt{olive.dlx} into durable \texttt{dlq.errors}.
+    \item \textbf{Tier 4 \& Tier 5 -- Python AI Engine, Workers \& SHA-256 Registry (\texttt{:8000}, \texttt{:50051}):} \texttt{ai\_engine\_server.py} hosts multi-threaded HTTP inference alongside \texttt{grpc\_ai\_service.py} (\texttt{OliveInferenceServicer}), while \texttt{rabbitmq\_worker.py} consumes queued tasks strictly sequentially (\texttt{prefetch\_count=1}). Both call shared domain pipelines (\texttt{detect\_any\_polygon.py}, \texttt{drone\_media\_analyzer.py}) guarded by \texttt{model\_registry.py}, which validates file sizes, mtimes, JSON card structure, single-class integrity (\texttt{["Olive\_Tree"]}), and full SHA-256 weight digests on every load—raising HTTP~503 / gRPC \texttt{UNAVAILABLE} rather than loading unverified weights. Experimental single-site lanes (\texttt{/api/v1/experimental/*}) remain strictly isolated from production traffic.
+\end{itemize}
+
+\begin{table}[!htbp]
+\caption{Active OliveSmart microservices, ports, contracts, and reliability guards.}
+\label{tab:microservices}
+\centering
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}p{2.25cm}p{1.45cm}X@{}}
+\toprule
+Service / Module & Protocol / Port & Core Responsibility \& Guardrails \\
+\midrule
+\texttt{frontend-ui} (\texttt{server.js}) & HTTP \texttt{:3000} (\texttt{:3001} dev) & Two-column GeoAI SPA, Leaflet polygon UI, allowlisted Spring proxy, 16~MiB upload cap, 14 Node tests \\
+\texttt{springboot-gateway} (Java 21) & HTTP \texttt{:8080} (\texttt{:8082} dev) & REST API gateway, \texttt{OliveGrpcClient}, \texttt{OliveMessagingService}, \texttt{COMPLETE} contract gate, 17 JUnit tests \\
+\texttt{ai-engine} (Python 3.14) & REST \texttt{:8000}, gRPC \texttt{:50051} & Sensor-routed YOLO11s inference, Protobuf servicer, Z19/Z18 fetcher, PyrLK+RANSAC tracker, 86 Python tests \\
+\texttt{rabbitmq} + \texttt{ai-worker} & AMQP \texttt{:5672}, UI \texttt{:15672} & Direct exchange \texttt{olive.analysis.exchange}, 4 durable queues, \texttt{dlq.errors} DLX, \texttt{prefetch=1} worker \\
+\texttt{model\_registry} \& Cache & Local I/O + ArcGIS & Fail-closed SHA-256 pinning (\texttt{config.json}), Z19$\rightarrow$Z18 placeholder fallback, 256$\times$256 JPEG LRU cache \\
+\texttt{jenkins} + \texttt{ngrok} & HTTP \texttt{:8081}, Tun.\ \texttt{:4040} & Automated push webhook running 117 tests, Compose schema checks, and rolling container builds \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Runtime execution flow and CI/CD automation}
+\label{subsubsec:workflow_cicd}
+
+Figure~\ref{fig:seq_uml} traces the end-to-end execution paths for both primary operational modes (Satellite Geodesic Inventory via Spring gRPC/REST and Moving UAV Video Lockstep Tracking), while Figure~\ref{fig:cicd_uml} details the automated Jenkins Configuration-as-Code (JCasC) pipeline wired via \texttt{Jenkinsfile} and \texttt{ngrok/ngrok.yml}. Every Git commit triggers webhook execution of Stage~A (14 Node tests), Stage~B (86 Python tests covering REST, gRPC Protobuf serialization, RabbitMQ topology/DLX routing, and SHA-256 rejection), and Stage~C (17 Spring Boot JUnit tests covering controller validation and live transport fallback), followed by Compose syntax, \texttt{.proto}, \texttt{ngrok.yml}, and \texttt{casc.yaml} contract checks before container assembly.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/seq_pipeline_uml.png}
+\caption{Sequence diagram of OliveSmart operational workflows: (Scenario~A) Geodesic Esri Z19/Z18 polygon inventory through Spring Boot and Python core-tiled upsampling, and (Scenario~B) moving UAV video tracking pairing double-buffered browser canvas lockstep capture with pyramidal Lucas--Kanade + RANSAC camera motion compensation.}
+\label{fig:seq_uml}
+\end{figure*}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/cicd_pipeline_uml.png}
+\caption{Automated GitHub--Ngrok--Jenkins CI/CD quality gate validating all 117 tests (14 Node, 86 Python, 17 Spring JUnit) and Docker Compose/Protobuf contracts prior to microservice rollout.}
+\label{fig:cicd_uml}
+\end{figure}
+
+% =========================================================================
+% SUBSECTION 2.2: DATASETS, ANTI-LEAKAGE & PREPROCESSING
+% =========================================================================
+\subsection{Datasets, anti-leakage partitioning, and preprocessing}
+\label{subsec:datasets}
+
+Accurate remote-sensing deployment requires separating multi-fold research validation from Kaggle production generalization corpora while strictly preventing tile overlap leakage across partitions~\cite{roberts2017,valavi2019}. Table~\ref{tab:datasets_master} documents all nine datasets, negative stress zones, and external holdouts curated and audited within OliveSmart.
+
+\begin{table*}[!t]
+\caption{Complete inventory of OliveSmart benchmark, Kaggle production, pathology calibration, negative stress, and external holdout datasets.}
+\label{tab:datasets_master}
+\centering
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}p{2.85cm}p{3.35cm}p{3.35cm}p{2.9cm}X@{}}
+\toprule
+Dataset / Corpus & Source, Sensor \& GSD & Anti-Leakage Split Protocol & Verified Volume & Scientific \& Operational Role \\
+\midrule
+Spatial 5-Fold Orchard Benchmark & Aerial/UAV (incl.\ OAM-TCD 2048px @ $0.10$~m/px) + 25 Esri Z19 tiles ($0.25$~m/px) & Scene-disjoint stratified 5-fold CV prior to tiling (\texttt{seed=42}; 23 UAV + 5 Z19 = 28 scenes/fold) & 140 scenes; 10,924 crowns (9,662 UAV + 1,262 Z19); $416\times 416$ tiles, stride 312 & Architecture benchmarking (Faster R-CNN, YOLOv8n, YOLO11s), paired tests \& SAHI ablations \\
+Non-Orchard Negative Stress Set & Geo-located Z19 negative tiles across 5 surface classes (Morocco) & Disjoint negative parcels never seen during positive orchard detector training & 15 parcels spanning $16.82$~ha (Bare Soil $2.98$, Water $2.90$, Industrial $3.17$, Tarmac $4.27$, Rooftops $3.50$~ha) & Quantifies false-positive rejection under unconstrained vs.\ 3-gate peak filtering \\
+ICAERUS / OTD UAV Corpus~\cite{icaerus2024} & Multi-flight Mediterranean UAV imagery (Zenodo 13121962, CC BY 4.0) & Grouped strictly by inferred DJI flight ID (\texttt{split\_otd\_by\_flight}, \texttt{seed=42}) into train/val/test & 1,925 scenes total $\rightarrow$ 924 train / 429 val (6,407 crowns) / 572 disjoint test (4,641 crowns) & Core multi-site UAV backbone \& disjoint held-out UAV generalization evaluation \\
+Mekn\`es RTK (\texttt{OliveTreeCrownsDb v3})~\cite{hnida2024} & 46 full DJI Phantom 4 RTK photos ($5472\times 3648$~px; SHA-256 verified, Mendeley v3) & Geospatial footprint buffer ($\ge 10$~m): 15 train / 3 val (\texttt{DJI\_0384..0386}) / 28 overlapping excluded & 6,373 total crowns; 2,057 train (2,055 multi-window tiles) / 359 val (45 tiles @ $1440$~px) & Moroccan high-density canopy domain adaptation; source for V1, V2 \& V3 \\
+Drone V3 Synthetic Oblique \& Video Crops & Synthesized strictly from training partition (\texttt{olive\_drone\_v3.py}, \texttt{seed=42}) & Zero synthetic augmentation in val/test; 183 sim.\ frames built solely from 3 Mekn\`es val photos & 1,754 train-only aug.\ tiles ($30\%$ warp, $35$--$45\%$ blur/JPEG, $35\%$ zoom) + 183 sim.\ val frames (1,209 crowns) & Hardens \texttt{Drone V3} against gimbal pitch ($0.18$), motion blur ($5$--$11$~px) \& zoom scaling \\
+Zero-Esri Simulated Satellite (\texttt{sat\_A\_otd}) & Degraded OTD drone scenes (496 scenes / 1,719 source imgs, median crown $181.7$~px) & Strict zero-Esri rule: 0 web tiles in train/val; downscaled to 4--32~px then upsampled $\times 2$--$\times 5$ & 2,698 train tiles ($337,025$ boxes, stride 512) + 84 sim.\ val tiles ($10,308$ boxes, 17 scenes) & Trains \texttt{sat\_A\_otd} toward canonical $0.125$~m/px without proprietary basemap overfitting \\
+Real Esri Z18 Mekn\`es Evaluation Zones & Esri World Imagery Z18 ($0.4957$~m/px), RTK 2021 labels transferred by registration & Spatially separate farm zones (Esri validation vs.\ spatially disjoint Esri test; 40-px cells) & Val: 228 trees ($1.128$~ha, 19 cells); Disjoint Test: 248 trees ($1.282$~ha, 22 cells) & Real-world sim-to-satellite checkpoint selection ($\mathrm{conf}=0.01$, $\times 3$) \& DoG comparison \\
+\texttt{SPADE OC2} External Holdout~\cite{spade2024} & Multi-channel 7-band UAV orthomosaic tiles (Zenodo 21510492, CC BY 4.0) & Frozen completely outside training \& validation selection & 19 annotated tiles containing 482 publisher \texttt{"plant"} polygons & Honest cross-crop / spectral generalization boundary audit ($1.67\%$ AP50) \\
+Field Leaf Pathology \& Drought Calibration & Argon-Bilig field leaf corpus + Fold 4--5 aerial crowns + El Yamani / OLEA-PRED drought data~\cite{elyamani2023} & Field-level class separation vs.\ unseen Fold 4--5 aerial crown crops for consistency testing & 3,447 field leaf images (\textit{Healthy}, \textit{Aceria oleae}, peacock spot) + 4,604 unseen aerial crowns & Benchmarks Gray-World ExG/GCC agreement vs.\ Stage-2 \texttt{YOLO11s-cls} proxy (disabled in prod) \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Four preprocessing rules govern data integrity across training and inference:
+\begin{enumerate}
+    \item \textbf{Flight-disjoint \& spatial-buffer partitioning:} Before any sliding-window cut, \texttt{split\_otd\_by\_flight()} parses DJI flight prefixes via \texttt{infer\_flights()} so zero consecutive frames cross train/val/test boundaries. On \texttt{OliveTreeCrownsDb v3} (46 photos spanning one Mekn\`es grove), RTK footprints separated into 15 train images and 3 validation scenes (\texttt{DJI\_0384}, \texttt{DJI\_0385}, \texttt{DJI\_0386}), discarding all 28 intermediate overlapping photos within a $10$~m spatial buffer.
+    \item \textbf{Multi-altitude tiling \& train-only camera degradations (\texttt{olive\_drone\_v3.py}):} Training extracts overlapping tiles ($20\%$ overlap) across five window sizes ($640, 960, 1440, 2240, 3240$~px) rescaled to $\mathrm{imgsz}=640$, retaining boxes with visibility $\ge 0.45$ and span $\ge 4.0$~px. Training samples stochastically undergo keystone gimbal-pitch perspective warping ($\mathrm{tilt}=0.18$, $p=0.30$), directional motion blur ($k\in\{5,7,9,11\}$, angle $\pm 40^\circ$) with Gaussian blur ($\sigma\in[0.5,1.4]$) and JPEG compression ($Q\in[38,72]$), and close-up canopy zooms ($\mathrm{scale}=0.55$, $p=0.35$). Combining 2,055 Mekn\`es tiles, 924 OTD tiles, 1,754 synthetic augmentations, and 1 negative crop yields \textbf{4,734 training tiles}; validation comprises 45 Mekn\`es $1440$-px tiles, 429 OTD val tiles, and 1 negative crop (\textbf{475 tiles}), while held-out evaluation tests 572 disjoint OTD flight scenes (4,641 crowns).
+    \item \textbf{Zero-Esri satellite optical simulation (\texttt{olive\_satellite\_sim.py}):} Rather than training on copyrighted ArcGIS tiles, \texttt{sat\_A\_otd} degrades OTD drone imagery (median crown $181.7$~px across 496 scenes / 1,719 source images) to native satellite crown spans ($4.0$--$32.0$~px) with soft-elliptical crown darkening (\texttt{\_crown\_tone}), atmospheric haze ($0$--$0.15$), gamma/desaturation jitter, and bicubic upsampling ($\times 2$--$\times 5$) toward a canonical GSD of $0.125$~m/px before slicing $640\times 640$ tiles (stride 512, $\le 600$ boxes/tile). Ten randomized passes yield \textbf{2,698 training tiles} ($337,025$ crowns, zero empty tiles) and \textbf{84 simulated validation tiles} ($10,308$ crowns, 17 scenes).
+    \item \textbf{Non-sky Gray-World color normalization:} Both drone inference and Stage-2 health evaluation apply a 320-px lookup-table Gray-World transform (\texttt{\_gray\_world} in \texttt{drone\_media\_analyzer.py}) excluding bright blue sky pixels ($B > 175 \land B > G+15$) and saturated extremes ($\Sigma \mathrm{RGB} \notin [24, 735]$), while clamping channel gains within $[0.86, 1.18]$ whenever dense understory meadow dominance ($G_m > R_m + 10 \land G_m > B_m + 10$) would otherwise shift tree canopies magenta.
+\end{enumerate}
+
+% =========================================================================
+% SUBSECTION 2.3: SOFTWARE FUNCTIONALITIES & AI MODEL PIPELINE
+% =========================================================================
+\subsection{Software functionalities and AI pipeline}
+\label{subsec:functionalities}
+
+OliveSmart executes a deterministic three-stage vision pipeline backed by sensor-specific routing and conservative fail-closed safeguards.
+
+\subsubsection{Stage 1: Sensor-routed detection, tiling, and dark-core gating}
+All deployed detectors use the compact YOLO11s architecture~\cite{jocher2024} ($9.4$~M parameters, $21.4$~GFLOPs at $640$~px):
+\begin{itemize}
+    \item \textbf{Satellite parcel workflow (\texttt{detect\_any\_polygon.py}):} Requested WGS84 polygons are bounded at Web Mercator Zoom~19 (enforcing an explicit $7\times 7$ tile cap; oversized parcels return HTTP~422 \texttt{NOT\_ANALYZED}). If any Z19 tile returns an Esri monochrome placeholder (\texttt{\_is\_esri\_placeholder}: chroma $< 2.2$ and $\sigma < 22.0$), the engine falls back transparently across the entire parcel to Zoom~18 and records \texttt{fallbackFromZoom=19}. After computing centroid GSD $g$, the stitched mosaic is bicubically upsampled by $f = \mathrm{clamp}_{[1,6]}(\mathrm{round}(g / 0.16524))$ toward the validated target scale, median-padded (eliminating dark boundary artifacts), processed in $640\times 640$ tiles (stride 512) with strict tile-core ownership filtering and NMS (IoU~$0.50$, $\mathrm{conf}=0.01$), and clipped precisely via ray-casting (\texttt{cv2.pointPolygonTest}).
+    \item \textbf{High-res UAV orthophotos \& panning video (\texttt{drone\_media\_analyzer.py}):} Images with $\max(H,W) \ge 1800$~px trigger dual-scale tiling: overlapping $1440\times 1440$ windows (stride 1080, tile floor $0.25$) merged with a whole-image global pass ($\mathrm{conf}=0.30$) using IoU~$0.48$ and containment ratio $>0.85$ suppression. Standard frames ($\le 1600$~px) invoke single-pass detection at $\mathrm{imgsz}=640, \mathrm{conf}=0.30$, while moving video downscales to $\mathrm{max\_dim}=480$ ($\mathrm{imgsz}=416$, $\mathrm{conf}=0.35$, NMS IoU~$0.50$, with optional throughput preset at $\mathrm{imgsz}=320$). Non-vegetation tiles ($\sigma_{\mathrm{gray}} \le 3.5$) are pruned prior to inference.
+    \item \textbf{Orchard-confirmed dark-core peeling (research baseline):} On dense satellite orchards with tightly merging crowns, the unified 5-fold SAHI baseline~\cite{akyon2022} ($256\times 256$ stride 192 + $416\times 416$ stride 312) activates morphological dark-core peeling ($g_{\mathrm{thr}} = \mathrm{clip}_{[54,84]}(p_{90}(\mathrm{gray}) + 16)$, $e_{\mathrm{thr}} = \mathrm{clip}_{[3,16]}(0.48\,p_{15}(\mathrm{ExG}))$) \emph{only} after YOLO confirms an orchard cluster and three contrast gates pass, preventing tarmac or reservoir false detections.
+\end{itemize}
+
+\subsubsection{Stage 2: Spectral canopy proxies and dual uncertainty flags}
+From Gray-World balanced channels $(R',G',B')$, OliveSmart computes three normalized biophysical color indices~\cite{woebbecke1995}:
+\begin{equation}
+\mathrm{ExG} = 2G' - R' - B', \qquad \mathrm{GCC} = \frac{G'}{R' + G' + B'},
+\label{eq:exg_gcc}
+\end{equation}
+\begin{equation}
+\mathrm{VARI} = \frac{G' - R'}{G' + R' - B'}.
+\label{eq:vari}
+\end{equation}
+Rather than presenting unverified neural disease scores on aerial pixels, production \texttt{detect\_any\_polygon.py} pins \texttt{get\_health\_model() = None} (reporting \texttt{healthConfidence = null} and an explicit agronomic disclaimer). Each detected crown is Z-normalized against its enclosing parcel's ExG distribution ($Z_{\mathrm{ExG}} = (\mathrm{ExG}_i - \mu_{\mathrm{parcel}})/\max(3.5, \sigma_{\mathrm{parcel}})$) into \textit{SAIN} ($Z \ge -0.5$), \textit{STRESS} ($-1.5 \le Z < -0.5$), and \textit{SUSPECT} ($Z < -1.5$), accompanied by calibrated uncertainty flags~\cite{guo2017}:
+\begin{itemize}
+    \item \texttt{ARBRE\_INCERTAIN}: Raised when UAV confidence $<0.34$ or satellite confidence falls within $+0.10$ of threshold ($<0.11$), signaling saplings, shadows, or boundary shrubs.
+    \item \texttt{SANTE\_INCERTAINE}: Raised on UAV crowns when top-2 probability margin $<0.22$, top-1 $<0.60$, or borderline spectral $Z_{\mathrm{ExG}} \in [-0.55, -0.20]$; and on satellite tiles when crown diameter spans $<8$~px.
+\end{itemize}
+
+\subsubsection{Stage 3: Lucas--Kanade optical flow, RANSAC tracking, and CPU lockstep}
+At low CPU sampling rates ($1.6$--$5.7$~FPS), inter-frame camera pan exceeds simple bounding-box overlap, causing standard Kalman trackers to fragment IDs. \texttt{DroneVideoTrackerManager} extracts Shi--Tomasi features inside non-sky background regions, computes sparse pyramidal Lucas--Kanade flow~\cite{lucas1981} (\texttt{cv2.calcOpticalFlowPyrLK}), fits a partial 2D affine camera homography via RANSAC~\cite{fischler1981} (\texttt{cv2.estimateAffinePartial2D}), warps active tracks into the current frame, and performs greedy joint IoU + compensated-distance matching ($\mathrm{cost} = d - 45\,\mathrm{IoU}$ when $\mathrm{IoU} \ge 0.10 \lor d \le r_{\max}$). Health state probabilities along each persistent track ID (\texttt{cumulativeUniqueTrees}) update by exponential moving average ($\alpha=0.35$). On the client, \texttt{frontend-react/index.html} extracts synchronized offscreen JPEG snapshots ($\le 480$~px, $Q=0.72$), stores the exact analyzed bitmap in \texttt{lastTrackedFrame}, and dynamically modulates HTML5 video \texttt{playbackRate} to eliminate temporal box drift.
+
+\subsubsection{Training protocols}
+Production checkpoints trained end-to-end on Kaggle Tesla T4 GPUs:
+\begin{itemize}
+    \item \textbf{\texttt{Kaggle Drone V3} (\texttt{olivesmart-drone-v3-gpu}):} Initialized from \texttt{yolo11s.pt} ($640$~px, AdamW, $\mathrm{lr}_0=0.005$, cosine scheduler, batch 16, patience 12, mosaic $0.8$, mixup $0.1$, rotation $45^\circ$, flipud/fliplr $0.5$, seed~42). Triggered early stopping at \textbf{epoch 46 / 60} in \textbf{$4,082.9$~s}, yielding \texttt{best.pt} SHA-256 \texttt{9df614be0287}.
+    \item \textbf{\texttt{Kaggle Satellite sat\_A\_otd} (\texttt{olivesmart-satellite-gpu}):} Initialized from \texttt{yolo11s.pt} ($640$~px, AdamW, $\mathrm{lr}_0=0.001$, 70 epochs, patience 20, batch 16, seed~0, mosaic $0.5$, scale $0.3$, \texttt{max\_det}~$1000$) over $4,424$~s on 2$\times$T4 GPUs, yielding SHA-256 \texttt{766ee95eb151}. Evaluation on real Esri Z18 uses geodesic centre-distance tolerance ($\le 1.5$~m) alongside IoU AP50.
+\end{itemize}
+
+% =========================================================================
+% SUBSECTION 2.4: API DOCUMENTATION & SAMPLE CODE SNIPPETS
+% =========================================================================
+\subsection{API documentation and sample code snippets}
+\label{subsec:api_code}
+
+Table~\ref{tab:api_routes} summarizes the live REST, gRPC Protobuf, and AMQP endpoints exposed across the Spring Gateway and Python AI Engine. Complete payload schemas and route methods appear in Appendix~\ref{app:endpoints}.
+
+\begin{table}[!htbp]
+\caption{Primary REST, gRPC, and RabbitMQ endpoints across OliveSmart microservices.}
+\label{tab:api_routes}
+\centering
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}p{2.95cm}p{1.2cm}X@{}}
+\toprule
+Endpoint / Channel & Layer & Operational Function \\
+\midrule
+\texttt{POST /api/v1/parcelles/analyser} & Spring REST & Synchronous parcel analysis (prefers gRPC \texttt{:50051}, HTTP fallback) \\
+\texttt{POST .../analyser-async} & Spring REST & Submits AMQP RPC job (\texttt{satellite.parcel.q}); returns \texttt{jobId} \\
+\texttt{GET .../jobs/\{jobId\}} & Spring REST & Polls async RabbitMQ parcel result (\texttt{PENDING/DONE/FAILED}) \\
+\texttt{GET .../transport-status} & Spring REST & Live probe of gRPC channel, RabbitMQ queues/consumers, \& HTTP \\
+\texttt{AnalyzeSatelliteParcel}, \texttt{AnalyzeDroneImage}, \texttt{StreamVideoTracking} & gRPC \texttt{:50051} & Typed Protobuf unary/streaming RPCs (\texttt{olive\_inference.proto}) \\
+\texttt{POST /api/v1/analyze-image}, \texttt{/track-video-frame} & Python \texttt{:8000} & High-res tiled drone orthophoto \& RANSAC optical-flow tracking \\
+\texttt{/api/v1/experimental/*} & Both & Isolated legacy experimental lanes (\texttt{tree}, \texttt{olive}, \texttt{drone-v2}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Listings~\ref{lst:spring_grpc} and~\ref{lst:amqp_worker} illustrate two core production mechanisms directly from the current codebase: gRPC-first parcel orchestration with transparent HTTP fallback and domain event publication inside \texttt{OliveDetectionService.java}, and pure durable AMQP routing in \texttt{rabbitmq\_worker.py}.
+
+\begin{lstlisting}[language=Java,caption={gRPC-first orchestration, contract guard, and RabbitMQ completion event in \texttt{OliveDetectionService.java}.},label={lst:spring_grpc}]
+public ParcelAnalysisResponse analyzeParcel(ParcelAnalysisRequest request) {
+  ParcelAnalysisResponse response = null;
+  String transport = "HTTP_REST";
+  if (grpcClient != null && grpcEnabled) {
+    try {
+      response = grpcClient.analyzeSatelliteParcel(request, Duration.ofSeconds(110));
+      transport = "gRPC";
+    } catch (OliveGrpcClient.GrpcTransportUnavailableException ex) {
+      if (!grpcFallbackHttp)
+        throw analysisError(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), ex);
+      LOG.warn("gRPC unreachable ({}); falling back to HTTP REST", ex.getMessage());
+    }
+  }
+  if (response == null) {
+    // WebClient HTTP/1.1 fallback to :8000/api/v1/analyze-parcel
+    response = postParcelRestFallback(request);
+  }
+  if (response.trees() == null || !"COMPLETE".equals(response.analysisStatus())
+      || response.coverage() == null || !"COMPLETE".equals(response.coverage().get("status"))
+      || response.model() == null)
+    throw invalidResponse("Incomplete AI analysis response");
+  if (messagingService != null)
+    messagingService.publishCompletionEvent(transport, response);
+  return response;
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=Python,caption={Pure AMQP message handler in \texttt{rabbitmq\_worker.py} dispatching satellite, image, and video jobs over durable queues with DLX protection.},label={lst:amqp_worker}]
+def process_analysis_message(routing_key: str, payload_bytes: bytes | str) -> dict:
+  t0 = time.perf_counter()
+  body = json.loads(payload_bytes.decode("utf-8")
+      if isinstance(payload_bytes, (bytes, bytearray)) else str(payload_bytes))
+  if routing_key == "olive.satellite.parcel":
+    analysis = analyze_satellite_polygon(body["vertices"])
+    return build_parcel_summary(analysis, elapsed_ms=int((time.perf_counter()-t0)*1000))
+  if routing_key == "olive.drone.image":
+    detector = str(body.get("detector", "standard"))
+    raw = analyze_drone_image(body["image"], roi_points=body.get("roi"),
+        gsd_m_px=float(body.get("gsdMPerPx", 0.075)), detector=detector)
+    return enrich_drone_image_result(raw, detector=detector)
+  if routing_key == "olive.drone.video":
+    detector = str(body.get("detector", "standard"))
+    raw = VIDEO_TRACKER_MANAGER.track_frame(
+        session_id=str(body.get("sessionId", "amqp-default")),
+        image_b64=body["image"], roi_points=body.get("roi"),
+        gsd_m_px=float(body.get("gsdMPerPx", 0.08)),
+        reset=bool(body.get("reset", False)), detector=detector)
+    return enrich_video_frame_result(raw, detector=detector)
+  raise ValueError(f"Routing key inconnue: {routing_key}")
+\end{lstlisting}
+
+% =========================================================================
+% SECTION 3: ILLUSTRATIVE EXAMPLES AND EMPIRICAL EVALUATION
+% =========================================================================
+\section{Illustrative examples and empirical evaluation}
+\label{sec:examples}
+
+We evaluate OliveSmart across six complementary axes: (1) live multi-modal browser scenarios, (2) 5-fold spatial cross-validation and split generalization audit, (3) cross-architecture comparisons and paired statistical specialization tests, (4) multi-site Kaggle Drone V3 and Zero-Esri Satellite transfer, (5) Gray-World health proxy calibration and 15-parcel negative gating ablations, and (6) multi-FPS UAV video tracking, CPU latency profiling, and live microservices verification.
+
+\subsection{Operational GeoAI interfaces and qualitative multi-sensor outputs}
+\label{subsec:ui_examples}
+
+\begin{figure*}[!t]
+\centering
+\begin{minipage}[t]{0.326\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/ui_satellite_v3.png}\\[3pt]
+    {\footnotesize (a) Satellite Z19 polygon mode (\texttt{sat\_A\_otd}, 97 olive crowns, \texttt{COMPLETE}).}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.326\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/ui_drone_image_v3.png}\\[3pt]
+    {\footnotesize (b) Drone OTD image mode (\texttt{Kaggle Drone V3}, 47 crowns with uncertainty).}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.326\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/ui_video_lockstep.png}\\[3pt]
+    {\footnotesize (c) Moving UAV video lockstep mode (\texttt{P1--P4} ROI, track IDs \texttt{T2..T8}).}
+\end{minipage}
+\caption{Live two-column GeoAI interfaces of OliveSmart executing SHA-256-verified Kaggle weights (\texttt{kaggle-v3-multisite-yolo11s} and \texttt{sat-sat\_A\_otd-yolo11s}).}
+\label{fig:ui_screens}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_qualitative_kaggle.png}
+\caption{Direct multi-sensor detections from OliveSmart's deployed Kaggle checkpoints: (a) \texttt{Kaggle Drone V3} 1440-px tiling on Mekn\`es RTK \texttt{DJI\_0384} (123 crowns); (b) disjoint OTD test scene highlighting healthy, orange stressed, and dashed magenta \texttt{ARBRE\_INCERTAIN} canopies; (c) \texttt{Kaggle Satellite sat\_A\_otd} on Haouz Esri Z19 polygon (97 crowns); (d) \texttt{Drone V3} + RANSAC optical-flow tracking across frames 0, 144, and 288 (56 unique trees).}
+\label{fig:qual_kaggle}
+\end{figure*}
+
+Figure~\ref{fig:ui_screens} demonstrates the live two-column browser workspace across geodesic Esri Z19 mapping (97 crowns inside a 6-vertex Haouz cadastre polygon, $68.3\%$ mean detector confidence), high-resolution OTD image inspection (47 crowns showing orange stressed and dashed uncertain edge detections), and lockstep UAV video tracking inside user ROI \texttt{P1--P4} (persistent track IDs \texttt{\#2 (T2)..#8 (T8)}). Complementarily, Fig.~\ref{fig:qual_kaggle} illustrates raw multi-sensor predictions directly over evaluation scenes: 123 crowns on $5472\times 3648$-px Mekn\`es RTK \texttt{DJI\_0384}, ambiguous/stressed canopies in disjoint OTD testing, 97 polygon-clipped Haouz Z19 trees, and 56 deduplicated tracks accumulated over 25 sampled frames of \texttt{demo\_drone\_flight.mp4}.
+
+\subsection{Spatial 5-fold cross-validation and generalization gap audit}
+\label{subsec:kfold}
+
+Before scaling up to Kaggle multi-site training, we validated the core YOLO11s detection architecture using stratified scene-disjoint 5-fold cross-validation over 140 independent scenes ($10,924$ reference crowns; $\mathrm{IoU} \ge 0.50$). As reported in Table~\ref{tab:cv_folds} and Fig.~\ref{fig:cv_5fold}, the unified detector achieves \textbf{$88.90 \pm 1.96\%$ precision}, \textbf{$81.02 \pm 1.43\%$ recall}, \textbf{$84.78 \pm 1.52\%$ F1}, \textbf{$85.23 \pm 1.57\%$ AP50}, and count MAE of \textbf{$10.26 \pm 1.50$} crowns/scene across held-out folds, with Fold~5 ($82.15\%$ F1) representing the hardest heterogeneous terrain split.
+
+\begin{table}[!htbp]
+\caption{Stratified 5-fold spatial cross-validation across 140 disjoint scenes (28 scenes/fold, $\mathrm{IoU} \ge 0.50$).}
+\label{tab:cv_folds}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Fold & GT Crowns & Prec.\ (\%) & Rec.\ (\%) & F1 (\%) & AP50 (\%) & MAE \\
+\midrule
+Fold 1 & 2,051 & \textbf{90.45} & 81.76 & 85.89 & \textbf{86.73} & 9.21 \\
+Fold 2 & 1,597 & 89.39 & 79.15 & 83.96 & 84.95 & \textbf{8.00} \\
+Fold 3 & 2,662 & 89.63 & \textbf{82.49} & 85.92 & 86.39 & 12.11 \\
+Fold 4 & 2,746 & 90.00 & 82.27 & \textbf{85.96} & 85.74 & 11.54 \\
+Fold 5 & 1,868 & 85.04 & 79.44 & 82.15 & 82.33 & 10.46 \\
+\midrule
+Mean & 10,924 & 88.90 & 81.02 & 84.78 & 85.23 & 10.26 \\
+Std.\ dev. & --- & 1.96 & 1.43 & 1.52 & 1.57 & 1.50 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_cv.png}
+\caption{Spatial 5-fold cross-validation across 140 disjoint scenes ($10,924$ crowns): (a) per-fold precision, recall, F1, and AP50; (b) fold mean $\pm$ std.\ dev.\ and $95\%$ confidence interval.}
+\label{fig:cv_5fold}
+\end{figure}
+
+Figure~\ref{fig:overfit} evaluates overfitting during training: training and validation losses descend smoothly without divergence over 30 epochs, while the train--validation--test F1 drop measures only \textbf{$+1.32$ percentage points} against the 5-fold mean ($86.10\%$ train [$n=30$] vs.\ $84.78\%$ mean) and \textbf{$+3.95$ percentage points} against the hardest unseen Fold~5 ($82.15\%$), indicating well-regularized generalization.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_overfit.png}
+\caption{Convergence \& generalization gap audit: (a) 30-epoch training vs.\ validation loss on log scale; (b) F1 across training ($n=30$), validation Fold~4 ($n=28$), 5-fold mean ($n=140$), and hardest Fold~5 ($n=28$).}
+\label{fig:overfit}
+\end{figure}
+
+\subsection{Architecture comparison and statistical domain specialization}
+\label{subsec:arch_comp}
+
+Table~\ref{tab:arch_5fold} and Fig.~\ref{fig:models_comp} compare off-the-shelf heuristics, classical two-stage detectors, nano YOLO variants, and specialized sensor-routed YOLO11s models across both the full 5-fold protocol and the held-out Fold~5 reference. Off-the-shelf HSV/ExG thresholding ($2.10\%$ F1) and untuned DeepForest ($1.98\%$ F1) fail to resolve small Mediterranean canopies. On Fold~5, YOLO11s-Detector achieves $+8.09$ F1 points over Faster R-CNN ResNet-50~\cite{ren2017} ($82.15\%$ vs.\ $74.06\%$) and $+12.53$ AP50 points while requiring $4.4\times$ fewer parameters ($9.4$~M vs.\ $41.5$~M) and $8.4\times$ fewer operations ($21.4$ vs.\ $180.2$~GFLOPs), slashing count MAE by $57.8\%$ ($24.78 \rightarrow 10.46$).
+
+More importantly, paired two-sided statistical tests across the 5-fold benchmark confirm that \textbf{sensor specialization strongly outperforms a single unified detector}:
+\begin{itemize}
+    \item \textbf{UAV scenes ($N=115$):} \texttt{YOLO11s-Drone} attains \textbf{$92.52 \pm 0.75\%$ F1} ($93.01\%$ AP50), outperforming \texttt{YOLO11s-Detector} ($88.73 \pm 1.32\%$ F1) by $+5.38$ mean scene-F1 points ($t=6.316$, $p=5.35\times 10^{-9}$; Wilcoxon signed-rank $p = 2.97\times 10^{-12}$) and outperforming \texttt{YOLOv8n} ($90.25 \pm 0.76\%$ F1) with $p = 6.44\times 10^{-16}$.
+    \item \textbf{Satellite Z19 scenes ($N=25$):} \texttt{YOLO11s-Satellite} boosts Z19 in-domain F1 from $56.83 \pm 4.73\%$ (\texttt{YOLO11s-Detector}) to \textbf{$65.34 \pm 2.42\%$ F1} ($+21.45$ scene-level mean diff, $t=7.636$, $p=7.12\times 10^{-8}$; Wilcoxon $p = 1.31\times 10^{-5}$) while reducing satellite MAE from $32.40$ to $6.36$ crowns/scene—motivating OliveSmart's strict dual-model registry.
+\end{itemize}
+
+\begin{table*}[!t]
+\caption{Cross-architecture comparison over 5-fold spatial CV ($140$ scenes) and held-out Fold~5 reference ($\mathrm{IoU} \ge 0.50$). Paired Wilcoxon tests verify specialization.}
+\label{tab:arch_5fold}
+\centering
+\scriptsize
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Architecture / Variant & Params (M) & GFLOPs & Eval.\ Scope & Prec.\ (\%) & Rec.\ (\%) & F1 (\%) & AP50 / MAE \\
+\midrule
+HSV / ExG Threshold & 0.0 & 0.1 & Fold 5 (28 sc.) & 8.54 & 1.19 & 2.10 & 1.50 / 68.00 \\
+DeepForest (RetinaNet)~\cite{weinstein2020} & 34.0 & 146.0 & Fold 5 (28 sc.) & 15.96 & 1.05 & 1.98 & 1.40 / 73.83 \\
+Faster R-CNN (ResNet-50)~\cite{ren2017} & 41.5 & 180.2 & Fold 5 (28 sc.) & 90.64 & 62.61 & 74.06 & 69.80 / 24.78 \\
+\midrule
+YOLOv8n fine-tuned & 3.0 & 8.1 & 5-Fold Global (140 sc.) & 92.25 $\pm$ 1.67 & 77.89 $\pm$ 1.60 & 84.46 $\pm$ 1.36 & 83.41 / 13.99 \\
+\texttt{YOLO11s-Detector} (Unified) & 9.4 & 21.4 & 5-Fold Global (140 sc.) & 88.90 $\pm$ 1.96 & 81.02 $\pm$ 1.43 & 84.78 $\pm$ 1.52 & 85.23 / 10.26 \\
+\texttt{YOLO11s-Satellite} (Cross-Dom.) & 9.4 & 21.4 & 5-Fold Global (140 sc.) & 70.06 $\pm$ 3.44 & 42.32 $\pm$ 5.81 & 52.52 $\pm$ 4.91 & 40.09 / 39.68 \\
+\texttt{YOLO11s-Satellite} (In-Dom.\ Z19) & 9.4 & 21.4 & 5-Fold Sat (25 Z19 sc.) & 68.38 $\pm$ 4.96 & 62.95 $\pm$ 4.25 & \textbf{65.34 $\pm$ 2.42} & 63.25 / \textbf{6.36} \\
+\texttt{YOLO11s-Drone} (Cross-Dom.) & 9.4 & 21.4 & 5-Fold Global (140 sc.) & 93.08 $\pm$ 1.44 & 79.57 $\pm$ 1.86 & 85.78 $\pm$ 1.22 & 82.68 / 10.14 \\
+\texttt{YOLO11s-Drone} (In-Dom.\ UAV) & 9.4 & 21.4 & 5-Fold UAV (115 sc.) & \textbf{94.70 $\pm$ 0.42} & \textbf{90.44 $\pm$ 1.05} & \textbf{92.52 $\pm$ 0.75} & \textbf{93.01} / 5.76 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_models.png}
+\caption{5-fold fine-tuned model comparison: (a) mean precision, recall, and F1 $\pm$ std; (b) accuracy vs.\ compute Pareto trade-off against Faster R-CNN.}
+\label{fig:models_comp}
+\end{figure}
+
+\subsection{Kaggle Drone V3 convergence, multi-site transfer, and Zero-Esri Satellite}
+\label{subsec:kaggle_bench}
+
+To deploy multi-site checkpoints backed by clean open licenses, OliveSmart's production weights were trained on Kaggle Tesla T4 GPUs. Figure~\ref{fig:v3_results} displays the unmodified 46-epoch Ultralytics learning curves logged during \texttt{Kaggle Drone V3} training (\texttt{models/drone/eval/results.png}): training and validation losses descend smoothly without divergence (\texttt{train/box\_loss} $1.612 \rightarrow 1.060$ vs.\ \texttt{val/box\_loss} $2.652 \rightarrow 1.092$; \texttt{train/cls\_loss} $1.279 \rightarrow 0.571$ vs.\ \texttt{val/cls\_loss} $7.377 \rightarrow 0.598$), converging to $89.18\%$ precision, $86.89\%$ recall, $93.77\%$ mAP@50 (peak $93.86\%$ at epoch~37), and $64.03\%$ mAP@50--95 (peak $65.73\%$ at epoch~34). Figure~\ref{fig:v3_eval_curves} presents the Precision--Recall curve ($0.932$ mAP@0.5), the F1--Confidence curve peaking at \textbf{$0.86$ at $\mathrm{conf}=0.285$} (motivating the deployed $0.30$ threshold), and the row-normalized confusion matrix ($0.88$ validation recall).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.90\textwidth]{figures/fig_kaggle_v3_results.png}
+\caption{Unmodified 46-epoch training and validation convergence logged on Kaggle Tesla T4 GPU (\texttt{Kaggle Drone V3}, \texttt{models/drone/eval/results.png}) confirming stable multi-site learning prior to early stopping.}
+\label{fig:v3_results}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\begin{minipage}[t]{0.326\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig_kaggle_v3_pr.png}\\[2pt]
+    {\footnotesize (a) Precision--Recall ($0.932$~mAP@0.5).}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.326\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig_kaggle_v3_f1.png}\\[2pt]
+    {\footnotesize (b) F1--Confidence (peak $0.86$ at $0.285$).}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.326\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig_kaggle_v3_cm.png}\\[2pt]
+    {\footnotesize (c) Validation confusion matrix ($0.88$ \texttt{Olive\_Tree}).}
+\end{minipage}
+\caption{Validation curves for \texttt{Kaggle Drone V3} (\texttt{models/drone/eval/}) justifying the frozen operational threshold $\mathrm{conf}=0.30$.}
+\label{fig:v3_eval_curves}
+\end{figure*}
+
+Table~\ref{tab:kaggle_drone} and Fig.~\ref{fig:kaggle_progression}(a) trace the full cross-site UAV adaptation trajectory. While naive transfer crashes on Mekn\`es RTK imagery ($3.49\%$ F1 cross-site, $3.63\%$ on \texttt{n640\_flight} tiled), progressive Kaggle adaptation restores local Mekn\`es performance (\texttt{Mekn\`es V1} $87.54\%$ F1; \texttt{Drone V2} $90.81\%$ F1, MAE~$3.67$). \texttt{Kaggle Drone V3} preserves strong multi-site generalization simultaneously across Mekn\`es $1440$-px tiles (\textbf{$95.44\%$ AP50}, $88.57\%$ F1, $0$~negative FPs), 183 simulated UAV video frames (\textbf{$95.98\%$ AP50}, $92.61\%$ F1, MAE~$0.79$), 429 OTD validation scenes ($91.00\%$ AP50), and \textbf{572 completely disjoint OTD test scenes} (\textbf{$85.98\%$ AP50}, $81.06\%$ F1, $0.0$~negative FP/scene). On the unseen 7-channel \texttt{SPADE OC2} crop holdout, AP50 drops to $1.67\%$, cleanly delineating spectral and crop boundaries.
+
+\begin{table*}[!t]
+\caption{Cross-site UAV domain adaptation and multi-site Kaggle benchmark (\texttt{conf} chosen on validation only; bold highlights top V2/V3 scores).}
+\label{tab:kaggle_drone}
+\centering
+\scriptsize
+\begin{tabular}{@{}lllccccc@{}}
+\toprule
+Model / Generation & Arch.\ (Conf) & Evaluation Split & Prec.\ (\%) & Rec.\ (\%) & F1 (\%) & AP50 / mAP50--95 & MAE / Neg.\ FP \\
+\midrule
+OTD Unadapted (Cross-Site) & YOLO11s (0.60) & Mekn\`es RTK (scale 125~px, 7,452) & 39.42 & 1.83 & 3.49 & 2.77 / 1.33 & 6.95 ($-6.95$ bias) \\
+Baseline \texttt{n640\_flight} & YOLO11n (0.10) & Mekn\`es Val (\texttt{tile960}, 359) & 6.57 & 2.51 & 3.63 & 1.76 / 0.66 & 74.00 / 12 FP \\
+Mekn\`es V1 (\texttt{n640\_otd}) & YOLO11n (0.75) & Mekn\`es Val (\texttt{tile960}, 359) & 90.91 & 83.57 & 87.08 & 89.92 / 51.81 & 9.67 / \textbf{0 FP} \\
+Mekn\`es V1 (\texttt{s640\_coco}) & YOLO11s (0.80) & Mekn\`es Val (\texttt{tile960}, 359) & 91.24 & 84.12 & 87.54 & 93.25 / 52.17 & 9.33 / \textbf{0 FP} \\
+Drone V2 (\texttt{v2\_n\_multires}) & YOLO11n (0.65) & Mekn\`es Val (\texttt{tile1440}, 359) & 89.46 & 92.20 & \textbf{90.81} & 94.76 / 57.45 & \textbf{3.67} / 0 FP \\
+\midrule
+\textbf{Drone V3 (Deployed)} & YOLO11s (0.30) & Mekn\`es Val (\texttt{tile1440}, 359) & 82.97 & \textbf{94.99} & 88.57 & \textbf{95.44} / 58.27 & 17.33 / \textbf{0 FP} \\
+\textbf{Drone V3 (Deployed)} & YOLO11s (0.30) & Mekn\`es Val (\texttt{tile960}, 359) & 74.40 & \textbf{95.54} & 83.66 & 94.41 / 50.57 & 34.00 \\
+\textbf{Drone V3 (Deployed)} & YOLO11s (0.30) & Sim.\ UAV Video (183 fr., 1,209) & \textbf{97.62} & 88.09 & \textbf{92.61} & \textbf{95.98} / \textbf{68.08} & \textbf{0.79} \\
+\textbf{Drone V3 (Deployed)} & YOLO11s (0.30) & OTD Val (429 sc., 6,407) & 86.77 & 84.53 & 85.64 & 91.00 / 62.22 & 2.13 \\
+\textbf{Drone V3 (Deployed)} & YOLO11s (0.30) & OTD Disjoint Test (572 sc., 4,641) & 84.73 & 77.70 & 81.06 & 85.98 / 57.30 & \textbf{1.45} / \textbf{0.0/sc} \\
+Drone V3 (External Limit) & YOLO11s (0.30) & SPADE OC2 Holdout (19 tiles, 482) & 0.00 & 0.00 & 0.00 & 1.67 / 0.42 & 24.79 (Domain limit) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:kaggle_satellite} and Fig.~\ref{fig:kaggle_progression}(b) quantify the Zero-Esri \texttt{Kaggle Satellite (sat\_A\_otd)} model (\texttt{models/satellite/metrics.json}). Achieving $93.22\%$ mAP50 on simulated OTD satellite validation ($84$ tiles, $10,308$ boxes), \texttt{sat\_A\_otd} transfers zero-shot onto real Esri Z18 ($0.496$~m/px, upsample $\times 3$, $\mathrm{conf}=0.01$, centre match $\le 1.5$~m) with \textbf{$86.37\%$ F1} ($\mathrm{AP}_c=75.61\%$, MAE~$1.05$/cell) in Mekn\`es validation (228 trees) and \textbf{$69.09\%$ F1} in spatially disjoint testing (248 trees)—halving far-field false positives compared to Difference-of-Gaussians (DoG) blobs (\textbf{$11.52$ vs.\ $17.73$~FP/ha} val; \textbf{$21.84$ vs.\ $42.13$~FP/ha} test), even though DoG originally participated in RTK label registration.
+
+\begin{table}[!htbp]
+\caption{Zero-Esri \texttt{sat\_A\_otd} evaluation on simulated OTD validation and real Esri World Imagery Z18 ($0.496$~m/px) vs.\ DoG.}
+\label{tab:kaggle_satellite}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Model & Zone & P (\%) & R (\%) & F1 (\%) & $\mathrm{AP}_c$ / mAP50 & Far FP/ha \\
+\midrule
+\texttt{sat\_A\_otd} & Sim.\ OTD (84t) & 92.54 & 87.11 & --- & --- / 93.22 & --- \\
+\texttt{sat\_A\_otd} & Esri Val (228t) & \textbf{91.22} & 82.02 & \textbf{86.37} & \textbf{75.61} / --- & \textbf{11.52} \\
+DoG Blob & Esri Val (228t) & 85.20 & 83.33 & 84.26 & 72.72 / --- & 17.73 \\
+\midrule
+\texttt{sat\_A\_otd} & Esri Test (248t) & \textbf{79.17} & 61.29 & 69.09 & 50.19 / --- & \textbf{21.84} \\
+DoG Blob & Esri Test (248t) & 72.97 & 76.21 & 74.56 & 55.63 / --- & 42.13 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_kaggle_progression.png}
+\caption{Kaggle adaptation progression: (a) UAV F1/AP50 recovery from cross-site failure to deployed \texttt{Drone V3}; (b) Zero-Esri \texttt{sat\_A\_otd} transfer onto real Esri Z18 imagery with $2\times$ lower far-field false positives.}
+\label{fig:kaggle_progression}
+\end{figure}
+
+\subsection{Canopy health calibration, SAHI, and 15-parcel negative ablations}
+\label{subsec:ablations}
+
+On 2,122 field leaf crops~\cite{elyamani2023}, a research \texttt{YOLO11s-cls} head obtained $89.96\%$ top-1 accuracy. However, evaluating that field-trained model against aerial biophysical boundaries across $N=4,604$ unseen crowns (Folds 4 and 5) shows why naive RGB classification is brittle (Fig.~\ref{fig:health}): raw RGB yields only \textbf{$47.07\%$ agreement} ($45.62\%$ macro-F1), whereas \textbf{Gray-World chromatic normalization boosts cross-sensor agreement by $+21.50$ points to $68.57\%$} ($68.51\%$ macro-F1, $84.38\%$ recall on \textit{Suspect} crowns with only $5/1,402$ extreme suspect-to-healthy flips). Because $39.1\%$ of \textit{Sain} and $25.6\%$ of \textit{Water Stress} predictions still overlap along spectral margins, OliveSmart retains \texttt{get\_health\_model()=None} in production and surfaces \texttt{SANTE\_INCERTAINE} rather than claiming clinical diagnosis.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_health.png}
+\caption{Stage-2 health proxy calibration across $N=4,604$ unseen Fold 4--5 crowns: (a) row-normalized confusion matrix under Gray-World balancing ($68.57\%$ agreement); (b) Gray-World ($68.51\%$) vs.\ Raw RGB ($45.62\%$) macro-F1 gain.}
+\label{fig:health}
+\end{figure}
+
+Across the \textbf{15 non-orchard negative parcels ($16.82$~ha)} summarized in Table~\ref{tab:neg_ablations}, unconstrained peak recovery triggers $2,304$ false trees ($136.96$~FP/ha). Enabling the three-gate orchard/contrast filter cuts false positives by \textbf{$81.7\%$ overall to $421$ ($25.03$~FP/ha)}—completely eliminating all false detections ($0$~FP across \textbf{9 of 15 parcels}) on Open Water/Reservoirs ($441 \rightarrow 0$), Airport Tarmac/Runways ($858 \rightarrow 0$), and reducing Industrial/Paved ($553 \rightarrow 11$) and Bare Soil ($82 \rightarrow 11$). On dense 5-fold SAHI configurations, single-scale SAHI lowers counting MAE over no-SAHI ($10.26$ vs.\ $14.64$, AP50 $85.23\%$ vs.\ $84.97\%$), while adaptive 4-pass Z19 peeling boosts satellite recall from $59.18\%$ to \textbf{$66.94\%$}.
+
+\begin{table}[!htbp]
+\caption{15-parcel non-orchard negative gating stress test ($16.82$~ha across 5 surface categories) and 5-fold tiling/peeling ablations.}
+\label{tab:neg_ablations}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Surface / Ablation Regime & Parcels / Ha & Unconstr.\ FP & Gated FP & FP/ha (Gated) \\
+\midrule
+Open Water / Reservoir & 3 / 2.90 & 441 & \textbf{0} & \textbf{0.00} \\
+Tarmac / Runway & 3 / 4.27 & 858 & \textbf{0} & \textbf{0.00} \\
+Bare Soil / Desert & 3 / 2.98 & 82 & 11 & 3.69 \\
+Paved Concrete / Indust. & 3 / 3.17 & 553 & 11 & 3.47 \\
+Urban Rooftops (outlier) & 3 / 3.50 & 370 & 399 & 113.84 \\
+\textbf{Total Non-Orchard Suite} & \textbf{15 / 16.82} & \textbf{2,304} & \textbf{421} & \textbf{25.03 (-81.7\%)} \\
+\midrule
+\multicolumn{5}{l}{\textit{5-Fold Post-Proc.\ Trade-off (25 Z19 Satellite Scenes): Pass-1 $59.18\%$ R / MAE $8.72$ $\rightarrow$ 4-Pass Peeling \textbf{$66.94\%$ R}}} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Video tracking persistence, CPU latency, and live system verification}
+\label{subsec:perf_eval}
+
+Figure~\ref{fig:tracking_runtime} and Table~\ref{tab:runtime_perf} verify multi-FPS UAV tracking stability, CPU optimization, and live microservices checks in this current build. Across real panning flight sequences ($1.6$--$8.0$~FPS), pyramidal Lucas--Kanade + RANSAC retains \textbf{95, 104, 125, and 137 unique trees} ($75.7\%$--$93.0\%$ duplicate suppression vs.\ $1,944$ cumulative detections at 8~FPS), whereas BoT-SORT fragments to only $24$--$37$ active IDs. On controlled synthetic panning MOT benchmarks, RANSAC cuts count MAE nearly $3\times$ on fast pan ($2.67$ vs.\ $7.67$ MAE) and retains $+20.33$ IDF1 points on slow $7$-FPS sub-sampling ($50.02\%$ vs.\ $29.69\%$, fewer ID switches).
+
+On CPU-only hosts (Fig.~\ref{fig:tracking_runtime}(b)), profiling YOLO11s shows $6.0\times$ inference speedup from $640$~px ($1,067.3$~ms) to $416$~px ($179.1$~ms), while async CPU warmup clears the $7,280.1$~ms cold-start stall—delivering $435.1$~ms on initial HTTP call and \textbf{$180.4$--$213.5$~ms} steady HTTP round-trips ($4.8$--$5.7$~FPS at $\mathrm{imgsz}=320$ preset). All \textbf{117/117 automated unit and integration tests} executed cleanly (\texttt{node --test}: $14/14$; Python \texttt{unittest}: $86/86$ in $27.2$~s; Maven \texttt{mvn -B test}: $17/17$ with zero failures or skipped assertions).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_kaggle_tracking_runtime.png}
+\caption{Video tracking \& CPU latency: (a) RANSAC + PyrLK ($95$--$137$ IDs, up to $93\%$ dup.\ suppression) vs.\ BoT-SORT ($24$--$37$ IDs); (b) CPU latency across input presets and async warmup.}
+\label{fig:tracking_runtime}
+\end{figure}
+
+\begin{table}[!htbp]
+\caption{Measured runtime, tracking MOT persistence, CPU memory, and automated verification summary.}
+\label{tab:runtime_perf}
+\centering
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}p{2.75cm}p{2.15cm}X@{}}
+\toprule
+Metric / Benchmark & Measured Value & Observed Scope / Condition \\
+\midrule
+Automated test gate & \textbf{117 / 117 pass} & 14 Node + 86 Python + 17 Spring JUnit \\
+Tracking (MP4, $1.6$--$8$~FPS) & $95$--$137$ unique & $75.7\%$--$93.0\%$ dup.\ reduction (vs.\ $24$--$37$ BoT-SORT) \\
+Panning MOT (slow 7-FPS) & \textbf{50.02\%} vs.\ 29.69\% & IDF1 gain; count MAE $7.33$ vs.\ $25.00$ \\
+First video frame HTTP & $7,280.1 \rightarrow 435.1$~ms & Async startup CPU warmup active \\
+Steady video HTTP RT & $799.7 \rightarrow 180.4$--$213.5$~ms & Frames 3--6 (\texttt{imgsz=320}, 4.8--5.7~FPS) \\
+YOLO11s CPU \texttt{imgsz} & $1,067.3 \rightarrow 179.1$~ms & $640 \rightarrow 416$~px video input scaling \\
+Service RAM footprint & 397.2 / 569.0 / 40.2~MB & Python AI / Spring Gateway / Node UI \\
+Binary weight integrity & 100\% SHA-256 lock & Fail-closed HTTP 503 on mismatch \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+% SECTION 4: IMPACT
+% =========================================================================
+\section{Impact}
+\label{sec:impact}
+
+OliveSmart provides agricultural engineers, researchers, and GeoAI practitioners with an end-to-end reference system bridging academic model training and production deployment~\cite{newman2015,richardson2018}. For Mediterranean grower cooperatives, uniting geodesic satellite polygons, dense RTK orthophotos, and video transects inside a browser eliminates proprietary GIS licensing costs while executing interactively on commodity CPUs. For machine-learning engineers, the codebase codifies reusable safeguards against hidden spatial data leakage~\cite{roberts2017,valavi2019}, unverified weight substitutions, and overstated clinical RGB claims.
+
+Table~\ref{tab:comparison} contrasts OliveSmart against representative open crown detectors and trackers, while four openly documented repository boundaries inform responsible deployment:
+\begin{enumerate}
+    \item \textbf{Single-farm satellite label extent:} Verified Esri Z18 metrics (val $86.37\%$, test $69.09\%$) derive from spatially separate zones of a single 2021 Moroccan flight; Haouz Z19 performance remains qualitative, and extending thresholds to $0.01$ viewed the Z18 test zone twice.
+    \item \textbf{Cross-crop spectral bounds:} \texttt{Kaggle Drone V3} achieves $1.67\%$ AP50 on external 7-band \texttt{SPADE OC2} crops (``plant''), demonstrating that non-olive species or multi-band imagery require explicit target fine-tuning.
+    \item \textbf{Proxy vigor vs.\ pathology diagnosis:} Canopy health flags (\textit{SAIN}, \textit{STRESS}, \textit{SUSPECT}) measure relative Gray-World ExG/GCC anomalies rather than ground pathology, requiring \texttt{get\_health\_model()=None} until aerial pathology labels exist.
+    \item \textbf{Urban rooftop negative outliers:} While 9/15 negative zones produce zero FPs (all Tarmac and Water), dense urban rooftops retain $113.84$~FP/ha when peak recovery triggers near green courtyard gardens; interactive orchard ROI delineation mitigates this edge case.
+\end{enumerate}
+
+\begin{table*}[!t]
+\caption{Positioning OliveSmart v3.1 against representative tree-crown detection and tracking frameworks.}
+\label{tab:comparison}
+\centering
+\scriptsize
+\begin{tabularx}{\textwidth}{@{}p{2.7cm}p{2.3cm}p{2.7cm}p{2.3cm}p{2.1cm}X@{}}
+\toprule
+Work / Platform & Target Modalities & Validation Rigor & Uncertainty \& Guards & Moving Video & Deployment Architecture \\
+\midrule
+DeepForest~\cite{weinstein2020} & RGB temperate forest & Regional forest plots & Fixed score cutoff & None & Standalone Python library \\
+Alshammari \& Shahin~\cite{alshammari2022} & Olive aerial images & Single region (Jouf) & Hard Argmax & None & Offline DL training scripts \\
+Demissie et al.~\cite{demissie2025} & UAV crown/shadow seg. & Regional drone (Italy) & No external crop holdout & None & Offline Mask R-CNN / YOLO11m \\
+BoT-SORT~\cite{aharon2022} & Generic MOT video & Multi-pedestrian / UAV & Drops tracks at low FPS & Tracking only & Python MOT tracker module \\
+\textbf{OliveSmart v3.1 (Ours)} & \textbf{Satellite Z18/Z19 + Multi-Site UAV + Video} & \textbf{5-Fold Spatial (140 sc.) + Flight OTD + Mekn\`es + Esri Z18 + SPADE} & \textbf{SHA-256 lock + \texttt{health=None} + Dual Flags} & \textbf{PyrLK + RANSAC lockstep} & \textbf{5-Container Node + Spring gRPC/AMQP + Python + Jenkins} \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+% =========================================================================
+% SECTION 5: CONCLUSIONS
+% =========================================================================
+\section{Conclusions}
+\label{sec:conclusions}
+
+We presented \textbf{OliveSmart v3.1}, an open, containerized GeoAI microservices platform combining satellite parcel cadastre inventory, high-resolution UAV orthophoto tiling, and moving-camera optical-flow tracking under strict anti-leakage governance. By connecting a two-column Node.js/Leaflet SPA, a Spring Boot 3.2.4 Java 21 gateway defaulting to binary HTTP/2 gRPC (\texttt{:50051}) with HTTP fallback, RabbitMQ 3.13 durable work/event queues with dead-letter protection, and SHA-256-locked Kaggle YOLO11s models, OliveSmart bridges research notebooks and commodity CPU deployment. Empirical evaluations establish $84.78 \pm 1.52\%$ F1 across 140 scene-disjoint folds, significant specialization gains ($p \le 1.31\times 10^{-5}$), $95.44\%$ AP50 on Mekn\`es RTK tiles, $85.98\%$ AP50 across 572 disjoint OTD scenes, $86.37\%$ val / $69.09\%$ test F1 for Zero-Esri satellite transfer with halved far-field noise, $75.7\%$--$93.0\%$ video duplicate suppression, $180.4$--$213.5$~ms steady HTTP latency, and 117/117 verified automated checks. Future releases will incorporate red-edge/thermal bands for pre-visual water stress and manually annotated multi-flight MOT video benchmarks.
+
+% =========================================================================
+% BACKMATTER
+% =========================================================================
+\section*{CRediT authorship contribution statement}
+\textbf{Moad Moussaoui}: Conceptualization, Methodology, Software, Data curation, Validation, Visualization, Writing -- original draft.
+\textbf{Noussaire Benassou}: Software, Investigation, Data curation, Writing -- review \& editing.
+\textbf{Ibrahim Aboud}: Software, Investigation, Formal analysis, Writing -- review \& editing.
+\textbf{Mohamed Lachgar}: Supervision, Validation, Methodology, Project administration, Writing -- review \& editing.
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Acknowledgements}
+The authors thank the ERIS team and the Department of Computer and Network Engineering (IIR) at the Moroccan School of Engineering Sciences (EMSI), Marrakesh, Morocco, for technical support and research guidance.
+
+\appendix
+\section{Complete REST, gRPC, and RabbitMQ Endpoint Inventory}
+\label{app:endpoints}
+
+Table~\ref{tab:appendix_endpoints} catalogs every HTTP REST, gRPC Protobuf, and AMQP 0-9-1 route implemented across the active OliveSmart v3.1 microservices stack.
+
+\begin{table}[!htbp]
+\caption{Full HTTP/REST, gRPC, and AMQP interface specification.}
+\label{tab:appendix_endpoints}
+\centering
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}p{3.45cm}p{1.2cm}X@{}}
+\toprule
+Route / RPC / Queue & Transport & Purpose \& Implementation \\
+\midrule
+\texttt{POST /api/v1/parcelles/analyser} & Spring \texttt{:8080} & Sync satellite inventory (gRPC $\rightarrow$ REST) \\
+\texttt{POST .../analyser-async} & Spring \texttt{:8080} & Enqueues \texttt{olive.satellite.parcel} AMQP RPC \\
+\texttt{GET .../jobs/\{jobId\}} & Spring \texttt{:8080} & Polls async RabbitMQ parcel result \\
+\texttt{GET .../transport-status} & Spring \texttt{:8080} & Live gRPC / RabbitMQ / HTTP health JSON \\
+\texttt{GET .../metriques-modele} & Spring \texttt{:8080} & Reads verified SHA-256 model cards \\
+\texttt{GET/POST /api/v1/experimental/\{tree,olive,drone-v2\}-*} & Node/Spring & Fail-closed legacy experimental lanes \\
+\texttt{AnalyzeSatelliteParcel}, \texttt{AnalyzeDroneImage}, \texttt{StreamVideoTracking}, \texttt{GetModelMetrics} & gRPC \texttt{:50051} & Protobuf v3 service (\texttt{olive\_inference.proto}) \\
+\texttt{POST /api/v1/analyze-parcel}, \texttt{/analyze-image}, \texttt{/track-video-frame}, \texttt{/reset-video-tracker} & Python \texttt{:8000} & Direct multi-threaded HTTP inference endpoints \\
+\texttt{satellite.parcel.q}, \texttt{drone.image.q}, \texttt{drone.video.q}, \texttt{analysis.events.q}, \texttt{dlq.errors} & RabbitMQ \texttt{:5672} & Direct exchange \texttt{olive.analysis.exchange} + DLX \texttt{olive.dlx} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{thebibliography}{00}
+
+\bibitem{alshammari2022} Alshammari HH, Shahin OR. An efficient deep learning mechanism for the recognition of olive trees in Jouf region. Comput Intell Neurosci 2022;2022:9249530.
+
+\bibitem{demissie2025} Demissie WA et al. Comparative analysis of deep learning models for olive tree crown and shadow segmentation towards biovolume estimation. arXiv preprint arXiv:2510.26573 2025.
+
+\bibitem{akyon2022} Akyon FC, Altinuc SO, Temizel A. Slicing aided hyper inference and fine-tuning for small object detection. In: Proc IEEE ICIP; 2022. p. 966--70.
+
+\bibitem{roberts2017} Roberts DR et al. Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. Ecography 2017;40(8):913--29.
+
+\bibitem{valavi2019} Valavi R, Elith J, Lahoz-Monfort JJ, Guillera-Arroita G. blockCV: an R package for generating spatially or environmentally separated folds for k-fold cross-validation of species distribution models. Methods Ecol Evol 2019;10(2):225--32.
+
+\bibitem{woebbecke1995} Woebbecke DM, Meyer GE, Von Bargen K, Mortensen DA. Color indices for weed identification under various soil, residue, and lighting conditions. Trans ASAE 1995;38(1):259--69.
+
+\bibitem{guo2017} Guo C, Pleiss G, Sun Y, Weinberger KQ. On calibration of modern neural networks. In: Proc ICML, PMLR vol. 70; 2017. p. 1321--30.
+
+\bibitem{aharon2022} Aharon N, Orfaig R, Bobrovsky B-Z. BoT-SORT: robust associations multi-pedestrian tracking. arXiv preprint arXiv:2206.14651 2022.
+
+\bibitem{newman2015} Newman S. Building microservices: designing fine-grained systems. O'Reilly Media; 2015.
+
+\bibitem{richardson2018} Richardson C. Microservices patterns: with examples in Java. Manning Publications; 2018.
+
+\bibitem{buchsbaum1980} Buchsbaum G. A spatial processor model for object colour perception. J Franklin Inst 1980;310(1):1--26.
+
+\bibitem{lucas1981} Lucas BD, Kanade T. An iterative image registration technique with an application to stereo vision. In: Proc 7th Int Joint Conf Artif Intell (IJCAI); 1981. p. 674--79.
+
+\bibitem{fischler1981} Fischler MA, Bolles RC. Random sample consensus: a paradigm for model fitting with applications to image analysis and automated cartography. Commun ACM 1981;24(6):381--95.
+
+\bibitem{jocher2024} Jocher G, Qiu J, Chaurasia A. Ultralytics YOLO11; 2024. \url{https://github.com/ultralytics/ultralytics}.
+
+\bibitem{ren2017} Ren S, He K, Girshick R, Sun J. Faster R-CNN: towards real-time object detection with region proposal networks. IEEE Trans Pattern Anal Mach Intell 2017;39(6):1137--49.
+
+\bibitem{weinstein2020} Weinstein BG et al. DeepForest: a Python package for RGB deep learning tree crown delineation. Methods Ecol Evol 2020;11(12):1743--51.
+
+\bibitem{hnida2024} Hnida Y et al. OliveTreeCrownsDb: a high-resolution UAV dataset for detection and segmentation in agricultural computer vision. Mendeley Data v3 2024; \url{https://doi.org/10.17632/xym8rd2srf.3}.
+
+\bibitem{icaerus2024} ICAERUS EU Project. Olive tree detection UAV dataset (OTD). Zenodo 2024; \url{https://doi.org/10.5281/zenodo.13121962}.
+
+\bibitem{spade2024} SPADE / VITAFields. SPADE OC2 Mediterranean olive trees dataset (E1). Zenodo 2024; \url{https://doi.org/10.5281/zenodo.21510492}.
+
+\bibitem{elyamani2023} El Yamani M et al. Morpho-physiological, biochemical, and physiological responses of eight olive cultivars to water stress (F\`es, Morocco). Mendeley Data v2 2023; \url{https://doi.org/10.17632/22j26tpk63.2}.
+
+\end{thebibliography}
+
+\end{document}

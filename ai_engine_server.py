@@ -1,7 +1,15 @@
 import json
+import os
 import time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
+import grpc_ai_service
+from ai_payload_utils import (
+    build_model_metrics_payload,
+    build_parcel_summary,
+    enrich_drone_image_result,
+    enrich_video_frame_result,
+)
 from detect_any_polygon import analyze_satellite_polygon
 from drone_media_analyzer import analyze_drone_image, VIDEO_TRACKER_MANAGER
 from experimental_tree_detector import detect_experimental_trees
@@ -16,7 +24,10 @@ from model_registry import (
 )
 from satellite_coverage import CoverageError
 
-PORT = 8000
+PORT = int(os.environ.get("PORT", "8000"))
+GRPC_PORT = int(os.environ.get("OLIVESMART_GRPC_PORT", "50051"))
+GRPC_ENABLED = os.environ.get("OLIVESMART_GRPC_ENABLED", "true").lower() not in ("0", "false", "no")
+_ACTIVE_GRPC_SERVER = None
 
 # Lambdas resolve module globals at call time so each lane stays independently replaceable.
 EXPERIMENTAL_MODELS = {
@@ -62,19 +73,19 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
             self._send_json(200, {
                 "status": "UP",
                 "modelStatus": "See /api/v1/model-metrics; server UP does not imply model readiness",
+                "grpc": {
+                    "enabled": _ACTIVE_GRPC_SERVER is not None,
+                    "port": GRPC_PORT if _ACTIVE_GRPC_SERVER is not None else None,
+                },
                 "capabilities": ["satellite_sahi", "drone_image", "drone_video_optical_flow",
                                  "experimental_tree_image", "experimental_olive_image",
-                                 "experimental_drone_v2_image", "dual_uncertainty"]
+                                 "experimental_drone_v2_image", "dual_uncertainty", "grpc_protobuf"]
             })
         elif self.path in ["/api/v1/model-metrics", "/v1/models", "/models"]:
-            models = {}
-            available = False
-            for domain in ("satellite", "drone"):
-                try:
-                    models[domain] = model_metadata(domain)
-                    available = True
-                except ModelUnavailableError as exc:
-                    models[domain] = {"status": "MODEL_UNAVAILABLE", "error": str(exc)}
+            available, models = build_model_metrics_payload(
+                include_experimental=False,
+                model_metadata_fn=model_metadata,
+            )
             self._send_json(200 if available else 503, models)
         elif self.path in EXPERIMENTAL_MODELS:
             domain, metadata = EXPERIMENTAL_MODELS[self.path]
@@ -129,51 +140,17 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
                 print(f"[AI Service] Processing satellite polygon with {len(vertices)} vertices")
 
                 analysis = analyze_satellite_polygon(vertices)
-                trees, coverage = analysis["trees"], analysis["coverage"]
                 elapsed_ms = int((time.time() - start_time) * 1000)
-
-                total = len(trees)
-                sains = sum(1 for t in trees if t["health"] == "SAIN")
-                stress = sum(1 for t in trees if t["health"] == "STRESS")
-                suspects = sum(1 for t in trees if t["health"] == "SUSPECT")
-                uncertain_total = sum(1 for t in trees if t.get("isUncertain"))
-                tree_uncertain = sum(1 for t in trees if t.get("uncertaintyType") == "ARBRE_INCERTAIN")
-                health_uncertain = sum(1 for t in trees if t.get("uncertaintyType") == "SANTE_INCERTAINE")
-
-                young = sum(1 for t in trees if t.get("ageCategory") == "JEUNE")
-                adult = sum(1 for t in trees if t.get("ageCategory") == "ADULTE")
-                centenary = sum(1 for t in trees if t.get("ageCategory") == "CENTENAIRE")
-
-                total_area = round(sum(t.get("crownAreaM2", 0) for t in trees), 1)
-                mean_diam = round(sum(t.get("diam", 4.0) for t in trees) / max(1, total), 1) if total > 0 else 0.0
-                mean_conf = round(sum(t.get("conf", 0.9) for t in trees) / max(1, total), 3) if total > 0 else 0.0
-
-                response_payload = {
-                    "totalTrees": total,
-                    "healthyCount": sains,
-                    "stressCount": stress,
-                    "suspectCount": suspects,
-                    "uncertainCount": uncertain_total,
-                    "treeUncertainCount": tree_uncertain,
-                    "healthUncertainCount": health_uncertain,
-                    "meanConfidence": mean_conf,
-                    "inferenceTimeMs": elapsed_ms,
-                    "analysisStatus": "COMPLETE",
-                    "coverage": coverage,
-                    "model": model_metadata("satellite"),
-                    "healthWarning": HEALTH_WARNING,
-                    "meanCrownDiameterMeters": mean_diam,
-                    "trees": trees,
-                    "youngCount": young,
-                    "adultCount": adult,
-                    "centenaryCount": centenary,
-                    "totalCanopyAreaM2": total_area,
-                    "droneVideoStatus": "Voir /api/v1/track-video-frame (RANSAC Optical Flow + IoU)"
-                }
+                response_payload = build_parcel_summary(
+                    analysis,
+                    elapsed_ms=elapsed_ms,
+                    satellite_model=model_metadata("satellite"),
+                )
 
                 print(
-                    f"[AI Service] Detected {total} olive trees "
-                    f"(Sains: {sains}, Stress: {stress}, Suspects: {suspects}, Incertains: {uncertain_total}) "
+                    f"[AI Service] Detected {response_payload['totalTrees']} olive trees "
+                    f"(Sains: {response_payload['healthyCount']}, Stress: {response_payload['stressCount']}, "
+                    f"Suspects: {response_payload['suspectCount']}, Incertains: {response_payload['uncertainCount']}) "
                     f"in {elapsed_ms}ms"
                 )
                 self._send_json(200, response_payload)
@@ -196,29 +173,8 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
                 detector = data.get("detector", "standard")
                 if detector not in ("standard", "experimental_v2", "kaggle_otd", "kaggle_olive_v1"):
                     raise ValueError("Unknown image detector")
-                result = analyze_drone_image(img_b64, roi_pts, gsd_m_px=gsd, detector=detector)
-                if detector == "experimental_v2":
-                    model = {
-                        **experimental_drone_v2_metadata(),
-                        "imageWarning": "Modèle Kaggle Drone v2 (tuiles 1440 px) validé en intra-ferme à Meknès ; résultats externes à vérifier.",
-                    }
-                elif detector == "kaggle_otd":
-                    model = {
-                        **experimental_tree_metadata(),
-                        "imageWarning": "Modèle Kaggle OTD (olivesmart-experiments-gpu, n640_flight) ; classe générique tree, santé = proxy RGB.",
-                    }
-                elif detector == "kaggle_olive_v1":
-                    model = {
-                        **experimental_olive_metadata(),
-                        "imageWarning": "Modèle Kaggle Meknès v1 (tuiles 960 px) validé intra-ferme à Meknès ; résultats externes à vérifier.",
-                    }
-                else:
-                    model = {
-                        **model_metadata("drone"),
-                        "imageWarning": "Modèle Kaggle V3 Unifié (YOLO11s OTD + Meknès + vidéo) ; tuilage 1440 px sur orthophotos et passe 640 px sur OTD.",
-                    }
-                result.update(model=model, healthWarning=HEALTH_WARNING,
-                              analysisStatus="COMPLETE")
+                raw_result = analyze_drone_image(img_b64, roi_pts, gsd_m_px=gsd, detector=detector)
+                result = enrich_drone_image_result(raw_result, detector=detector, model_metadata_fn=model_metadata)
                 print(
                     f"[AI Service Image] Detected {result['totalTrees']} trees ({detector}, "
                     f"Incertains: {result['uncertainCount']}) in {result['inferenceTimeMs']}ms"
@@ -249,21 +205,10 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
                 detector = data.get("detector", "standard")
                 if detector not in ("standard", "experimental_v2"):
                     raise ValueError("Unknown video detector")
-                result = VIDEO_TRACKER_MANAGER.track_frame(
+                raw_result = VIDEO_TRACKER_MANAGER.track_frame(
                     session_id, img_b64, roi_pts, gsd_m_px=gsd, reset=reset_flag, detector=detector
                 )
-                model = (experimental_drone_v2_metadata() if detector == "experimental_v2"
-                         else model_metadata("drone"))
-                if detector == "experimental_v2":
-                    model = {**model, "videoInference": {"mode": "whole_frame", "imgsz": 640,
-                             "confidence": 0.45, "iou": 0.5},
-                             "videoWarning": "Expérimental : seuil choisi sur images simulées, non validé sur vidéo réelle."}
-                else:
-                    model = {**model, "videoInference": {"mode": "whole_frame", "imgsz": 416,
-                             "maxDim": 480, "confidence": 0.35, "iou": 0.5},
-                             "videoWarning": "Kaggle V3 Unifié (OTD + Meknès + augmentations vidéo/obliques, AP50 0.960 sur frames simulées)."}
-                result.update(model=model, healthWarning=HEALTH_WARNING,
-                              countingWarning="Track IDs may fragment during drone motion; unique count is not field-validated")
+                result = enrich_video_frame_result(raw_result, detector=detector, model_metadata_fn=model_metadata)
                 self._send_json(200, result)
             except ModelUnavailableError as e:
                 self._send_json(503, {"error": str(e), "code": "MODEL_UNAVAILABLE",
@@ -319,11 +264,20 @@ def _configure_cpu_and_warmup_async():
 
 
 def run_server():
+    global _ACTIVE_GRPC_SERVER
     _configure_cpu_and_warmup_async()
+    if GRPC_ENABLED and grpc_ai_service.grpc_available():
+        try:
+            _ACTIVE_GRPC_SERVER = grpc_ai_service.start_grpc_server(port=GRPC_PORT)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[AI Service gRPC Warning]: {exc}")
+
     server_address = ("0.0.0.0", PORT)
     httpd = ThreadingHTTPServer(server_address, OliveDetectionHandler)
     print("==================================================================")
-    print(f"[AI Service] OliveSmart Server listening on port {PORT}")
+    print(f"[AI Service] OliveSmart HTTP Server listening on port {PORT}")
+    if _ACTIVE_GRPC_SERVER is not None:
+        print(f"[AI Service] OliveSmart gRPC Server listening on port {GRPC_PORT}")
     print("==================================================================")
     while True:
         try:
@@ -334,6 +288,8 @@ def run_server():
             print(f"[AI Server Loop Warning]: {e}")
             time.sleep(1)
     httpd.server_close()
+    if _ACTIVE_GRPC_SERVER is not None:
+        _ACTIVE_GRPC_SERVER.stop(2)
 
 
 if __name__ == "__main__":

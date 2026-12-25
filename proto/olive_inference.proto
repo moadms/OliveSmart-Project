@@ -57,6 +57,7 @@ message SatelliteParcelResponse {
   int32 suspect_count = 5;
   repeated TreeDetection trees = 6;
   string coverage_json = 7;
+  string payload_json = 8;
 }
 
 message DroneImageRequest {
