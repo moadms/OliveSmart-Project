@@ -119,7 +119,7 @@ function proxyApi(req, res, reqPath, gateway, timeoutMs) {
 }
 
 function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http://127.0.0.1:8080',
-    proxyTimeoutMs = 115000 } = {}) {
+    proxyTimeoutMs = 185000 } = {}) {
     const gateway = new URL(gatewayUrl);
     if (!['http:', 'https:'].includes(gateway.protocol)) {
         throw new Error('OLIVESMART_GATEWAY_URL must use HTTP or HTTPS');

@@ -46,9 +46,10 @@ géoréférencée constitue une alternative à comparer.
 * Python indisponible / poids non déployés : erreur HTTP, pas d'arbres simulés.
   Le repli `buildRichMoroccanOrchard` et le scénario synthétique `PROF_EXACT_9`
   ne produisent plus de résultat API. Aucun mode démo automatique.
-* Satellite limité à **7 colonnes × 7 lignes** au zoom z19 demandé. Une parcelle
-  plus grande est **refusée**, pas tronquée : HTTP 422, `NOT_ANALYZED`, dimensions
-  demandées dans `coverage`. Si Esri ne sert qu'une tuile « Map data not yet
+* Satellite : passe simple jusqu'à **7 colonnes × 7 lignes** au zoom z19, avec
+  **auto-subdivision jusqu'à 16 × 16 tuiles** (~1,2 × 1,2 km) via `plan_parcel_coverage`.
+  Au-delà de 16 × 16, la zone est **refusée**, pas tronquée : HTTP 422, `NOT_ANALYZED`,
+  dimensions demandées dans `coverage`. Si Esri ne sert qu'une tuile « Map data not yet
   available » en z19 (cas de Meknès), toute la parcelle est analysée en **z18**
   (~0,50 m/px) et `coverage.fallbackFromZoom`/`fallbackReason` l'indiquent. Une
   tuile absente/inutilisable aux deux zooms donne `NOT_COVERED`.
@@ -597,6 +598,7 @@ Les tests utilisent des données synthétiques uniquement comme fixtures de test
 jamais comme résultats utilisateur. Ils ne remplacent ni un entraînement GPU
 Colab ni une évaluation indépendante sur de vraies scènes.
 
-Projet académique EMSI — Moad Moussaoui et Noussaire Benassou, sous la direction
-du Pr. Mohamed Lachgar. Les [rapports historiques](rapports_et_articles_pdf) ne
-constituent pas une mesure du pipeline de cette révision.
+Projet académique EMSI — Moad Moussaoui, Noussaire Benassou et Ibrahim Aboud, sous la
+direction du Pr. Mohamed Lachgar. Documentation technique à jour :
+[rapport architecture et latences](RAPPORT_TECHNIQUE_ARCHITECTURE_OLIVESMART.html) et
+[manuscrit SoftwareX](articles/OliveSmart_SoftwareX/olivesmart_softwarex.tex).

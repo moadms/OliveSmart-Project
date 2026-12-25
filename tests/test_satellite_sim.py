@@ -161,6 +161,38 @@ class SatelliteInferenceAndEvalTests(unittest.TestCase):
                 dap.analyze_satellite_polygon(polygon)
             self.assertIn("inference policy", str(error.exception))
 
+    def test_large_parcel_above_7x7_auto_subdivides_and_deduplicates(self):
+        from unittest.mock import patch
+        import detect_any_polygon as dap
+
+        def fake_tile(x, y, zoom=19):
+            tile = np.full((256, 256, 3), (90, 150, 170), np.uint8)
+            for cy in range(32, 256, 64):
+                for cx in range(32, 256, 64):
+                    cv2.circle(tile, (cx, cy), 4, (20, 40, 25), -1)
+            return tile
+
+        # ~10x10 z19 tiles (> 7x7, well within MAX_SUBDIV_AXIS=28)
+        large_poly = [
+            {"lat": 31.6370, "lng": -7.9685},
+            {"lat": 31.6370, "lng": -7.9615},
+            {"lat": 31.6310, "lng": -7.9615},
+            {"lat": 31.6310, "lng": -7.9685},
+        ]
+        policy = {"version": "fixture-subdiv", "inference": {"conf": 0.25, "target_gsd_m": 0.25}}
+        with patch.object(dap, "fetch_tile", fake_tile), \
+                patch.object(dap, "get_yolo_model", return_value=_DarkBlobModel()), \
+                patch.object(dap, "model_metadata", return_value=policy):
+            result = dap.analyze_satellite_polygon(large_poly)
+        cov = result["coverage"]
+        self.assertEqual(cov["status"], "COMPLETE")
+        self.assertTrue(cov["subdivided"])
+        self.assertFalse(cov["limitedTo7x7"])
+        self.assertGreater(cov["columns"], 7)
+        self.assertGreater(cov["rows"], 7)
+        self.assertGreaterEqual(cov["blocksProcessed"], 4)
+        self.assertGreater(len(result["trees"]), 20)
+
     def test_evaluation_counts_duplicates_and_far_false_positives(self):
         region = np.ones((200, 200), bool)
         gt = np.array([[10, 10, 16, 16], [50, 50, 56, 56]], np.float32)

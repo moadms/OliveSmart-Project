@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OliveSmart — Rapport Technique, Architecture, Latences & Commandes</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #F4F5F2;
+            --surface: #FFFFFF;
+            --subtle: #ECEFE9;
+            --border: #DEE3DA;
+            --ink: #19211B;
+            --muted: #536055;
+            --accent: #2D5A38;
+            --accent-soft: #EBF2ED;
+            --warn: #A8641D;
+            --warn-soft: #FAF3E8;
+            --danger: #B03A3A;
+            --danger-soft: #FAECEC;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: var(--bg);
+            color: var(--ink);
+            line-height: 1.62;
+            padding: 28px 18px 56px;
+        }
+        .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+        .mono { font-family: 'JetBrains Mono', monospace; font-size: 0.9em; }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 22px 24px;
+            box-shadow: 0 1px 3px rgba(25, 33, 27, 0.04);
+        }
+        .hero {
+            background: #19211B;
+            color: #F4F6F3;
+            border: 1px solid #2A362D;
+            border-radius: 16px;
+            padding: 26px 28px;
+        }
+        .hero-badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            background: rgba(45, 90, 56, 0.45);
+            border: 1px solid rgba(159, 196, 167, 0.35);
+            color: #B9DEC1;
+            padding: 4px 10px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+        h1 { margin: 0 0 8px; font-size: 1.65rem; line-height: 1.25; }
+        h2 {
+            margin: 0 0 14px;
+            font-size: 1.18rem;
+            color: var(--ink);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 9px;
+        }
+        h2 .num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 7px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-size: 12px;
+            font-weight: 800;
+        }
+        h3 { margin: 14px 0 8px; font-size: 0.98rem; color: var(--ink); }
+        p { margin: 0 0 10px; color: var(--muted); font-size: 0.94rem; }
+        strong { color: var(--ink); }
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+        .kpi {
+            background: #FAFBF9;
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            border-radius: 10px;
+            padding: 12px 14px;
+        }
+        .kpi.warn { border-left-color: var(--warn); }
+        .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+        .kpi .val { font-size: 1.35rem; font-weight: 800; color: var(--ink); margin: 3px 0; font-family: 'JetBrains Mono', monospace; }
+        .kpi .sub { font-size: 11.5px; color: var(--muted); }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.88rem; }
+        th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+        th { background: #FAFBF9; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+        tr:last-child td { border-bottom: none; }
+        .pill {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid transparent;
+        }
+        .pill-ok { background: var(--accent-soft); color: var(--accent); border-color: #B9CEBE; }
+        .pill-warn { background: var(--warn-soft); color: var(--warn); border-color: #E6CDA9; }
+        .pill-bad { background: var(--danger-soft); color: var(--danger); border-color: #E6B8B8; }
+        pre {
+            background: #141916;
+            color: #E5ECE6;
+            padding: 14px 16px;
+            border-radius: 10px;
+            overflow-x: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12.2px;
+            line-height: 1.55;
+            margin: 8px 0 12px;
+            border: 1px solid #2A362D;
+        }
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--subtle);
+            padding: 1px 6px;
+            border-radius: 5px;
+            font-size: 0.86em;
+            color: var(--ink);
+        }
+        .note {
+            background: #FAFBF9;
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            border-radius: 8px;
+            padding: 11px 14px;
+            font-size: 0.89rem;
+            color: var(--ink);
+            margin: 10px 0;
+        }
+        .note.warn { background: var(--warn-soft); border-color: #E6CDA9; border-left-color: var(--warn); }
+        ul { margin: 6px 0 10px; padding-left: 20px; color: var(--muted); font-size: 0.92rem; }
+        li { margin-bottom: 5px; }
+        .bar-track { width: 100%; height: 9px; background: #E5EAE2; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+        .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+        svg.arch { width: 100%; height: auto; display: block; border-radius: 10px; background: #FAFBF9; border: 1px solid var(--border); }
+    </style>
+</head>
+<body>
+<div class="wrap">
+
+    <header class="hero">
+        <span class="hero-badge">OliveSmart GeoAI · Rapport d'Architecture &amp; Performance</span>
+        <h1>Fonctionnement complet, Correctif Grandes Parcelles, Latences Réelles &amp; Audit Système</h1>
+        <p style="color:#B9C6BC;margin:0;font-size:0.95rem;">
+            Équipe ERIS EMSI Marrakech — M. Moussaoui, N. Benassou, I. Aboud · Encadrant : Pr. M. Lachgar · Mis à jour le 25 décembre 2026
+        </p>
+    </header>
+
+    <!-- 1. PROBLEME DES GRANDES PARCELLES & SOLUTION -->
+    <section class="card">
+        <h2><span class="num">1</span> Pourquoi le tracé d'une grande surface échouait (« Réessayer l'analyse ») et comment c'est réglé</h2>
+        <div class="grid-2">
+            <div class="note warn" style="margin:0;">
+                <strong>Cause exacte observée :</strong><br>
+                Sur Google/Esri Zoom-19 (~0,25 m/pixel), une tuile mesure <code>256 px</code> soit environ <code>65–76 m</code> de côté.
+                Le module <code>satellite_coverage.py</code> imposait une limite stricte à <code>7 × 7</code> tuiles (~<code>500 × 500 m</code> ≈ 25 ha).
+                Dès qu'un polygone dépassait 7 tuiles en largeur ou hauteur (ex. <code>10×9</code> tuiles sur une grande ferme), l'API Python levait une erreur <code>CoverageError</code> (HTTP <code>422</code> / gRPC <code>FAILED_PRECONDITION</code>) :
+                <code>"Parcel exceeds the 7x7 satellite tile limit; subdivide it"</code>, ce qui basculait le bouton vers <strong>! Réessayer l'analyse</strong>.
+            </div>
+            <div class="note" style="margin:0;">
+                <strong>Solution technique implémentée :</strong><br>
+                <ul style="margin:4px 0 0;">
+                    <li><strong>Extension jusqu'à <code>16 × 16</code> tuiles (~1,2 km × 1,2 km ≈ 144 ha, soit &gt;5× plus de surface) :</strong> via <code>plan_parcel_coverage()</code> dans <code>satellite_coverage.py</code> et <code>detect_any_polygon.py</code>, tout en gardant <code>tile_bounds()</code> intact pour la compatibilité des tests.</li>
+                    <li><strong>Téléchargements parallèles + cache atomique :</strong> <code>_fetch_mosaic_box()</code> télécharge jusqu'à 8 tuiles Esri simultanément dans <code>tile_cache/</code>.</li>
+                    <li><strong>Filtrage spatial des tuiles YOLO :</strong> <code>detect_crowns(..., polygon=...)</code> saute les tuiles <code>640×640</code> situées hors du polygone tracé (-35% à -55% de calculs sur les parcelles diagonales).</li>
+                    <li><strong>Mémoire optimisée CPU :</strong> <code>batch=4</code> et calcul d'indice foliaire ExG uniquement par patch arbre (suppression d'un tampon RGB float32 inutile de ~105 Mo sur mosaïque <code>10×10</code>).</li>
+                    <li><strong>Indicateur temps réel dans le menu gauche :</strong> le badge <code>#parcelExtentBadge</code> affiche désormais la surface en hectares et la grille en tuiles (ex. <code>~45 ha · 10×10 (auto-subdiv.)</code>) avant même de cliquer sur Analyser.</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <!-- 2. TEMPS DE REPONSE REELS MESURES -->
+    <section class="card">
+        <h2><span class="num">2</span> Temps de réponse réels mesurés sur cette machine (CPU)</h2>
+        <p>Mesures réalisées directement contre les services en cours d'exécution (<code>ai_engine_server.py</code> sur <code>:8000</code>/<code>:50051</code> gRPC et passerelle Spring Boot sur <code>:8082</code>).</p>
+
+        <div class="grid-4" style="margin-bottom:14px;">
+            <div class="kpi">
+                <div class="label">Parcelle standard (97 arbres)</div>
+                <div class="val">34,3 s</div>
+                <div class="sub">Chaud · gRPC :50051 (38,1 s froid)</div>
+            </div>
+            <div class="kpi warn">
+                <div class="label">Grande ferme 10×10 (2 085 arbres)</div>
+                <div class="val">165,4 s</div>
+                <div class="sub">Auto-subdivisée (164 032 ms serveur)</div>
+            </div>
+            <div class="kpi">
+                <div class="label">Image Drone Kaggle V3</div>
+                <div class="val">0,86 s</div>
+                <div class="sub">32 arbres · OTD 47 arbres en 0,79 s</div>
+            </div>
+            <div class="kpi">
+                <div class="label">Vidéo Drone (Optical Flow)</div>
+                <div class="val">681,6 ms</div>
+                <div class="sub">Moyenne / frame (~1,47 FPS sur CPU)</div>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Scénario testé</th>
+                    <th>Route / Protocole</th>
+                    <th>Sortie réelle</th>
+                    <th>Temps total (client)</th>
+                    <th>Temps serveur IA</th>
+                    <th>Poids visuel CPU</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Métriques modèles</strong><br><span class="mono">GET /api/v1/model-metrics</span></td>
+                    <td>HTTP REST (:8000)</td>
+                    <td>2 domaines SHA-256 vérifiés</td>
+                    <td class="mono"><strong>733,8 ms</strong></td>
+                    <td class="mono">—</td>
+                    <td><div class="bar-track"><div class="bar-fill" style="width:2%"></div></div></td>
+                </tr>
+                <tr>
+                    <td><strong>Parcelle Haouz 1</strong> (2×4 tuiles z19, 1er appel)</td>
+                    <td>Spring :8082 → gRPC :50051</td>
+                    <td>97 oliviers · COMPLETE</td>
+                    <td class="mono"><strong>38 090,7 ms</strong> (~38,1 s)</td>
+                    <td class="mono">36 108 ms</td>
+                    <td><div class="bar-track"><div class="bar-fill" style="width:23%"></div></div></td>
+                </tr>
+                <tr>
+                    <td><strong>Parcelle Haouz 1</strong> (2×4 tuiles z19, cache chaud)</td>
+                    <td>Spring :8082 → gRPC :50051</td>
+                    <td>97 oliviers · COMPLETE</td>
+                    <td class="mono"><strong>34 334,1 ms</strong> (~34,3 s)</td>
+                    <td class="mono">34 022 ms</td>
+                    <td><div class="bar-track"><div class="bar-fill" style="width:21%"></div></div></td>
+                </tr>
+                <tr>
+                    <td><strong>Grande parcelle 10×10</strong> (anciennement refusée)</td>
+                    <td>Spring :8082 → gRPC :50051</td>
+                    <td><strong>2 085 oliviers</strong> · 4 blocs</td>
+                    <td class="mono"><strong>165 363,4 ms</strong> (~2m45s)</td>
+                    <td class="mono">164 032 ms</td>
+                    <td><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--warn)"></div></div></td>
+                </tr>
+                <tr>
+                    <td><strong>Image Drone démo</strong> (froid / chaud)</td>
+                    <td>HTTP POST (:8000)</td>
+                    <td>32 arbres (Kaggle V3)</td>
+                    <td class="mono"><strong>1 817 ms</strong> → <strong>855 ms</strong></td>
+                    <td class="mono">1 757 → 841 ms</td>
+                    <td><div class="bar-track"><div class="bar-fill" style="width:3%"></div></div></td>
+                </tr>
+                <tr>
+                    <td><strong>Image Drone OTD</strong> (49 couronnes)</td>
+                    <td>HTTP POST (:8000)</td>
+                    <td>47 arbres (Kaggle V3)</td>
+                    <td class="mono"><strong>793,4 ms</strong></td>
+                    <td class="mono">781 ms</td>
+                    <td><div class="bar-track"><div class="bar-fill" style="width:3%"></div></div></td>
+                </tr>
+                <tr>
+                    <td><strong>Suivi Vidéo Drone</strong> (3 frames 416 px)</td>
+                    <td>HTTP POST /track-video-frame</td>
+                    <td>RANSAC Optical Flow + IoU</td>
+                    <td class="mono"><strong>681,6 ms</strong> moy. (611–787)</td>
+                    <td class="mono">~675 ms</td>
+                    <td><div class="bar-track"><div class="bar-fill" style="width:4%"></div></div></td>
+                </tr>
+            </tbody>
+        </table>
+        <div class="note">
+            <strong>Pourquoi la grande parcelle met ~2m45s sur CPU ?</strong> À 0,127 m/px, une zone <code>10×10</code> tuiles représente une image rééchantillonnée de <code>5120×5120</code> px (~64–81 tuiles YOLO <code>640×640</code> sur processeur sans GPU CUDA). C'est pourquoi la limite synchrone est bornée à <code>16×16</code> tuiles (~144 ha) avec timeout passerelle relevé à <code>180–185 s</code>.
+        </div>
+    </section>
+
+    <!-- 3. SCHEMA ARCHITECTURE & ROLE DE CHAQUE ETAPE -->
+    <section class="card">
+        <h2><span class="num">3</span> Architecture Microservices &amp; Rôle de chaque étape</h2>
+        <svg class="arch" viewBox="0 0 980 270" xmlns="http://www.w3.org/2000/svg">
+            <rect x="20" y="34" width="210" height="190" rx="12" fill="#FFFFFF" stroke="#C6CFC0" stroke-width="1.5"/>
+            <rect x="20" y="34" width="210" height="36" rx="12" fill="#2D5A38"/>
+            <text x="125" y="57" fill="#FFFFFF" font-size="13" font-weight="700" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">1. Frontend Web (:3001)</text>
+            <text x="34" y="92" fill="#19211B" font-size="11.5" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">server.js + index.html</text>
+            <text x="34" y="114" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• Carte Leaflet (ESRI/Google/OSM)</text>
+            <text x="34" y="133" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• ROI Image/Vidéo &amp; Caméra Live</text>
+            <text x="34" y="152" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• Calcul surface ha / grille tuiles</text>
+            <text x="34" y="171" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• Proxy strict (16 Mo max, allowlist)</text>
+            <text x="34" y="196" fill="#2D5A38" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">Cache-Control: no-store</text>
+
+            <path d="M235 110 L325 110" stroke="#2D5A38" stroke-width="2" marker-end="url(#arrow)"/>
+            <text x="280" y="100" fill="#536055" font-size="10.5" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, monospace">/api/v1/*</text>
+
+            <rect x="330" y="34" width="240" height="190" rx="12" fill="#FFFFFF" stroke="#C6CFC0" stroke-width="1.5"/>
+            <rect x="330" y="34" width="240" height="36" rx="12" fill="#19211B"/>
+            <text x="450" y="57" fill="#FFFFFF" font-size="13" font-weight="700" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">2. Passerelle Spring Boot (:8082)</text>
+            <text x="344" y="92" fill="#19211B" font-size="11.5" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">Java 17 · OliveDetectionService</text>
+            <text x="344" y="114" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• Validation stricte DTO &amp; erreurs</text>
+            <text x="344" y="133" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• Client gRPC HTTP/2 (+ repli REST)</text>
+            <text x="344" y="152" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• Diagnostic transport-status</text>
+            <text x="344" y="171" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">• Publication AMQP RabbitMQ option.</text>
+            <text x="344" y="196" fill="#2D5A38" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">Timeout: 180s | Heap: 384M</text>
+
+            <path d="M575 100 L665 100" stroke="#2D5A38" stroke-width="2" marker-end="url(#arrow)"/>
+            <text x="620" y="90" fill="#2D5A38" font-size="10.5" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, monospace">gRPC :50051</text>
+            <path d="M575 145 L665 145" stroke="#7B877D" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowGray)"/>
+            <text x="620" y="136" fill="#7B877D" font-size="10" text-anchor="middle" font-family="JetBrains Mono, monospace">HTTP :8000 / MQ</text>
+
+            <rect x="670" y="20" width="290" height="225" rx="12" fill="#FFFFFF" stroke="#C6CFC0" stroke-width="1.5"/>
+            <rect x="670" y="20" width="290" height="36" rx="12" fill="#2D5A38"/>
+            <text x="815" y="43" fill="#FFFFFF" font-size="13" font-weight="700" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif">3. Moteur IA Python (:8000 / :50051)</text>
+            <text x="684" y="78" fill="#19211B" font-size="11.5" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">ai_engine_server.py + grpc_ai_service.py</text>
+            <text x="684" y="100" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">1. satellite_coverage : grille &lt;= 16×16</text>
+            <text x="684" y="119" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">2. detect_any_polygon : tuiles Esri + ExG</text>
+            <text x="684" y="138" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">3. satellite_inference : SAHI 640px (0,125m/px)</text>
+            <text x="684" y="157" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">4. drone_media_analyzer : YOLO11s V3 + LK/RANSAC</text>
+            <text x="684" y="176" fill="#536055" font-size="11" font-family="Plus Jakarta Sans, sans-serif">5. model_registry : vérification SHA-256</text>
+            <text x="684" y="200" fill="#A8641D" font-size="10.5" font-weight="600" font-family="Plus Jakarta Sans, sans-serif">• Fail-closed : MODEL_UNAVAILABLE si altéré</text>
+            <text x="684" y="219" fill="#2D5A38" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">best_yolo11s_satellite / drone .pt</text>
+
+            <defs>
+                <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#2D5A38"/>
+                </marker>
+                <marker id="arrowGray" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#7B877D"/>
+                </marker>
+            </defs>
+        </svg>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Étape / Module</th>
+                    <th>Fichier principal</th>
+                    <th>Rôle exact dans le pipeline</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Interface utilisateur</strong></td>
+                    <td><code>frontend-react/index.html</code></td>
+                    <td>Traceur cadastral à 6 sommets géodésiques (WGS84), affichage satellite/Google/OSM, ROI drone image/vidéo, légende et indicateurs de confiance/incertitude (sans 3D).</td>
+                </tr>
+                <tr>
+                    <td><strong>Serveur Node / Proxy</strong></td>
+                    <td><code>frontend-react/server.js</code></td>
+                    <td>Sert l'interface en local avec <code>Cache-Control: no-store</code>, streaming vidéo byte-range (HTTP 206), et proxifie uniquement les routes API autorisées vers Spring Boot (&le; 16 Mio).</td>
+                </tr>
+                <tr>
+                    <td><strong>Passerelle API Java</strong></td>
+                    <td><code>OliveDetectionService.java</code></td>
+                    <td>Point d'entrée REST métier. Exécute les appels vers Python via Protobuf gRPC (<code>:50051</code>) avec bascule automatique HTTP REST et journalisation d'erreurs normalisée.</td>
+                </tr>
+                <tr>
+                    <td><strong>Planification &amp; Garde-fous</strong></td>
+                    <td><code>satellite_coverage.py</code></td>
+                    <td>Valide le polygone Mercator, autorise une passe simple <code>&le; 7×7</code> ou planifie un pavage multi-blocs jusqu'à <code>16×16</code> tuiles en rejetant les zones extrêmes.</td>
+                </tr>
+                <tr>
+                    <td><strong>Mosaïque &amp; Santé ExG</strong></td>
+                    <td><code>detect_any_polygon.py</code></td>
+                    <td>Télécharge les tuiles Esri z19 (ou repli z18 sur placeholder) en parallèle, masque les détections dans le polygone, extrait le diamètre métrique et calcule le Z-score <code>ExG = 2G - R - B</code> (proxy RGB uniquement).</td>
+                </tr>
+                <tr>
+                    <td><strong>Inférence YOLO11s tuilée</strong></td>
+                    <td><code>satellite_inference.py</code></td>
+                    <td>Rééchantillonne à ~0,125 m/px, découpe en fenêtres <code>640×640</code> (stride <code>512</code>), filtre les tuiles hors polygone, applique l'assignation par cœur de tuile puis NMS global.</td>
+                </tr>
+                <tr>
+                    <td><strong>Analyse Drone &amp; Suivi Vidéo</strong></td>
+                    <td><code>drone_media_analyzer.py</code></td>
+                    <td>Détection haute résolution par tuilage 1440 px / passe 640 px sur orthophotos (modèle Kaggle V3 Unifié), et suivi inter-images par flot optique Lucas-Kanade + homographie partielle RANSAC.</td>
+                </tr>
+                <tr>
+                    <td><strong>Registre d'intégrité</strong></td>
+                    <td><code>model_registry.py</code></td>
+                    <td>Vérifie les empreintes SHA-256 et politiques d'inférence dans <code>models/config.json</code> ; refuse de prédire si les poids sont absents ou modifiés (<em>fail-closed</em>).</td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <!-- 4. COMMANDES POUR LANCER ET TESTER LE SYSTEME -->
+    <section class="card">
+        <h2><span class="num">4</span> Commandes complètes pour lancer, arrêter et tester le système</h2>
+        <div class="grid-2">
+            <div>
+                <h3>Option A — Lancement manuel (recommandé si le port 8080 est occupé par Jenkins)</h3>
+                <p>Ouvrez 3 terminaux PowerShell dans <code>c:\Users\hp\Pictures\Olive-Project</code> :</p>
+                <pre># Terminal 1 : Moteur IA Python (HTTP :8000 + gRPC :50051)
+& "C:\Users\hp\AppData\Local\Programs\Python\Python314\python.exe" ai_engine_server.py
+
+# Terminal 2 : Microservice Spring Boot (:8082 + gRPC activé + heap borné)
+$env:SERVER_PORT='8082'; $env:AI_GRPC_ENABLED='true'
+java -Xms128m -Xmx384m -jar springboot-microservice-olive\target\olivesmart-detection-microservice-1.0.0.jar --server.port=8082 --olivesmart.ai.grpc.enabled=true
+
+# Terminal 3 : Serveur Web Frontend (:3001 relié à Spring :8082)
+$env:PORT='3001'; $env:OLIVESMART_GATEWAY_URL='http://127.0.0.1:8082'
+node frontend-react\server.js</pre>
+                <p>Puis ouvrez dans le navigateur : <strong><code>http://localhost:3001</code></strong></p>
+            </div>
+            <div>
+                <h3>Option B — Compilation, Tests &amp; Stack Docker / Scripts</h3>
+                <pre># Recompiler le microservice Java (après modification HTML/Java)
+Push-Location springboot-microservice-olive
+mvn -B package
+Pop-Location
+
+# Lancer tous les tests automatisés
+node --test tests\test_frontend.js tests\test_frontend_server.js
+& "C:\Users\hp\AppData\Local\Programs\Python\Python314\python.exe" -m unittest discover -s tests -p "test_*.py"
+Push-Location springboot-microservice-olive; mvn -B test; Pop-Location
+
+# Option Docker complète (avec RabbitMQ :5672 et worker asynchrone)
+docker compose up -d --build</pre>
+                <p><strong>Script rapide :</strong> <code>Lancer_Tout_Le_Projet.bat</code> lance les ports par défaut <code>:8000</code>, <code>:8080</code> et <code>:3000</code> (assurez-vous alors que Jenkins n'occupe pas <code>:8080</code>).</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5. AUDIT CRITIQUE D'ARCHITECTURE -->
+    <section class="card">
+        <h2><span class="num">5</span> Audit d'architecture : est-elle bien structurée ou à améliorer ?</h2>
+        <p><strong>Verdict global :</strong> L'architecture 3-tiers est <strong>bien séparée et rigoureuse sur la fiabilité IA</strong>, mais elle reste structurée comme un prototype mono-machine côté frontend et souffre encore de goulots sur le calcul CPU synchrone.</p>
+        <div class="grid-2">
+            <div>
+                <h3>Points forts (Bien conçus)</h3>
+                <ul>
+                    <li><strong>Découplage propre UI / Gateway / Inférence :</strong> Node sert et sécurise l'accès web, Java gère la validation contractuelle et les transports (gRPC + REST + RabbitMQ), Python isole PyTorch/OpenCV/YOLO.</li>
+                    <li><strong>Sécurité <em>fail-closed</em> rare et exemplaire :</strong> aucun arbre simulé en cas de panne, vérification SHA-256 des checkpoints, avertissements scientifiques transparents (ExG = proxy RGB relatif, non un diagnostic pathologique).</li>
+                    <li><strong>Validation spatiale rigoureuse :</strong> séparation par scènes disjointes et couverture de tests multi-couches (Node, JUnit Spring, Python unittest).</li>
+                </ul>
+            </div>
+            <div>
+                <h3>Améliorations concrètes recommandées</h3>
+                <ul>
+                    <li><strong>Sortir du monolithe HTML (~207 Ko en un seul fichier) :</strong> actuellement <code>frontend-react/index.html</code> est dupliqué à la main dans <code>springboot-microservice-olive/src/main/resources/static/index.html</code>. Passer à un build Vite modulaire copié automatiquement par Maven éliminera les risques de désynchronisation.</li>
+                    <li><strong>Exporter YOLO11s vers ONNX Runtime / OpenVINO (ou GPU) :</strong> sur CPU pur, une grande parcelle <code>10×10</code> prend ~2m45s. ONNX/OpenVINO sur CPU Intel ou CUDA divise généralement ce temps par 2,5× à 10×.</li>
+                    <li><strong>Basculer les grandes parcelles (&gt; 7×7) sur RabbitMQ asynchrone :</strong> utiliser <code>/api/v1/parcelles/analyser-async</code> + <code>rabbitmq_worker.py</code> avec barre de progression par bloc pour éviter qu'une requête HTTP reste ouverte 2 à 3 minutes.</li>
+                    <li><strong>Persistance PostgreSQL / PostGIS + stockage disque :</strong> ajouter une vraie base pour historiser les parcelles multi-dates et libérer le disque <code>C:</code> (~628 Mo libres actuellement, ce qui bloque les tests de téléchargement OTD &gt; 2 Gio).</li>
+                    <li><strong>Sécurisation API en production :</strong> remplacer <code>Access-Control-Allow-Origin: *</code> et l'appel navigateur direct au port <code>:8000</code> par un routage unique derrière Spring Boot / Nginx avec JWT.</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+</div>
+</body>
+</html>

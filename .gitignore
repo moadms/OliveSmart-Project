@@ -59,6 +59,9 @@ dataset_local_sat/
 dataset_extracted/
 roboflow_datasets/
 colab_results_extracted/
+*-clipboard.png
+/best_yolo11s_*.pt
+/exemple.mp4
 
 # IDEs & System
 .idea/

@@ -69,7 +69,7 @@ public class OliveDetectionService {
         String transport = "HTTP_REST";
         if (grpcClient != null && grpcEnabled) {
             try {
-                response = grpcClient.analyzeSatelliteParcel(request, Duration.ofSeconds(110));
+                response = grpcClient.analyzeSatelliteParcel(request, Duration.ofSeconds(180));
                 transport = "gRPC";
                 LOG.info("[gRPC :50051] Satellite parcel analyzed: {} trees", response.totalTrees());
             } catch (OliveGrpcClient.GrpcTransportUnavailableException ex) {
@@ -85,7 +85,7 @@ public class OliveDetectionService {
             payload.put("vertices", request.vertices() != null ? request.vertices() : List.of());
             payload.put("gsd_meters_per_pixel", request.gsdMetersPerPixel() != null ? request.gsdMetersPerPixel() : 0.25);
             response = requestAi(webClient.post().uri("/api/v1/analyze-parcel")
-                    .bodyValue(payload).retrieve().bodyToMono(ParcelAnalysisResponse.class), Duration.ofSeconds(110));
+                    .bodyValue(payload).retrieve().bodyToMono(ParcelAnalysisResponse.class), Duration.ofSeconds(180));
         }
         if (response.trees() == null || !"COMPLETE".equals(response.analysisStatus())
                 || response.coverage() == null || !"COMPLETE".equals(response.coverage().get("status"))

@@ -63,7 +63,7 @@ def _nms(boxes, iou):
     return boxes[keep]
 
 
-def detect_crowns(model, image, gsd_m, conf, upsample=None, iou=0.5, max_det=1000, batch=8):
+def detect_crowns(model, image, gsd_m, conf, upsample=None, iou=0.5, max_det=1000, batch=4, polygon=None):
     """Return an (N, 5) array of [x1, y1, x2, y2, confidence] in native image pixels."""
     if image is None or image.ndim != 3 or image.shape[2] != 3:
         raise ValueError("expected a BGR image")
@@ -77,6 +77,18 @@ def detect_crowns(model, image, gsd_m, conf, upsample=None, iou=0.5, max_det=100
     ys, xs = _starts(big.shape[0]), _starts(big.shape[1])
     y_cores, x_cores = _cores(ys, big.shape[0]), _cores(xs, big.shape[1])
     jobs = [(x, y, xc, yc) for y, yc in zip(ys, y_cores) for x, xc in zip(xs, x_cores)]
+
+    if polygon is not None and len(polygon) >= 3:
+        poly_big = np.round(np.asarray(polygon, dtype=np.float32) * factor).astype(np.int32)
+        poly_mask = np.zeros((big.shape[0], big.shape[1]), dtype=np.uint8)
+        cv2.fillPoly(poly_mask, [poly_big], 1)
+        pad_big = max(16, int(round(32 * factor)))
+        jobs = [
+            (x, y, xc, yc) for x, y, xc, yc in jobs
+            if poly_mask[max(0, int(yc[0]) - pad_big):min(big.shape[0], int(yc[1]) + pad_big),
+                         max(0, int(xc[0]) - pad_big):min(big.shape[1], int(xc[1]) + pad_big)].any()
+        ]
+
     found = []
     for start in range(0, len(jobs), batch):
         chunk = jobs[start:start + batch]
@@ -91,6 +103,7 @@ def detect_crowns(model, image, gsd_m, conf, upsample=None, iou=0.5, max_det=100
             cx, cy = (data[:, 0] + data[:, 2]) / 2, (data[:, 1] + data[:, 3]) / 2
             inside = (cx >= xc[0]) & (cx < xc[1]) & (cy >= yc[0]) & (cy < yc[1]) & (cx < width) & (cy < height)
             found.append(data[inside])
+    del big
     boxes = np.concatenate(found) if found else np.zeros((0, 5), np.float32)
     boxes = _nms(boxes.astype(np.float32), iou)
     boxes[:, :4] /= factor

@@ -248,15 +248,12 @@ def _configure_cpu_and_warmup_async():
 
     def _warmup():
         try:
-            from drone_media_analyzer import get_drone_model, get_health_model
+            from detect_any_polygon import get_yolo_model
 
-            drone_m = get_drone_model()
-            if drone_m is not None:
-                drone_m.predict(np.zeros((416, 416, 3), dtype=np.uint8), imgsz=416, conf=0.35, verbose=False)
-            health_m = get_health_model()
-            if health_m is not None:
-                health_m.predict(np.zeros((128, 128, 3), dtype=np.uint8), imgsz=128, verbose=False)
-            print(f"[AI Service] CPU warmup complete (torch threads={torch.get_num_threads()})")
+            sat_m = get_yolo_model()
+            if sat_m is not None:
+                sat_m.predict(np.zeros((640, 640, 3), dtype=np.uint8), imgsz=640, conf=0.25, verbose=False)
+            print(f"[AI Service] CPU warmup complete (satellite, torch threads={torch.get_num_threads()})")
         except Exception as exc:
             print(f"[AI Service] Warmup skipped: {exc}")
 
