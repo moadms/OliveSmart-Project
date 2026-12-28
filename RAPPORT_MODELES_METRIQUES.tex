@@ -1,0 +1,513 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+
+\definecolor{olivePrimary}{HTML}{2D5A38}
+\definecolor{oliveLight}{HTML}{EBF2ED}
+\definecolor{oliveDark}{HTML}{19211B}
+\definecolor{warnAmber}{HTML}{A8641D}
+\definecolor{warnBg}{HTML}{FAF3E8}
+\definecolor{mutedGray}{HTML}{536055}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=olivePrimary,
+    urlcolor=olivePrimary,
+    pdftitle={OliveSmart - Rapport Detaille des Modeles, Epoques et Metriques},
+    pdfauthor={Equipe ERIS - EMSI Marrakech}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{mutedGray}OliveSmart GeoAI --- Audit des Modèles, Époques et Métriques}
+\fancyhead[R]{\small\color{mutedGray}Precision, Recall, F1 \& mAP}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+\newtcolorbox{summarybox}[2][olivePrimary]{
+    colback=oliveLight,
+    colframe=#1,
+    boxrule=0.8pt,
+    arc=4pt,
+    left=8pt,
+    right=8pt,
+    top=6pt,
+    bottom=6pt,
+    title={\textbf{#2}}
+}
+
+\newtcolorbox{warnbox}[1]{
+    colback=warnBg,
+    colframe=warnAmber,
+    boxrule=0.8pt,
+    arc=4pt,
+    left=8pt,
+    right=8pt,
+    top=6pt,
+    bottom=6pt,
+    title={\textbf{#1}}
+}
+
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+% =========================================================================
+% PAGE DE TITRE / EN-TETE
+% =========================================================================
+\begin{center}
+    {\Large\bfseries\color{oliveDark} OliveSmart GeoAI : Rapport Technique Complet des Modèles d'IA}\\[6pt]
+    {\large\color{olivePrimary} Architectures, Nombre d'Époques, Métriques (Precision, Recall, F1, AP50/mAP, MAE), Avantages, Inconvénients et Modèles Actifs en Production}\\[10pt]
+    {\small Équipe ERIS --- EMSI Marrakech (M. Moussaoui, N. Benassou, I. Aboud) $\cdot$ Encadrement : Pr. M. Lachgar}\\
+    {\small\color{mutedGray} Synthèse extraite directement des exports vérifiés, model cards JSON, journaux d'entraînement et benchmarks du dépôt}
+\end{center}
+
+\vspace{4pt}
+\hrule
+\vspace{10pt}
+
+\begin{summarybox}{Objet du rapport et rappel des définitions}
+Ce document rassemble l'ensemble des modèles étudiés, entraînés, comparés et déployés dans le projet \textbf{OliveSmart} (détection d'oliviers par drone UAV, détection satellitaire Esri Z18/Z19, suivi vidéo et évaluation sanitaire). Pour chaque modèle, nous précisons :
+\begin{itemize}[nosep,leftmargin=1.4em]
+    \item \textbf{Le nombre d'époques} configurées et réellement exécutées (avec arrêt anticipé / \textit{early stopping} et meilleure époque retenue lorsque consignés) ;
+    \item \textbf{Les métriques quantitatives exactes} : \textbf{Precision} ($P$), \textbf{Recall} ($R$), \textbf{F1-Score} ($F_1$), \textbf{AP50 / mAP@50}, \textbf{mAP@50--95} et \textbf{MAE} (erreur absolue moyenne de comptage par scène ou cellule) ;
+    \item \textbf{Les avantages} et \textbf{les inconvénients / limites} observés empiriquement ;
+    \item \textbf{En section finale}, la fiche exacte des \textbf{deux modèles réellement utilisés en production} aujourd'hui avec leurs métriques complètes.
+\end{itemize}
+\end{summarybox}
+
+\tableofcontents
+\newpage
+
+% =========================================================================
+% SECTION 1 : SYNTHESE GLOBALE & EPOQUES
+% =========================================================================
+\section{Vue d'ensemble globale : modèles, époques et statuts}
+\label{sec:overview}
+
+Le Tableau~\ref{tab:master_epochs} récapitule l'ensemble des modèles du projet avec leur architecture, leur paramétrage d'époques, leurs données d'entraînement et leur statut actuel dans la plateforme.
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.24}
+\begin{longtable}[c]{@{}L{3.65cm}L{2.45cm}L{3.25cm}L{3.40cm}L{3.00cm}@{}}
+\caption{Inventaire général des modèles évalués dans OliveSmart, nombre d'époques et statut actuel.}
+\label{tab:master_epochs}\\
+\toprule
+\textbf{Modèle / Variante} & \textbf{Architecture} & \textbf{Époques (config. / réelles)} & \textbf{Données / Résolution} & \textbf{Statut dans le projet} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Modèle / Variante} & \textbf{Architecture} & \textbf{Époques (config. / réelles)} & \textbf{Données / Résolution} & \textbf{Statut dans le projet} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+HSV / ExG Threshold & Heuristique couleur & 0 époque (sans apprentissage) & Fold 5 (28 scènes) & Baseline rejetée (benchmark) \\
+DeepForest (RetinaNet) & ResNet-50 RetinaNet (34.0M) & 0 époque locale (pré-entraîné non ré-ajusté) & Fold 5 (28 scènes) & Baseline rejetée (benchmark) \\
+Faster R-CNN & ResNet-50 FPN (41.5M) & Non consigné dans les exports conservés & Fold 5 (28 scènes) & Baseline 2-étapes (benchmark) \\
+YOLOv8n fine-tuned & YOLOv8n (3.0M) & 30 époques (\texttt{results.csv}) & 5-Fold (140 sc., \texttt{416 px}) & Benchmark comparatif \\
+YOLO11s-Detector (Unifié) & YOLO11s (9.4M) & 20 époques/fold CV (\texttt{416 px}) ; 30 époques audit & 5-Fold mixte UAV + Sat (140 sc.) & Benchmark comparatif \\
+YOLO11s-Drone (5-Fold) & YOLO11s (9.4M) & 60 époques max, patience 16 (\texttt{512 px}) & 5-Fold UAV (115 sc.) & Benchmark spécialisation \\
+YOLO11s-Satellite (5-Fold) & YOLO11s (9.4M) & 60 époques max, patience 16 (\texttt{416 px}) & 5-Fold Sat Z19 (25 sc.) & Benchmark spécialisation \\
+\midrule
+Ancien \texttt{best.pt} (\texttt{c1c08587}) & YOLO historique & Non consigné dans les exports conservés & Test sur OTD (202 sc.) & Obsolète (remplacé) \\
+\texttt{otd-yolo11s-}\newline\texttt{66bef53e1372} & YOLO11s & 100 époques (\texttt{imgsz=640}, seed 42) & OTD éditeur (1 338 / 385 / 202) & Historique (échec Meknès) \\
+\texttt{n640\_flight} (\texttt{tree}) & YOLO11n & 30 époques max, patience 10 (\texttt{640 px}) & OTD par vols (1 163 train) & Voie expérimentale isolée \\
+Meknès V1\newline\texttt{n640\_otd\_finetune} & YOLO11n & 60 époques max, patience 12 (\texttt{640 px}, \texttt{tile960}) & Meknès RTK (15 train / 3 val) & Voie expérimentale isolée \\
+Meknès V1\newline\texttt{s640\_coco\_finetune} & YOLO11s & 60 époques max, patience 12 (\texttt{640 px}, \texttt{tile960}) & Meknès RTK (15 train / 3 val) & Non retenu vs \texttt{n640\_otd} \\
+Drone V2\newline(\texttt{v2\_n\_multires}) & YOLO11n & 80 époques max, patience 15 (\texttt{640 px}, \texttt{tile1440}) & Meknès multi-résolution + vidéo sim. & Voie expérimentale isolée \\
+\textbf{Drone V3}\newline\textbf{\texttt{kaggle-v3-multisite}} & \textbf{YOLO11s (9.4M)} & \textbf{60 max / 46 exécutées} (patience 12 ; pic epoch 34/37) & \textbf{OTD + Meknès + aug. vidéo (4 734 tuiles)} & \textbf{ACTIF EN PRODUCTION (Drone)} \\
+\midrule
+Baseline DoG Blob & Filtrage DoG & 0 époque (sans apprentissage) & Esri Z18 Meknès & Baseline géométrique / couleur \\
+Satellite V1 (\texttt{sat\_A\_otd}) & YOLO11s (9.4M) & 70 époques max, patience 20 (\texttt{640 px}) & 2 698 tuiles OTD dégradées (Zero-Esri) & Précédent prod. (remplacé par V2) \\
+\textbf{Satellite V2}\newline\textbf{\texttt{sat-v2-multisource}} & \textbf{YOLO11s (9.4M)} & \textbf{140 max / 140 exécutées} (patience 28 ; best epoch 131) & \textbf{OTD + Meknès + SPADE + Négatifs (4 209 tuiles)} & \textbf{ACTIF EN PRODUCTION (Satellite)} \\
+Satellite V2 (\texttt{yolo11m}) & YOLO11m & Échec à l'init. AMP (version 4 Kaggle) & Même corpus V2 & Non abouti \\
+\midrule
+Santé \texttt{YOLO11s-cls} & YOLO11s-cls & 45 époques max, patience 12 (\texttt{128 px}) & Feuilles + test 4 604 couronnes & Désactivé\newline(\texttt{health\_model}\newline\texttt{=None}) \\
+\end{longtable}
+}
+
+\textbf{Rappel des formules des métriques :}
+\[
+\mathrm{Precision} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}}, \qquad
+\mathrm{Recall} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}}, \qquad
+F_1 = \frac{2 \cdot \mathrm{Precision} \cdot \mathrm{Recall}}{\mathrm{Precision} + \mathrm{Recall}}, \qquad
+\mathrm{MAE} = \frac{1}{N} \sum_{i=1}^{N} |\hat{y}_i - y_i|.
+\]
+Sauf mention contraire, $\mathrm{AP50}$ correspond à l'aire sous la courbe Precision--Recall à $\mathrm{IoU} \ge 0{,}50$ et $\mathrm{mAP50\text{--}95}$ à la moyenne sur les seuils $\mathrm{IoU} \in [0{,}50 ; 0{,}95]$. Pour Satellite V1 sur Esri Z18, $\mathrm{AP}_c$ mesure l'appariement par distance au centre $\le 1{,}5$~m.
+
+% =========================================================================
+% SECTION 2 : BENCHMARK 5-FOLD & ARCHITECTURES DE BASE
+% =========================================================================
+\section{Modèles de référence et Benchmark Spatial 5-Fold (140 scènes)}
+\label{sec:benchmark_5fold}
+
+Avant la phase de généralisation Kaggle, OliveSmart a comparé sept approches sur un benchmark stratifié à \textbf{5 folds disjoints par scène} (140 scènes : 115 UAV + 25 Satellite Z19, soit 10 924 couronnes ; 28 scènes par fold dont 23 UAV et 5 Z19, évaluées à $\mathrm{IoU} \ge 0{,}50$).
+
+\begin{table}[!htbp]
+\centering
+\caption{Comparatif complet des architectures sur le benchmark spatial 5-fold (140 scènes) et Fold 5 (28 scènes).}
+\label{tab:arch_5fold_full}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}L{3.5cm}L{2.4cm}cccccc@{}}
+\toprule
+\textbf{Modèle} & \textbf{Scope} & \textbf{Époques} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{AP50} & \textbf{MAE} \\
+\midrule
+HSV / ExG Threshold & Fold 5 (28 sc.) & 0 & 8.54\% & 1.19\% & 2.10\% & 1.50\% & 68.00 \\
+DeepForest (RetinaNet) & Fold 5 (28 sc.) & 0 locale & 15.96\% & 1.05\% & 1.98\% & 1.40\% & 73.83 \\
+Faster R-CNN (ResNet-50) & Fold 5 (28 sc.) & N/A & 90.64\% & 62.61\% & 74.06\% & 69.80\% & 24.78 \\
+\midrule
+YOLOv8n fine-tuned & Global 5F (140 sc.) & 30 & 92.25 $\pm$ 1.67\% & 77.89 $\pm$ 1.60\% & 84.46 $\pm$ 1.36\% & 83.41\% & 13.99 \\
+YOLOv8n fine-tuned & UAV 5F (115 sc.) & 30 & 93.57 $\pm$ 0.79\% & 87.15 $\pm$ 0.86\% & 90.25 $\pm$ 0.76\% & 90.96\% & 9.74 \\
+YOLOv8n fine-tuned & Sat Z19 (25 sc.) & 30 & 41.67 $\pm$ 2.56\% & 23.32 $\pm$ 3.09\% & 29.78 $\pm$ 2.86\% & 17.16\% & 33.56 \\
+\midrule
+YOLO11s-Detector (Unifié) & Global 5F (140 sc.) & 20 / fold & 88.90 $\pm$ 1.96\% & 81.02 $\pm$ 1.43\% & 84.78 $\pm$ 1.52\% & 85.23\% & 10.26 \\
+YOLO11s-Detector (Unifié) & UAV 5F (115 sc.) & 20 / fold & 90.65 $\pm$ 1.36\% & 86.90 $\pm$ 1.52\% & 88.73 $\pm$ 1.32\% & 89.40\% & 5.45 \\
+YOLO11s-Detector (Unifié) & Sat Z19 (25 sc.) & 20 / fold & 69.88 $\pm$ 3.48\% & 48.01 $\pm$ 5.22\% & 56.83 $\pm$ 4.73\% & 49.54\% & 32.40 \\
+\midrule
+YOLO11s-Drone & UAV 5F (115 sc.) & 60 max & \textbf{94.70 $\pm$ 0.42\%} & \textbf{90.44 $\pm$ 1.05\%} & \textbf{92.52 $\pm$ 0.75\%} & \textbf{93.01\%} & 5.76 \\
+YOLO11s-Drone & Global 5F (140 sc.) & 60 max & 93.08 $\pm$ 1.44\% & 79.57 $\pm$ 1.86\% & 85.78 $\pm$ 1.22\% & 82.68\% & 10.14 \\
+YOLO11s-Drone & Sat Z19 (25 sc.) & 60 max & 16.66 $\pm$ 7.98\% & 5.74 $\pm$ 2.54\% & 7.73 $\pm$ 3.27\% & 1.83\% & 30.32 \\
+\midrule
+YOLO11s-Satellite & Sat Z19 (25 sc.) & 60 max & \textbf{68.38 $\pm$ 4.96\%} & \textbf{62.95 $\pm$ 4.25\%} & \textbf{65.34 $\pm$ 2.42\%} & \textbf{63.25\%} & \textbf{6.36} \\
+YOLO11s-Satellite & Global 5F (140 sc.) & 60 max & 70.06 $\pm$ 3.44\% & 42.32 $\pm$ 5.81\% & 52.52 $\pm$ 4.91\% & 40.09\% & 39.68 \\
+YOLO11s-Satellite & UAV 5F (115 sc.) & 60 max & 73.17 $\pm$ 3.97\% & 38.99 $\pm$ 7.05\% & 50.44 $\pm$ 6.47\% & 37.33\% & 46.92 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Analyse détaillée : avantages et inconvénients de chaque architecture}
+
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{HSV / ExG Threshold (0 époque)}
+    \begin{itemize}[nosep]
+        \item \textit{Métriques (Fold 5)} : Precision 8.54\%, Recall 1.19\%, F1 2.10\%, AP50 1.50\%, MAE 68.00.
+        \item \textit{Avantages} : Coût de calcul quasi nul (0.1 GFLOPs, 0 paramètre), aucun entraînement requis, explicabilité directe par seuillage de couleur verte.
+        \item \textit{Inconvénients} : Effondrement complet sur les vergers réels (manque presque tous les arbres et confond herbe/ombres/arbustes avec des couronnes) ; totalement inutilisable en détection.
+    \end{itemize}
+
+    \item \textbf{DeepForest (RetinaNet ResNet-50, 34.0 M params, 146.0 GFLOPs)}
+    \begin{itemize}[nosep]
+        \item \textit{Métriques (Fold 5, modèle pré-entraîné non ré-ajusté)} : Precision 15.96\%, Recall 1.05\%, F1 1.98\%, AP50 1.40\%, MAE 73.83.
+        \item \textit{Avantages} : Bibliothèque Python reconnue pour les forêts tempérées ; aucune phase d'entraînement requise hors boîte.
+        \item \textit{Inconvénients} : Forte rupture de domaine sur les oliveraies méditerranéennes semi-arides (couronnes espacées, sols clairs, tailles réduites), très lourd (146.0 GFLOPs) pour un rappel de 1.05\%.
+    \end{itemize}
+
+    \item \textbf{Faster R-CNN (ResNet-50, 41.5 M params, 180.2 GFLOPs)}
+    \begin{itemize}[nosep]
+        \item \textit{Métriques (Fold 5)} : Precision \textbf{90.64\%}, Recall 62.61\%, F1 74.06\%, AP50 69.80\%, MAE 24.78.
+        \item \textit{Avantages} : Excellente précision sur les détections confirmées (90.64\%, peu de faux positifs) grâce à l'architecture à deux étages (RPN + ROI Align).
+        \item \textit{Inconvénients} : Rappel insuffisant (62.61\%, omet beaucoup de petits arbres ou houppiers serrés), erreur de comptage élevée (MAE 24.78), modèle massif ($4{,}4\times$ plus de paramètres et $8{,}4\times$ plus de GFLOPs que YOLO11s), beaucoup trop lent sur CPU pour une application web interactive.
+    \end{itemize}
+
+    \item \textbf{YOLOv8n fine-tuned (3.0 M params, 8.1 GFLOPs --- 30 époques)}
+    \begin{itemize}[nosep]
+        \item \textit{Métriques} : Global F1 84.46\% (P 92.25\%, R 77.89\%, AP50 83.41\%, MAE 13.99) ; UAV F1 90.25\% (P 93.57\%, R 87.15\%) ; Satellite Z19 F1 29.78\% (P 41.67\%, R 23.32\%).
+        \item \textit{Avantages} : Architecture ultra-légère (3.0 M params), très rapide à l'inférence CPU, haute précision sur UAV (93.57\%) avec faible écart de généralisation sur 30 époques (\texttt{fig\_overfit}).
+        \item \textit{Inconvénients} : Capacité insuffisante pour les petites cibles satellitaires Z19 (Recall de 23.32\% seulement sur satellite) et MAE plus élevée que YOLO11s (13.99 vs 10.26 en global).
+    \end{itemize}
+
+    \item \textbf{YOLO11s-Detector Unifié (9.4 M params, 21.4 GFLOPs --- 20 époques/fold CV)}
+    \begin{itemize}[nosep]
+        \item \textit{Métriques par fold} : Fold 1 (P 90.45\%, R 81.76\%, F1 85.89\%, AP50 86.73\%, MAE 9.21) ; Fold 2 (P 89.39\%, R 79.15\%, F1 83.96\%, AP50 84.95\%, MAE 8.00) ; Fold 3 (P 89.63\%, R 82.49\%, F1 85.92\%, AP50 86.39\%, MAE 12.11) ; Fold 4 (P 90.00\%, R 82.27\%, F1 85.96\%, AP50 85.74\%, MAE 11.54) ; Fold 5 (P 85.04\%, R 79.44\%, F1 82.15\%, AP50 82.33\%, MAE 10.46). Moyenne : P 88.90 $\pm$ 1.96\%, R 81.02 $\pm$ 1.43\%, F1 84.78 $\pm$ 1.52\%, AP50 85.23 $\pm$ 1.57\%, MAE 10.26 $\pm$ 1.50.
+        \item \textit{Avantages} : Un seul poids polyvalent couvrant UAV + Satellite, excellent compromis précision/calcul (21.4 GFLOPs), surpasse Faster R-CNN de +8.09 points F1 sur Fold 5 tout en divisant la MAE par plus de deux.
+        \item \textit{Inconvénients} : Nettement dominé dès qu'on le compare à des détecteurs spécialisés par capteur : perd $-3{,}79$ pts F1 sur UAV face à \texttt{YOLO11s-Drone} et chute à 56.83\% F1 (MAE 32.40) sur Satellite Z19 face aux 65.34\% F1 (MAE 6.36) de \texttt{YOLO11s-Satellite}.
+    \end{itemize}
+
+    \item \textbf{YOLO11s-Drone Spécialisé 5-Fold (9.4 M params, 21.4 GFLOPs --- 60 époques max, patience 16)}
+    \begin{itemize}[nosep]
+        \item \textit{Métriques} : In-domain UAV : Precision \textbf{94.70\%}, Recall \textbf{90.44\%}, F1 \textbf{92.52\%}, AP50 \textbf{93.01\%}, MAE 5.76 (gain statistiquement significatif vs Unifié, Wilcoxon $p = 2{,}97\times 10^{-12}$). Cross-domain Satellite : F1 7.73\%.
+        \item \textit{Avantages} : Très haute précision et excellent rappel sur images aériennes haute résolution.
+        \item \textit{Inconvénients} : Incapable de généraliser au domaine satellitaire (5.74\% de rappel sur Z19), prouvant la nécessité de séparer strictement les registres Drone et Satellite.
+    \end{itemize}
+
+    \item \textbf{YOLO11s-Satellite Spécialisé 5-Fold (9.4 M params, 21.4 GFLOPs --- 60 époques max, patience 16)}
+    \begin{itemize}[nosep]
+        \item \textit{Métriques} : In-domain Z19 : Precision 68.38\%, Recall 62.95\%, F1 65.34\%, AP50 63.25\%, MAE 6.36 (avec peeling adaptatif 4 passes : Recall porté de 59.18\% à 66.94\%, mais Precision abaissée de 67.90\% à 55.22\%). Cross-domain UAV : F1 50.44\%.
+        \item \textit{Avantages} : Divise l'erreur de comptage satellitaire par 5 par rapport au détecteur unifié (MAE 6.36 vs 32.40, Wilcoxon $p = 1{,}31\times 10^{-5}$).
+        \item \textit{Inconvénients} : Entraîné sur seulement 25 scènes Z19 dans ce benchmark, précision modérée (68.38\%) et faible transfert sur vues drone obliques/basse altitude.
+    \end{itemize}
+\end{enumerate}
+
+% =========================================================================
+% SECTION 3 : MODELES DRONE (OTD -> MEKNES V1 -> V2 -> V3)
+% =========================================================================
+\section{Évolution des modèles Drone : OTD, adaptation Meknès V1/V2 et Drone V3}
+\label{sec:drone_models}
+
+Les expériences Kaggle successives ont permis de résoudre l'effondrement inter-sites observé entre le dataset européen OTD (Zenodo 13121962) et les orthophotos RTK marocaines de Meknès (\texttt{OliveTreeCrownsDb v3}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Métriques complètes des générations successives de modèles Drone.}
+\label{tab:drone_generations}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}L{3.8cm}L{2.7cm}cccccc@{}}
+\toprule
+\textbf{Modèle} & \textbf{Jeu / Protocole} & \textbf{Époques} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{AP50 / mAP95} & \textbf{MAE} \\
+\midrule
+Ancien \texttt{best.pt} (\texttt{c1c08587}) & OTD Test éditeur & N/A & 0.70\% & 1.20\% & 0.80\% & 0.20\% / 0.10\% & 4.51 \\
+\midrule
+\texttt{otd-yolo11s} (\texttt{detector\_640}, 0.60) & OTD Test (202 sc.) & 100 & 95.98\% & 95.34\% & 95.65\% & 97.18\% / 80.80\% & 0.59 \\
+\texttt{otd-yolo11s} (\texttt{detector\_960}, 0.70) & OTD Test (202 sc.) & 100 & 94.69\% & 92.31\% & 93.49\% & 95.23\% / 76.35\% & 0.91 \\
+\texttt{otd-yolo11s} (\texttt{app\_global\_640}, 0.55) & OTD Test (202 sc.) & 100 & 96.02\% & 76.58\% & 85.20\% & 76.62\% / 64.19\% & 2.27 \\
+\texttt{otd-yolo11s} (\texttt{app\_sahi\_640}, 0.70) & OTD Test (202 sc.) & 100 & 80.46\% & 80.22\% & 80.34\% & 69.33\% / 47.91\% & 1.07 \\
+\texttt{otd-yolo11s} (Cross-Site, 0.60) & Meknès (1 022 tuiles) & 100 & 39.42\% & 1.83\% & 3.49\% & 2.77\% / 1.33\% & 6.95 \\
+\midrule
+\texttt{n640\_flight} (YOLO11n, 0.40) & OTD Val (403 sc.) & 30 max & N/C & N/C & 93.96\% & 95.67\% / 74.20\% & 0.84 \\
+\texttt{n640\_flight} (YOLO11n, 0.40) & OTD Test (359 sc.) & 30 max & N/C & N/C & 91.84\% & 93.56\% / 77.59\% & 1.12 \\
+\texttt{n640\_flight} (\texttt{full}, 0.10) & Meknès Val (3 sc.) & 30 max & 0.00\% & 0.00\% & 0.00\% & 0.45\% / 0.11\% & 118.00 \\
+\texttt{n640\_flight} (\texttt{tile960}, 0.10) & Meknès Val (3 sc.) & 30 max & 6.57\% & 2.51\% & 3.63\% & 1.76\% / 0.66\% & 74.00 \\
+\midrule
+Meknès V1 \texttt{n640\_otd} (\texttt{full}, 0.10) & Meknès Val (3 sc.) & 60 max & 52.41\% & 24.23\% & 33.14\% & 25.79\% / 4.85\% & 64.33 \\
+Meknès V1 \texttt{n640\_otd} (\texttt{tile960}, 0.75) & Meknès Val (3 sc.) & 60 max & 90.91\% & 83.57\% & 87.08\% & 89.92\% / 51.81\% & 9.67 \\
+Meknès V1 \texttt{s640\_coco} (\texttt{full}, 0.15) & Meknès Val (3 sc.) & 60 max & 67.54\% & 35.93\% & 46.91\% & 41.86\% / 10.83\% & 56.00 \\
+Meknès V1 \texttt{s640\_coco} (\texttt{tile960}, 0.80) & Meknès Val (3 sc.) & 60 max & 91.24\% & 84.12\% & 87.54\% & 93.25\% / 52.17\% & 9.33 \\
+\midrule
+Drone V2 (\texttt{v2\_n\_multires}, 0.65) & Meknès \texttt{tile1440} (3 sc.) & 80 max & 89.46\% & 92.20\% & 90.81\% & 94.76\% / 57.45\% & 3.67 \\
+Drone V2 (\texttt{v2\_n\_multires}, 0.65) & SPADE OC2 (19 tuiles) & 80 max & N/C & N/C & 0.00\% & 1.10\% / N/C & 25.26 \\
+\midrule
+\textbf{Drone V3 (Prod., conf 0.30)} & \textbf{OTD Test (572 sc.)} & \textbf{46 / 60} & \textbf{84.73\%} & \textbf{77.70\%} & \textbf{81.06\%} & \textbf{85.98\% / 57.30\%} & \textbf{1.45} \\
+\textbf{Drone V3 (Prod., conf 0.30)} & \textbf{OTD Val (429 sc.)} & \textbf{46 / 60} & \textbf{86.77\%} & \textbf{84.53\%} & \textbf{85.64\%} & \textbf{91.00\% / 62.22\%} & \textbf{2.13} \\
+\textbf{Drone V3 (Prod., conf 0.30)} & \textbf{Meknès \texttt{tile1440} (3 sc.)} & \textbf{46 / 60} & \textbf{82.97\%} & \textbf{94.99\%} & \textbf{88.57\%} & \textbf{95.44\% / 58.27\%} & \textbf{17.33} \\
+\textbf{Drone V3 (Prod., conf 0.30)} & \textbf{Meknès \texttt{tile960} (3 sc.)} & \textbf{46 / 60} & \textbf{74.40\%} & \textbf{95.54\%} & \textbf{83.66\%} & \textbf{94.41\% / 50.57\%} & \textbf{34.00} \\
+\textbf{Drone V3 (Prod., conf 0.30)} & \textbf{Sim. Vidéo (183 fr.)} & \textbf{46 / 60} & \textbf{97.62\%} & \textbf{88.09\%} & \textbf{92.61\%} & \textbf{95.98\% / 68.08\%} & \textbf{0.79} \\
+Drone V3 (Limite ext., conf 0.30) & SPADE OC2 (19 tuiles) & 46 / 60 & 0.00\% & 0.00\% & 0.00\% & 1.67\% / 0.42\% & 24.79 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Avantages et inconvénients des modèles Drone}
+
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Ancien \texttt{best.pt} (\texttt{sha c1c08587...})}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Premier prototype historique ayant permis de tester l'intégration de bout en bout.
+        \item \textit{Inconvénients} : Inadapté aux images UAV OTD (Precision 0.7\%, Recall 1.2\%, F1 0.8\%) ; remplacé immédiatement.
+    \end{itemize}
+
+    \item \textbf{\texttt{otd-yolo11s-66bef53e1372} (YOLO11s, 100 époques)}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Scores remarquables sur le split éditeur OTD (Precision 95.98\%, Recall 95.34\%, F1 95.65\%, MAE 0.59).
+        \item \textit{Inconvénients} : Split éditeur sans garantie d'indépendance entre vols ; classe source générique \texttt{item} (espèce olivier non vérifiée) ; \textbf{effondrement critique en transfert inter-sites} sur Meknès (Recall 1.83\%, F1 3.49\%, biais $-6{,}95$ arbres/tuile) et seulement 10 détections sur 101 annotations sur \texttt{drone\_0001.jpg} en appel local réel.
+    \end{itemize}
+
+    \item \textbf{\texttt{n640\_flight} (YOLO11n, 30 époques max / patience 10)}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Très rapide sur CPU (architecture \texttt{yolo11n}), séparation stricte par vols inférés OTD avec excellent F1 sur OTD (93.96\% Val, 91.84\% Test).
+        \item \textit{Inconvénients} : Classe générique \texttt{tree} (non vérifiée olive), absence de scènes négatives vérifiées, ne détecte quasiment rien sur les très hautes résolutions Meknès ($5472\times 3648$ px) : 0\% F1 en image entière et 3.63\% F1 en tuiles 960 px.
+    \end{itemize}
+
+    \item \textbf{Meknès V1 : \texttt{n640\_otd\_finetune} (YOLO11n) et \texttt{s640\_coco\_finetune} (YOLO11s) --- 60 époques max / patience 12}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Réparent l'effondrement sur Meknès grâce au tuilage \texttt{tile960} avec recouvrement (\texttt{F1 = 87.08\%} pour \texttt{n640\_otd} avec Precision 90.91\% / Recall 83.57\%, et \texttt{F1 = 87.54\%} pour \texttt{s640\_coco} avec Precision 91.24\% / Recall 84.12\%) ; \texttt{0} faux positif sur les deux crops négatifs de la ferme ; latence GPU mesurée plus faible pour \texttt{n640\_otd} (1 009 ms vs 1 074 ms).
+        \item \textit{Inconvénients} : Validés uniquement sur 3 photos qui se chevauchent d'une seule ferme (pas de test indépendant), nécessitent obligatoirement un tuilage 960 px (en pleine image \texttt{full}, le F1 retombe à 33.14\% et 46.91\%), et retournent \texttt{0} détection sur \texttt{demo\_drone\_orthophoto.jpg} (score max 0.0131).
+    \end{itemize}
+
+    \item \textbf{Drone V2 (\texttt{v2\_n\_multires}, YOLO11n --- 80 époques max / patience 15)}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Entraînement multi-résolution (\texttt{960..3240 px}) + dégradations vidéo ; améliore nettement Meknès (\texttt{tile1440}) jusqu'à \textbf{90.81\% F1} (Precision 89.46\%, Recall 92.20\%, AP50 94.76\%) et réduit la MAE de comptage à \textbf{3.67 arbres/photo} (vs 9.67 en V1).
+        \item \textit{Inconvénients} : Reste mono-site (Meknès), échoue presque totalement sur l'orthomosaïque externe multi-bande \texttt{SPADE OC2} (AP50 1.10\%, F1 0\%), et son seuil vidéo (0.45) repose sur des frames simulées et non sur une vérité terrain vidéo réelle.
+    \end{itemize}
+
+    \item \textbf{Drone V3 (\texttt{kaggle-v3-multisite-yolo11s-9df614be0287} --- 60 époques max, 46 exécutées) [PRODUCTION]}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Combine pour la première fois les deux domaines (OTD par vols + Meknès avec marge 10 m) et des augmentations ciblées (inclinaison oblique 0.18, flou de mouvement directionnel, compression JPEG, zoom rapproché) ; généralise simultanément sur \textbf{572 scènes OTD Test jamais vues} (F1 81.06\%, \texttt{0.0} FP négatif/scène), sur \textbf{Meknès \texttt{tile1440}} (AP50 95.44\%, Recall 94.99\%, F1 88.57\%) et sur \textbf{183 frames vidéo simulées} (Precision 97.62\%, F1 92.61\%, MAE 0.79).
+        \item \textit{Inconvénients} : À \texttt{conf = 0.30} sur Meknès \texttt{tile1440}, il sur-détecte légèrement certains bords/sous-couronnes (MAE 17.33 vs 3.67 pour Drone V2, Precision 82.97\% vs 89.46\%) ; de plus, comme V2, il ne transfère pas sur \texttt{SPADE OC2} (AP50 1.67\%, F1 0\% sur des TIFF 7 canaux annotés \texttt{plant}).
+    \end{itemize}
+\end{enumerate}
+
+% =========================================================================
+% SECTION 4 : MODELES SATELLITE (V1 -> V2)
+% =========================================================================
+\section{Modèles Satellite : Baseline DoG, Zero-Esri V1 et Multi-Source V2}
+\label{sec:satellite_models}
+
+En raison de l'absence de grand jeu public annoté nativement sur imagerie Esri, OliveSmart entraîne ses détecteurs satellitaires en simulant des résolutions orbitales ($\approx 0{,}25$ à $0{,}50$~m/px) à partir d'images drone à haute résolution rééchantillonnées.
+
+\begin{table}[!htbp]
+\centering
+\caption{Métriques des modèles Satellite V1 (\texttt{sat\_A\_otd}), Baseline DoG Blob et Satellite V2 actuel.}
+\label{tab:satellite_models}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}L{3.5cm}L{2.85cm}ccccC{2.45cm}C{2.15cm}@{}}
+\toprule
+\textbf{Modèle} & \textbf{Jeu d'évaluation} & \textbf{Époques} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{AP / mAP} & \textbf{Far FP/ha / MAE} \\
+\midrule
+DoG Blob (Baseline) & Esri Z18 Meknès Val (228) & 0 & 85.20\% & 83.33\% & 84.26\% & APc 72.72\% & 17.73 / 1.21 \\
+DoG Blob (Baseline) & Esri Z18 Meknès Test (248) & 0 & 72.97\% & 76.21\% & 74.56\% & APc 55.63\% & 42.13 / 1.59 \\
+\midrule
+Sat V1 (\texttt{sat\_A\_otd}, \texttt{conf=0.01}) & Sim. OTD Val (84 tuiles) & 70 & 92.54\% & 87.11\% & N/C & mAP50 93.22\% & --- \\
+Sat V1 (\texttt{sat\_A\_otd}, \texttt{conf=0.01}) & Esri Z18 Meknès Val (228) & 70 & \textbf{91.22\%} & 82.02\% & \textbf{86.37\%} & APc \textbf{75.61\%} & \textbf{11.52} / \textbf{1.05} \\
+Sat V1 (\texttt{sat\_A\_otd}, \texttt{conf=0.01}) & Esri Z18 Meknès Test (248) & 70 & \textbf{79.17\%} & 61.29\% & 69.09\% & APc 50.19\% & \textbf{21.84} / 2.95 \\
+\midrule
+\textbf{Sat V2 (\texttt{sat-v2-multisource}, \texttt{conf=0.07})} & \textbf{Val multi-domaines (332 tuiles, epoch 131)} & \textbf{140 / 140} & \textbf{90.81\%} & \textbf{84.82\%} & \textbf{87.71\%} & \textbf{mAP50 91.34\%}\newline\textbf{(mAP95 60.09\%)} & \textbf{Gap box 0.0996}\newline\textbf{(healthy)} \\
+Sat V2 (\texttt{yolo11m} tenté) & Corpus V2 & Échec AMP & --- & --- & --- & --- & --- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Avantages et inconvénients des modèles Satellite}
+
+\begin{enumerate}[leftmargin=1.4em]
+    \item \textbf{Baseline DoG Blob (0 époque)}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Simple, rapide, obtient un bon rappel sur Esri Z18 (83.33\% Val, 76.21\% Test) et une meilleure AP50 IoU apparente car le recalage des boîtes 2021 a lui-même exploité ces taches de contraste.
+        \item \textit{Inconvénients} : Produit près de deux fois plus de faux positifs hors parcelle que YOLO11s (\texttt{42.13 FP/ha} sur Test vs \texttt{21.84 FP/ha}), car tout point sombre ou buisson déclenche une détection sans compréhension morphologique.
+    \end{itemize}
+
+    \item \textbf{Satellite V1 (\texttt{sat\_A\_otd}, YOLO11s --- 70 époques, patience 20, 4 424 s sur 2$\times$T4)}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Entraîné sans aucun pixel Esri (conformité de licence stricte sur 2 698 tuiles OTD dégradées) tout en transférant zero-shot à \textbf{86.37\% F1} (Precision 91.22\%) sur Esri Z18 Meknès Val et en divisant par deux le bruit lointain vs DoG.
+        \item \textit{Inconvénients} : Sous-compte sur la zone Test disjointe (biais $-2{,}32$ arbres/cellule, Recall 61.29\%, F1 69.09\%) ; seuil très bas (\texttt{conf=0.01}) sensible au contraste ; grille de seuil ré-étendue après une première lecture du test ; aucune tuile négative difficile (\texttt{OAM-TCD} / pistes) dans l'entraînement V1.
+    \end{itemize}
+
+    \item \textbf{Satellite V2 (\texttt{sat-v2-multisource-yolo11s-7b2ceac0490b} --- 140/140 époques, best epoch 131, 13 634.5 s sur 2$\times$T4) [PRODUCTION]}
+    \begin{itemize}[nosep]
+        \item \textit{Avantages} : Entraînement multi-sources beaucoup plus riche (\textbf{4 209 tuiles train / 332 val}, 399 381 boîtes d'oliviers combinant OTD + Meknès + SPADE OC2) enrichi de \textbf{343 tuiles négatives train / 188 val vérifiées} (OAM-TCD vides, négatifs Meknès, pistes d'aéroport Menara Esri) ; converge sainement jusqu'à \textbf{Precision 90.81\%, Recall 84.82\%, F1 87.71\%, mAP50 91.34\%, mAP50-95 60.09\%} à l'époque 131 ; intègre un filtrage spectral chlorophylle/obscurité et multi-contraste donnant \texttt{0} faux positif sur la piste d'aéroport (\texttt{airport\_runway\_z19}) et une détection accrue sur Haouz (91 / 144 / 81 arbres contre 77 / 106 / 65 pour la baseline).
+        \item \textit{Inconvénients} : Temps d'entraînement long (~3h47 sur 2$\times$T4) ; \texttt{yolo11m} n'a pas pu être évalué suite à un conflit de cache AMP en v4 ; le benchmark géoréférencé Meknès Z18 de V1 n'a pas encore été ré-exécuté localement sur les poids V2 (le bundle de recalage n'étant pas stocké localement), et les zones Haouz Z19 restent vérifiées par comptage qualitatif.
+    \end{itemize}
+\end{enumerate}
+
+% =========================================================================
+% SECTION 5 : MODELE DE SANTE FOLIAIRE
+% =========================================================================
+\section{Modèle de santé foliaire (\texttt{YOLO11s-cls}) et raison de sa désactivation}
+\label{sec:health_model}
+
+Un classifieur \textbf{YOLO11s-cls} (45 époques configurées, patience 12, \texttt{imgsz=128}) a été entraîné en recherche sur des images de feuilles terrain, puis audité sur \textbf{4 604 couronnes aériennes jamais vues} (Folds 4 et 5) pour mesurer sa cohérence face aux indices biophysiques aériens.
+
+\begin{table}[!htbp]
+\centering
+\caption{Audit du classifieur \texttt{YOLO11s-cls} (45 époques) sur 4 604 couronnes aériennes : RGB brut vs Gray-World.}
+\label{tab:health_cls}
+\scriptsize
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+\textbf{Prétraitement} & \textbf{Classe} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Support} & \textbf{Accuracy / Macro-F1} \\
+\midrule
+\multirow{3}{*}{RGB brut (sans calibration)} & Healthy (Sain) & 58.95\% & 33.43\% & 42.66\% & 1 074 & \multirow{3}{*}{47.07\% / 45.62\%} \\
+ & Water Stress & 45.94\% & 28.71\% & 35.34\% & 2 128 & \\
+ & Suspect & 44.92\% & 85.38\% & 58.86\% & 1 402 & \\
+\midrule
+\multirow{3}{*}{\textbf{Gray-World (calibré)}} & Healthy (Sain) & \textbf{71.44\%} & \textbf{59.87\%} & \textbf{65.15\%} & 1 074 & \multirow{3}{*}{\textbf{68.57\%} / \textbf{68.51\%}} \\
+ & Water Stress & \textbf{67.74\%} & \textbf{62.55\%} & \textbf{65.04\%} & 2 128 & \\
+ & Suspect & \textbf{68.03\%} & \textbf{84.38\%} & \textbf{75.33\%} & 1 402 & \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{itemize}[nosep,leftmargin=1.4em]
+    \item \textbf{Avantages} : La calibration chromatique Gray-World augmente l'accord inter-capteurs de $+21{,}50$ points (de 47.07\% à 68.57\%) et assure un rappel de 84.38\% sur la classe \texttt{Suspect} avec seulement $5/1402$ erreurs critiques (\texttt{Suspect} classé \texttt{Sain}).
+    \item \textbf{Inconvénients et décision d'architecture} : Un chevauchement important persiste entre \texttt{Sain} et \texttt{Water Stress} (39.1\% et 25.6\% de confusion marginale) et aucune vérité terrain pathologique au niveau des couronnes aériennes n'est disponible. Par rigueur scientifique, l'application désactive ce modèle (\texttt{get\_health\_model() = None}) et utilise uniquement des \textbf{proxies RGB relatifs à la parcelle} ($Z$-score $\mathrm{ExG}$, $\mathrm{GCC}$, $\mathrm{VARI}$) assortis du drapeau \texttt{SANTE\_INCERTAINE}.
+\end{itemize}
+
+% =========================================================================
+% SECTION 6 : LES MODELES UTILISES EN PRODUCTION ET LEURS METRIQUES
+% =========================================================================
+\section{Synthèse finale : les modèles utilisés en production et leurs métriques}
+\label{sec:production_models}
+
+Dans l'état actuel du système (\texttt{models/config.json} vérifié par empreinte cryptographique SHA-256 à chaque chargement via \texttt{model\_registry.py}), \textbf{seuls deux modèles de détection sont actifs en production} : un modèle dédié au domaine \textbf{Drone (image + suivi vidéo)} et un modèle dédié au domaine \textbf{Satellite (polygones Esri Z18/Z19)}.
+
+\subsection{Modèle Production 1 : Drone --- \texttt{kaggle-v3-multisite-yolo11s-9df614be0287}}
+
+\begin{summarybox}{Fiche Technique --- Modèle Drone Actif (\texttt{models/drone/best.pt})}
+\begin{itemize}[nosep,leftmargin=1.3em]
+    \item \textbf{Architecture \& Classe} : \texttt{YOLO11s} (9.4 M params, 21.4 GFLOPs) $\cdot$ monoclasse \texttt{Olive\_Tree}
+    \item \textbf{SHA-256} : {\small\texttt{9df614be028739c51a2b4fbb200898a80b504e659070a2c35787e5b2963589ee}}
+    \item \textbf{Entraînement} : 60 époques configurées (\texttt{patience=12}, \texttt{batch=16}, \texttt{imgsz=640}, AdamW, \texttt{lr0=0.005}, \texttt{seed=42}) $\rightarrow$ \textbf{46 époques exécutées} (early stopping ; meilleur modèle \texttt{mAP50-95} à l'époque 34, pic \texttt{mAP50} à l'époque 37) sur 4 734 tuiles (OTD + Meknès + augmentations obliques/vidéo).
+    \item \textbf{Protocole d'inférence} : Image entière 640 px (\texttt{conf = 0.30}), tuilage \texttt{1440 px} (pas 1080) sur orthophotos $\ge 1800$~px, et suivi vidéo par flux optique Lucas--Kanade + homographie RANSAC (\texttt{imgsz=416}, \texttt{conf = 0.35}, \texttt{nms\_iou = 0.50}).
+\end{itemize}
+\end{summarybox}
+
+\begin{table}[!htbp]
+\centering
+\caption{Métriques officielles du modèle Drone actif en production (\texttt{conf = 0.30}).}
+\label{tab:prod_drone}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}L{4.5cm}cccccc@{}}
+\toprule
+\textbf{Partition d'évaluation} & \textbf{Scènes / Objets} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{AP50 / mAP50-95} & \textbf{MAE comptage} \\
+\midrule
+\textbf{OTD Held-out Test} \textit{(réf. principale)} & 572 / 4 641 & \textbf{84.73\%} & \textbf{77.70\%} & \textbf{81.06\%} & \textbf{85.98\%} / 57.30\% & 1.45 (\texttt{0.0} FP nég.) \\
+\textbf{OTD Validation} & 429 / 6 407 & \textbf{86.77\%} & \textbf{84.53\%} & \textbf{85.64\%} & \textbf{91.00\%} / 62.22\% & 2.13 \\
+\textbf{Meknès Val (\texttt{tile1440})} & 3 / 359 & \textbf{82.97\%} & \textbf{94.99\%} & \textbf{88.57\%} & \textbf{95.44\%} / 58.27\% & 17.33 (\texttt{0} FP nég.) \\
+\textbf{Meknès Sim. Video Frames} & 183 / 1 209 & \textbf{97.62\%} & \textbf{88.09\%} & \textbf{92.61\%} & \textbf{95.98\%} / 68.08\% & 0.79 \\
+\textbf{Époque 46 finale (\texttt{results.csv})} & Val entraînement & \textbf{89.18\%} & \textbf{86.89\%} & \textbf{88.02\%} & \textbf{93.77\%} / 64.03\% & --- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Modèle Production 2 : Satellite --- \texttt{sat-v2-multisource-yolo11s-7b2ceac0490b}}
+
+\begin{summarybox}{Fiche Technique --- Modèle Satellite Actif (\texttt{models/satellite/best.pt})}
+\begin{itemize}[nosep,leftmargin=1.3em]
+    \item \textbf{Architecture \& Classe} : \texttt{YOLO11s} (9.4 M params, 21.4 GFLOPs) $\cdot$ monoclasse \texttt{Olive\_Tree}
+    \item \textbf{SHA-256} : {\small\texttt{7b2ceac0490bf3c2484a5ee61e7deaab319ed4ce18d606e103bb466e1e7af98f}}
+    \item \textbf{Entraînement} : \textbf{140 époques configurées et complétées} (\texttt{patience=28}, \texttt{batch=24}, \texttt{nbs=64}, \texttt{imgsz=640}, AdamW, \texttt{lr0=0.0012}, \texttt{seed=42}, durée \texttt{13 634.5 s} sur Kaggle GPU T4 x2) ; \textbf{meilleure époque = 131}. Corpus : 4 209 tuiles d'entraînement / 332 tuiles de validation (OTD + Meknès + SPADE + négatifs OAM-TCD, Meknès et pistes Esri).
+    \item \textbf{Protocole d'inférence} : \texttt{conf = 0.07}, \texttt{z19\_conf\_floor = 0.07}, \texttt{target\_gsd\_m = 0.10}, \texttt{nms\_iou = 0.50}, mode multi-contraste + multi-échelle + filtrage spectral (\texttt{gate\_min\_gb=5.0}, \texttt{gate\_min\_dark=3.5}, \texttt{gate\_min\_exg=8.0}, \texttt{gate\_min\_gcc=0.34}), repli Z19 $\rightarrow$ Z18 automatique et auto-subdivision jusqu'à $16\times 16$ tuiles.
+\end{itemize}
+\end{summarybox}
+
+\begin{table}[!htbp]
+\centering
+\caption{Métriques officielles du modèle Satellite V2 actif en production.}
+\label{tab:prod_satellite}
+\scriptsize
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}L{5.2cm}ccccc@{}}
+\toprule
+\textbf{Évaluation} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{mAP50} & \textbf{mAP50-95} \\
+\midrule
+\textbf{Validation multi-domaines (Époque 131 / 140)} & \textbf{90.81\%} (\texttt{0.9081}) & \textbf{84.82\%} (\texttt{0.8482}) & \textbf{87.71\%} (\texttt{0.8771}) & \textbf{91.34\%} (\texttt{0.9134}) & \textbf{60.09\%} (\texttt{0.6009}) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{warnbox}{Note sur les composants complémentaires et voies expérimentales}
+\begin{itemize}[nosep,leftmargin=1.3em]
+    \item \textbf{Santé foliaire en production} : Aucun modèle de classification neuronal actif (\texttt{get\_health\_model() = None}). L'état (\textit{SAIN}, \textit{STRESS}, \textit{SUSPECT}) est calculé par Z-score relatif de $\mathrm{ExG}$/$\mathrm{GCC}$ après calibration Gray-World, avec drapeaux \texttt{ARBRE\_INCERTAIN} et \texttt{SANTE\_INCERTAINE}.
+    \item \textbf{Suivi vidéo en production} : Le détecteur utilisé sur chaque frame est \texttt{Drone V3} (\texttt{YOLO11s}), couplé à un tracker géométrique non neuronal (\textbf{Lucas--Kanade pyramidal + homographie RANSAC + association IoU/Kalman}), retenant 95 à 137 arbres uniques sur séquence MP4 (75.7\% à 93.0\% de suppression de doublons contre 24 à 37 IDs fragmentés pour BoT-SORT).
+    \item \textbf{Voies expérimentales optionnelles} : Les modèles \texttt{n640\_flight}, \texttt{meknes\_n640\_tile960\_v1} et \texttt{v2\_n\_multires} restent isolés sur \texttt{/api/v1/experimental/*} (non activés par défaut et absents de \texttt{models/config.json}).
+\end{itemize}
+\end{warnbox}
+
+\end{document}

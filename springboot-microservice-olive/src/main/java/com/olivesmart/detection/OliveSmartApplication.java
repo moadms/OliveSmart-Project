@@ -1,12 +1,36 @@
 package com.olivesmart.detection;
 
+import io.netty.channel.ChannelOption;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.web.reactive.function.client.WebClientCustomizer;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import reactor.netty.http.client.HttpClient;
+import reactor.netty.resources.ConnectionProvider;
+
+import java.time.Duration;
 
 @SpringBootApplication
 public class OliveSmartApplication {
+
+    @Bean
+    public WebClientCustomizer oliveNettyWebClientCustomizer() {
+        ConnectionProvider pool = ConnectionProvider.builder("olivesmart-ai-pool")
+                .maxConnections(32)
+                .maxIdleTime(Duration.ofSeconds(30))
+                .maxLifeTime(Duration.ofMinutes(5))
+                .pendingAcquireTimeout(Duration.ofSeconds(5))
+                .build();
+        HttpClient httpClient = HttpClient.create(pool)
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 2000)
+                .option(ChannelOption.TCP_NODELAY, true)
+                .responseTimeout(Duration.ofSeconds(180))
+                .compress(true);
+        return builder -> builder.clientConnector(new ReactorClientHttpConnector(httpClient));
+    }
 
     public static void main(String[] args) {
         ConfigurableApplicationContext ctx = SpringApplication.run(OliveSmartApplication.class, args);

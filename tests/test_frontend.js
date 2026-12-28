@@ -213,37 +213,48 @@ test('promotional landing page autoplays intro video with audio fallback and ope
     assert.equal(played, 2);
 });
 
-test('two-column layout puts options and diagnostics in left side menu, right side takes full map, and keeps latest Kaggle models only', () => {
+test('dashboard layout separates clean sidebar navigation from unobstructed workspace panels and full-page sections, keeping latest Kaggle models only', () => {
     const sidebarStart = html.indexOf('id="dashboardSidebar"');
     const sidebarEnd = html.indexOf('</nav>', sidebarStart);
+    const shellStart = html.indexOf('id="mainWorkspaceShell"');
     const mapStart = html.indexOf('id="mapRightWorkspace"');
+    const rightPanelsStart = html.indexOf('id="rightDashboardPanels"');
+    const fullPagesStart = html.indexOf('id="workspaceFullPages"');
     const imgStart = html.indexOf('id="imageUploadContainer"');
     const imgEnd = html.indexOf('id="videoUploadContainer"', imgStart);
     assert.ok(sidebarStart > 0 && sidebarEnd > sidebarStart);
-    assert.ok(mapStart > sidebarEnd);
-    assert.ok(html.includes('<aside') === false, 'Right-hand aside should be merged into left side menu');
+    assert.ok(shellStart > sidebarEnd && mapStart > shellStart);
+    assert.ok(rightPanelsStart > mapStart && fullPagesStart > rightPanelsStart);
+    assert.ok(html.includes('<aside') === false, 'No legacy aside element');
+    const scriptStart = html.indexOf('<script>', shellStart);
     const sidebarMarkup = html.slice(sidebarStart, sidebarEnd);
-    const rightWorkspaceMarkup = html.slice(mapStart);
+    const workspaceMarkup = html.slice(shellStart, scriptStart);
     const imageViewerMarkup = html.slice(imgStart, imgEnd);
 
-    for (const id of ['btnAnalyzeYolo', 'resultsCard', 'treeDetailContainer',
+    for (const navId of ['navBtnDashboard', 'navBtnOsm', 'navBtnParcelles',
+        'navBtnDrone', 'navBtnVideo', 'navBtnAnalyse', 'navBtnRapports', 'navBtnParametres', 'navBtnAide']) {
+        assert.ok(sidebarMarkup.includes(`id="${navId}"`), `Missing ${navId} in dashboardSidebar`);
+    }
+    assert.equal(sidebarMarkup.includes('navBtnGoogleSat'), false, 'Duplicate Google Satellite button removed from sidebar');
+    for (const id of ['btnAnalyzeYolo', 'dockedPanelAnalyse', 'dockedPanelParcelles', 'dockedPanelDrone',
+        'mapParcelQuickTools', 'btnMapQuickTrace', 'btnMapQuickClear', 'btnFullscreenAnalyze',
         'tabMapSat', 'tabUploadImage', 'tabUploadVideo', 'imageExperimentalPanel',
         'imageDetectorControls', 'imageDetector', 'videoDetector',
-        'meknesSampleSelect', 'otdSampleSelect', 'btnLoadOtdSample']) {
-        assert.ok(sidebarMarkup.includes(`id="${id}"`), `Missing ${id} in dashboardSidebar`);
-    }
-    for (const mapId of ['leafletMap', 'imageUploadContainer', 'videoUploadContainer', 'yoloHdContainer']) {
-        assert.ok(rightWorkspaceMarkup.includes(`id="${mapId}"`), `Missing ${mapId} in mapRightWorkspace`);
+        'meknesSampleSelect', 'otdSampleSelect', 'btnLoadOtdSample',
+        'leafletMap', 'imageUploadContainer', 'videoUploadContainer', 'yoloHdContainer',
+        'resultsCard', 'treeDetailContainer', 'alertsNotificationsCard',
+        'fullPageRapports', 'fullPageParametres', 'fullPageAide']) {
+        assert.ok(workspaceMarkup.includes(`id="${id}"`), `Missing ${id} in mainWorkspaceShell`);
     }
 
     // Only latest Kaggle Drone V3 model selectable; legacy model versions removed from UI
-    const imgSelMarkup = sidebarMarkup.slice(sidebarMarkup.indexOf('id="imageDetector"'), sidebarMarkup.indexOf('</select>', sidebarMarkup.indexOf('id="imageDetector"')));
-    const vidSelMarkup = sidebarMarkup.slice(sidebarMarkup.indexOf('id="videoDetector"'), sidebarMarkup.indexOf('</select>', sidebarMarkup.indexOf('id="videoDetector"')));
+    const imgSelMarkup = workspaceMarkup.slice(workspaceMarkup.indexOf('id="imageDetector"'), workspaceMarkup.indexOf('</select>', workspaceMarkup.indexOf('id="imageDetector"')));
+    const vidSelMarkup = workspaceMarkup.slice(workspaceMarkup.indexOf('id="videoDetector"'), workspaceMarkup.indexOf('</select>', workspaceMarkup.indexOf('id="videoDetector"')));
     assert.ok(imgSelMarkup.includes('<option value="standard" selected>'));
     assert.ok(vidSelMarkup.includes('<option value="standard" selected>'));
     for (const legacy of ['experimental_v2', 'kaggle_otd', 'kaggle_olive_v1',
         'btnExperimentalTreeDetect', 'btnExperimentalOliveDetect', 'btnExperimentalDroneV2Detect']) {
-        assert.equal(sidebarMarkup.includes(legacy), false, `Legacy model control ${legacy} should be removed`);
+        assert.equal(workspaceMarkup.includes(legacy), false, `Legacy model control ${legacy} should be removed`);
     }
 
     assert.ok(html.includes('id="videoPlayer" src="demo_drone_flight.mp4" class="w-full h-full object-contain"'));
@@ -292,4 +303,148 @@ test('image analysis forwards latest Kaggle V3 standard detector with full-res a
     assert.equal(sentBody.roi_points.length, 3);
     assert.equal(context.imageDetectedTrees.length, 1);
     assert.match(element('resSubtitle').textContent, /Kaggle V3 Unifié/);
+});
+
+test('every sidebar menu item switches cleanly to unobstructed docked panels or full-page views', () => {
+    const { context, element } = app(async () => response(200, {
+        drone: { version: 'fixture' }, satellite: { version: 'fixture' }
+    }));
+    context.redrawImageCanvas = () => {};
+    context.redrawVideoCanvas = () => {};
+    context.initMap = () => {};
+    context.fitCurrentParcelBounds = () => {};
+    context.isMapExpanded = false;
+    context.currentSidebarSection = 'DASHBOARD';
+    element('videoPlayer').paused = true;
+    element('videoPlayer').pause = () => {};
+    for (const fn of ['syncSidebarNavHighlight', 'setDockedPanelsVisibility',
+        'renderReportsInventoryTable', 'switchTab', 'handleSidebarNav']) {
+        vm.runInContext(source(fn), context);
+    }
+
+    context.handleSidebarNav('ANALYSE');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
+    assert.equal(element('workspaceFullPages').classList.contains('hidden'), true);
+    assert.equal(element('dockedPanelAnalyse').classList.contains('hidden'), false);
+    assert.equal(element('dockedPanelParcelles').classList.contains('hidden'), true);
+    assert.equal(element('dockedPanelDrone').classList.contains('hidden'), true);
+    assert.equal(element('navBtnAnalyse').classList.contains('sidebar-nav-active'), true);
+
+    context.handleSidebarNav('PARCELLES');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
+    assert.equal(element('dockedPanelParcelles').classList.contains('hidden'), false);
+    assert.equal(element('dockedPanelAnalyse').classList.contains('hidden'), true);
+
+    context.switchTab('MAP_GOOGLE');
+    assert.equal(context.currentActiveTab, 'MAP_GOOGLE');
+    assert.equal(element('mapParcelQuickTools').classList.contains('map-overlay-hidden'), false);
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
+
+    context.handleSidebarNav('DRONE');
+    assert.equal(context.currentActiveTab, 'UPLOAD_IMAGE');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
+    assert.equal(element('dockedPanelDrone').classList.contains('hidden'), false);
+    assert.equal(element('imageDetectorControls').classList.contains('hidden'), false);
+    assert.equal(element('videoPlayControls').classList.contains('hidden'), true);
+    assert.equal(element('miniMapContainer').classList.contains('map-overlay-hidden'), true);
+    assert.equal(element('floatingMapControls').classList.contains('map-overlay-hidden'), true);
+    assert.equal(element('droneQuickModePills').classList.contains('map-overlay-hidden'), false);
+    assert.equal(element('navBtnDrone').classList.contains('sidebar-nav-active'), true);
+
+    context.handleSidebarNav('VIDEO');
+    assert.equal(context.currentActiveTab, 'UPLOAD_VIDEO');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
+    assert.equal(element('dockedPanelDrone').classList.contains('hidden'), false);
+    assert.equal(element('imageDetectorControls').classList.contains('hidden'), true);
+    assert.equal(element('videoPlayControls').classList.contains('hidden'), false);
+    assert.equal(element('navBtnVideo').classList.contains('sidebar-nav-active'), true);
+
+    context.handleSidebarNav('OSM');
+    assert.equal(context.currentActiveTab, 'MAP_OSM');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
+    assert.equal(element('miniMapContainer').classList.contains('map-overlay-hidden'), false);
+
+    context.handleSidebarNav('RAPPORTS');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), true);
+    assert.equal(element('workspaceFullPages').classList.contains('hidden'), false);
+    assert.equal(element('fullPageRapports').classList.contains('hidden'), false);
+    assert.equal(element('fullPageParametres').classList.contains('hidden'), true);
+
+    context.handleSidebarNav('PARAMETRES');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), true);
+    assert.equal(element('fullPageParametres').classList.contains('hidden'), false);
+    assert.equal(element('fullPageRapports').classList.contains('hidden'), true);
+
+    context.handleSidebarNav('AIDE');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), true);
+    assert.equal(element('fullPageAide').classList.contains('hidden'), false);
+
+    context.handleSidebarNav('DASHBOARD');
+    assert.equal(context.currentActiveTab, 'MAP_SAT');
+    assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
+    assert.equal(element('workspaceFullPages').classList.contains('hidden'), true);
+    assert.equal(element('dockedPanelAnalyse').classList.contains('hidden'), true);
+    assert.equal(element('dockedPanelParcelles').classList.contains('hidden'), true);
+    assert.equal(element('dockedPanelDrone').classList.contains('hidden'), true);
+    assert.equal(element('navBtnDashboard').classList.contains('sidebar-nav-active'), true);
+});
+
+test('expanded map takes full viewport page and parcel vertices support tracing, removing and resetting', () => {
+    const { context, element } = app(async () => response(200, {}));
+    const bodyClasses = new Set();
+    context.document.body = {
+        classList: {
+            toggle(name, force) {
+                const next = typeof force === 'boolean' ? force : !bodyClasses.has(name);
+                if (next) bodyClasses.add(name); else bodyClasses.delete(name);
+                return next;
+            },
+            contains: name => bodyClasses.has(name),
+        },
+    };
+    context.isMapExpanded = false;
+    context.isDrawing6PointsMode = false;
+    context.drawing6PointsBuffer = [];
+    context.isAnalysisCompleted = false;
+    context.DEFAULT_VERTICES = [
+        { id: 'S1', lat: 31.6345, lng: -7.9652 },
+        { id: 'S2', lat: 31.6348, lng: -7.9647 },
+        { id: 'S3', lat: 31.6340, lng: -7.9642 },
+        { id: 'S4', lat: 31.6331, lng: -7.9639 },
+        { id: 'S5', lat: 31.6328, lng: -7.9665 },
+        { id: 'S6', lat: 31.6338, lng: -7.9668 },
+    ];
+    context.currentVertices = [...context.DEFAULT_VERTICES];
+    context.renderLeafletVertices = () => {};
+    context.filterTreesInCurrentSurface = () => {};
+    context.fitCurrentParcelBounds = () => {};
+    context.showPreAnalysisState = () => {};
+    context.showToastNotification = () => {};
+    context.miniMap = null;
+    for (const fn of ['toggleExpandedMap', 'removeParcelVertex', 'clearParcelPolygon', 'resetParcelPolygon']) {
+        vm.runInContext(source(fn), context);
+    }
+
+    context.toggleExpandedMap();
+    assert.equal(context.isMapExpanded, true);
+    assert.equal(bodyClasses.has('olive-map-fullscreen'), true);
+    assert.equal(element('mapRightWorkspace').classList.contains('map-fullscreen-page'), true);
+    assert.equal(element('btnFullscreenAnalyze').classList.contains('hidden'), false);
+    assert.match(element('btnExpandMap').textContent, /Réduire/);
+
+    context.toggleExpandedMap();
+    assert.equal(context.isMapExpanded, false);
+    assert.equal(bodyClasses.has('olive-map-fullscreen'), false);
+    assert.equal(element('mapRightWorkspace').classList.contains('map-fullscreen-page'), false);
+    assert.equal(element('btnFullscreenAnalyze').classList.contains('hidden'), true);
+
+    context.removeParcelVertex(2);
+    assert.equal(context.currentVertices.length, 5);
+    assert.deepEqual(context.currentVertices.map(v => v.id), ['S1', 'S2', 'S3', 'S4', 'S5']);
+
+    context.clearParcelPolygon();
+    assert.equal(context.currentVertices.length, 0);
+
+    context.resetParcelPolygon();
+    assert.equal(context.currentVertices.length, 6);
 });

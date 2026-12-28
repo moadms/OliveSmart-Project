@@ -15,10 +15,12 @@ TILE = 640
 STRIDE = 512
 
 
-def upsample_factor(gsd_m):
-    if not isinstance(gsd_m, (int, float)) or not math.isfinite(gsd_m) or gsd_m <= 0:
+def upsample_factor(gsd_m, target_gsd_m=CANONICAL_GSD_M):
+    if not isinstance(gsd_m, (int, float)) or isinstance(gsd_m, bool) or not math.isfinite(gsd_m) or gsd_m <= 0:
         raise ValueError("ground sampling distance must be a positive finite number")
-    return int(min(6, max(1, round(gsd_m / CANONICAL_GSD_M))))
+    if not isinstance(target_gsd_m, (int, float)) or isinstance(target_gsd_m, bool) or not math.isfinite(target_gsd_m) or target_gsd_m <= 0:
+        raise ValueError("target ground sampling distance must be a positive finite number")
+    return int(min(6, max(1, round(gsd_m / target_gsd_m))))
 
 
 def web_mercator_gsd(lat, zoom):
@@ -63,10 +65,21 @@ def _nms(boxes, iou):
     return boxes[keep]
 
 
-def detect_crowns(model, image, gsd_m, conf, upsample=None, iou=0.5, max_det=1000, batch=4, polygon=None):
+def enhance_contrast_clahe(image, clip_limit=1.5, grid_size=8):
+    """Apply subtle lightness-only CLAHE to separate faint/shaded olive crowns from soil or grass."""
+    if image is None or image.ndim != 3 or image.shape[2] != 3:
+        return image
+    lab = cv2.cvtColor(image, cv2.COLOR_BGR2LAB)
+    l_ch, a_ch, b_ch = cv2.split(lab)
+    clahe = cv2.createCLAHE(clipLimit=float(clip_limit), tileGridSize=(int(grid_size), int(grid_size)))
+    return cv2.cvtColor(cv2.merge([clahe.apply(l_ch), a_ch, b_ch]), cv2.COLOR_LAB2BGR)
+
+
+def detect_crowns(model, image, gsd_m, conf, upsample=None, iou=0.5, max_det=1000, batch=None, polygon=None):
     """Return an (N, 5) array of [x1, y1, x2, y2, confidence] in native image pixels."""
     if image is None or image.ndim != 3 or image.shape[2] != 3:
         raise ValueError("expected a BGR image")
+    eff_batch = max(1, int(batch if batch is not None else getattr(model, "_olivesmart_batch", 8)))
     factor = int(upsample or upsample_factor(gsd_m))
     big = image if factor == 1 else cv2.resize(image, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC)
     height, width = big.shape[:2]
@@ -90,8 +103,8 @@ def detect_crowns(model, image, gsd_m, conf, upsample=None, iou=0.5, max_det=100
         ]
 
     found = []
-    for start in range(0, len(jobs), batch):
-        chunk = jobs[start:start + batch]
+    for start in range(0, len(jobs), eff_batch):
+        chunk = jobs[start:start + eff_batch]
         tiles = [np.ascontiguousarray(big[y:y + TILE, x:x + TILE]) for x, y, _, _ in chunk]
         results = model.predict(tiles, imgsz=TILE, conf=conf, iou=iou, max_det=max_det, verbose=False)
         for (x, y, xc, yc), result in zip(chunk, results):

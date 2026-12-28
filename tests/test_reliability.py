@@ -455,6 +455,75 @@ class CheckpointTests(unittest.TestCase):
                                        "max_det": 3000, "verbose": False})
         self.assertEqual(result["warning"], metadata["warning"])
 
+    def test_accelerated_openvino_runtime_hash_and_fallback_are_enforced(self):
+        import importlib.util
+        import numpy as np
+        import satellite_inference as inference
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            weights = root / "best.pt"
+            weights.write_bytes(b"fixture pytorch weights")
+            w_sha = sha256(weights)
+            ov_dir = root / "best_openvino_model"
+            ov_dir.mkdir()
+            (ov_dir / "best.xml").write_bytes(b"<net/>")
+            (ov_dir / "best.bin").write_bytes(b"openvino weights")
+            (ov_dir / "metadata.yaml").write_bytes(b"batch: 1\n")
+            ov_hashes = {p.name: sha256(p) for p in ov_dir.iterdir()}
+            (root / "metrics.json").write_text(json.dumps({
+                "domain": "satellite", "version": "ov-test", "weights_sha256": w_sha,
+                "runtime": {
+                    "format": "openvino", "path": "best_openvino_model",
+                    "batch": 1, "optional": True,
+                    "source_weights_sha256": w_sha, "artifacts_sha256": ov_hashes,
+                },
+            }))
+            config = root / "config.json"
+            config.write_text(json.dumps({"satellite": {
+                "domain": "satellite", "version": "ov-test",
+                "classes": ["Olive_Tree"], "weights": "best.pt", "metrics": "metrics.json",
+            }}))
+            loaded_calls = []
+
+            def fake_yolo(path, task=None):
+                loaded_calls.append((Path(path), task))
+                return SimpleNamespace(task="detect", names={0: "Olive_Tree"})
+
+            fake = SimpleNamespace(YOLO=fake_yolo, RTDETR=lambda _: None)
+            with patch.dict(os.environ, {"OLIVESMART_MODEL_CONFIG": str(config)}):
+                with patch.dict(sys.modules, {"ultralytics": fake}):
+                    _MODELS.clear()
+                    with patch.object(importlib.util, "find_spec", return_value=object()):
+                        ov_model = load_detector("satellite")
+                    self.assertEqual(loaded_calls[-1], (ov_dir, "detect"))
+                    self.assertEqual(getattr(ov_model, "_olivesmart_batch"), 1)
+                    self.assertEqual(getattr(ov_model, "_olivesmart_runtime"), "openvino")
+
+                    # Verify detect_crowns honors batch=1 on _olivesmart_batch models
+                    seen_batches = []
+                    class FakeOvModel:
+                        _olivesmart_batch = 1
+                        def predict(self, tiles, **_):
+                            seen_batches.append(len(tiles))
+                            return [SimpleNamespace(boxes=None) for _ in tiles]
+                    inference.detect_crowns(FakeOvModel(), np.zeros((450, 450, 3), np.uint8), gsd_m=0.25, conf=0.2)
+                    self.assertTrue(seen_batches and all(b == 1 for b in seen_batches))
+
+                    # Missing openvino falls back to verified .pt
+                    _MODELS.clear()
+                    with patch.object(importlib.util, "find_spec", return_value=None):
+                        pt_model = load_detector("satellite")
+                    self.assertEqual(loaded_calls[-1], (weights, None))
+                    self.assertIsNone(getattr(pt_model, "_olivesmart_runtime", None))
+
+                    # Corrupted runtime artifact must fail closed
+                    (ov_dir / "best.bin").write_bytes(b"tampered")
+                    _MODELS.clear()
+                    with self.assertRaisesRegex(ModelUnavailableError, "hash mismatch"):
+                        load_detector("satellite")
+                _MODELS.clear()
+
 
 class EvaluationTests(unittest.TestCase):
     def test_groups_are_global_across_sensors_before_tiling(self):

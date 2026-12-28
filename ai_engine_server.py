@@ -1,3 +1,4 @@
+import gzip
 import json
 import os
 import time
@@ -45,11 +46,24 @@ EXPERIMENTAL_DETECTIONS = {
 
 
 class OliveDetectionHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def _send_json(self, status_code: int, payload: dict):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
+        use_gzip = "gzip" in accept_enc and len(body) >= 1024
+        if use_gzip:
+            body = gzip.compress(body, compresslevel=5)
+        req_t0 = getattr(self, "_req_t0", None)
+        dur_ms = ((time.perf_counter() - req_t0) * 1000.0) if req_t0 is not None else 0.0
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Server-Timing", f"ai-engine;dur={dur_ms:.1f}")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -63,12 +77,14 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(200)
+        self.send_header("Content-Length", "0")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
     def do_GET(self):
+        self._req_t0 = time.perf_counter()
         if self.path == "/health":
             self._send_json(200, {
                 "status": "UP",
@@ -100,6 +116,7 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "Not found"})
 
     def do_POST(self):
+        self._req_t0 = time.perf_counter()
         content_length = int(self.headers.get("content-length", self.headers.get("Content-Length", 0)))
         raw_body = self.rfile.read(content_length) if content_length > 0 else b"{}"
 
@@ -248,12 +265,22 @@ def _configure_cpu_and_warmup_async():
 
     def _warmup():
         try:
-            from detect_any_polygon import get_yolo_model
+            from detect_any_polygon import get_yolo_model, get_drone_model
 
+            dummy = np.zeros((640, 640, 3), dtype=np.uint8)
+            warmed = []
             sat_m = get_yolo_model()
             if sat_m is not None:
-                sat_m.predict(np.zeros((640, 640, 3), dtype=np.uint8), imgsz=640, conf=0.25, verbose=False)
-            print(f"[AI Service] CPU warmup complete (satellite, torch threads={torch.get_num_threads()})")
+                sat_m.predict(dummy, imgsz=640, conf=0.25, verbose=False)
+                warmed.append("satellite")
+            try:
+                drone_m = get_drone_model()
+                if drone_m is not None:
+                    drone_m.predict(dummy, imgsz=640, conf=0.30, verbose=False)
+                    warmed.append("drone")
+            except Exception as drone_exc:
+                print(f"[AI Service] Drone warmup skipped: {drone_exc}")
+            print(f"[AI Service] CPU warmup complete ({', '.join(warmed) or 'none'}, torch threads={torch.get_num_threads()})")
         except Exception as exc:
             print(f"[AI Service] Warmup skipped: {exc}")
 

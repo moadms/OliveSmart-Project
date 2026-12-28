@@ -14,7 +14,7 @@
   },
   "satellite": {
     "domain": "satellite",
-    "version": "sat-sat_A_otd-yolo11s-766ee95eb151",
+    "version": "sat-v2-multisource-yolo11s-7b2ceac0490b",
     "architecture": "yolo11s",
     "classes": [
       "Olive_Tree"

@@ -1,8 +1,9 @@
 import math
 
 SINGLE_BLOCK_TILES = 7
-MAX_SUBDIV_AXIS = 16
-MAX_SUBDIV_BLOCKS = 9
+Z19_MAX_AXIS = 13
+MAX_SUBDIV_AXIS = 28
+MAX_SUBDIV_BLOCKS = 25
 
 
 class CoverageError(ValueError):
@@ -96,8 +97,21 @@ def _block_intersects_polygon(bx0, by0, bx1, by1, zoom, vertices):
     return False
 
 
-def plan_parcel_coverage(vertices, zoom=19, block_size=SINGLE_BLOCK_TILES, overlap=0):
-    """Plan single-block (<=7x7) or auto-subdivided tile grid (up to 16x16 tiles) for large orchards."""
+def _axis_slices(a_min, a_max, block_size, overlap):
+    step = max(1, block_size - overlap)
+    slices = []
+    pos = a_min
+    while pos <= a_max:
+        end = min(a_max, pos + block_size - 1)
+        slices.append((pos, end))
+        if end == a_max:
+            break
+        pos += step
+    return slices
+
+
+def plan_parcel_coverage(vertices, zoom=19, block_size=SINGLE_BLOCK_TILES, overlap=1):
+    """Plan single-block (<=7x7), multi-block z19, or z18 auto-stepdown grid for arbitrary orchards."""
     x_min, y_min, x_max, y_max = _validate_and_raw_bounds(vertices, zoom)
     cols = x_max - x_min + 1
     rows = y_max - y_min + 1
@@ -108,32 +122,45 @@ def plan_parcel_coverage(vertices, zoom=19, block_size=SINGLE_BLOCK_TILES, overl
         }
         return [(x_min, y_min, x_max, y_max)], cov
 
+    plan_zoom = zoom
+    auto_zoom = False
+    fallback_from = None
+    if plan_zoom > 18 and (cols > Z19_MAX_AXIS or rows > Z19_MAX_AXIS):
+        plan_zoom = 18
+        auto_zoom = True
+        fallback_from = zoom
+        x_min, y_min, x_max, y_max = _validate_and_raw_bounds(vertices, plan_zoom)
+        cols = x_max - x_min + 1
+        rows = y_max - y_min + 1
+
     if cols > MAX_SUBDIV_AXIS or rows > MAX_SUBDIV_AXIS:
         cov = {
-            "status": "NOT_ANALYZED", "zoom": zoom, "columns": cols, "rows": rows,
+            "status": "NOT_ANALYZED", "zoom": plan_zoom, "columns": cols, "rows": rows,
             "maxColumns": MAX_SUBDIV_AXIS, "maxRows": MAX_SUBDIV_AXIS,
             "limitedTo7x7": False, "subdivided": False,
         }
         raise CoverageError(
-            f"Parcel spans {cols}x{rows} tiles (max auto-subdivision {MAX_SUBDIV_AXIS}x{MAX_SUBDIV_AXIS} ~1.2x1.2 km); draw a smaller orchard",
+            f"Parcel spans {cols}x{rows} tiles at z{plan_zoom} (max {MAX_SUBDIV_AXIS}x{MAX_SUBDIV_AXIS} ~2.7x2.7 km); draw a smaller orchard",
             cov,
         )
 
-    step = max(1, block_size - overlap)
-    xs = [(cx, min(x_max, cx + block_size - 1)) for cx in range(x_min, x_max + 1, step)]
-    ys = [(cy, min(y_max, cy + block_size - 1)) for cy in range(y_min, y_max + 1, step)]
+    xs = _axis_slices(x_min, x_max, block_size, overlap)
+    ys = _axis_slices(y_min, y_max, block_size, overlap)
     all_blocks = [(bx0, by0, bx1, by1) for by0, by1 in ys for bx0, bx1 in xs]
-    active_blocks = [b for b in all_blocks if _block_intersects_polygon(*b, zoom, vertices)]
+    active_blocks = [b for b in all_blocks if _block_intersects_polygon(*b, plan_zoom, vertices)]
     if not active_blocks:
         active_blocks = all_blocks
 
     cov = {
-        "status": "COMPLETE", "zoom": zoom, "columns": cols, "rows": rows,
+        "status": "COMPLETE", "zoom": plan_zoom, "columns": cols, "rows": rows,
         "maxColumns": MAX_SUBDIV_AXIS, "maxRows": MAX_SUBDIV_AXIS,
         "limitedTo7x7": False, "subdivided": True,
+        "autoZoomForArea": auto_zoom,
+        "requestedZoom": zoom,
+        "fallbackFromZoom": fallback_from,
         "blocksTotal": len(active_blocks),
         "blocksSkippedEmpty": len(all_blocks) - len(active_blocks),
         "blockMaxTiles": block_size,
         "overlapTiles": overlap,
     }
-    return [(x_min, y_min, x_max, y_max)], cov
+    return active_blocks, cov

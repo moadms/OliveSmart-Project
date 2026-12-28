@@ -70,3 +70,4 @@ colab_results_extracted/
 *.swo
 .DS_Store
 Thumbs.db
+kernel.errors.txt

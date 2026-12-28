@@ -2,6 +2,7 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = __dirname;
@@ -42,6 +43,9 @@ const API_ROUTES = new Map([
     ['/api/v1/parcelles/transport-status', 'GET']
 ]);
 const MAX_API_BYTES = 16 * 1024 * 1024;
+const MAX_CACHE_BYTES = 4 * 1024 * 1024;
+const MAX_CACHE_ENTRIES = 24;
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.css', '.json', '.svg']);
 
 function resolveApiMethod(reqPath) {
     if (API_ROUTES.has(reqPath)) return API_ROUTES.get(reqPath);
@@ -55,11 +59,56 @@ function problem(res, status, detail) {
         res.destroy();
         return;
     }
-    res.writeHead(status, { 'Content-Type': 'application/problem+json' });
+    res.writeHead(status, {
+        'Content-Type': 'application/problem+json',
+        'Cache-Control': 'no-store'
+    });
     res.end(JSON.stringify({ status, detail, analysisStatus: 'NOT_ANALYZED' }));
 }
 
-function proxyApi(req, res, reqPath, gateway, timeoutMs) {
+function acceptsGzip(req) {
+    return /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+}
+
+function sendCachedStatic(req, res, entry, contentType, ext, extraHeaders, startedNs) {
+    const durationMs = Number(process.hrtime.bigint() - startedNs) / 1e6;
+    const serverTiming = `static;dur=${durationMs.toFixed(1)}`;
+    const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=86400';
+
+    if (req.headers['if-none-match'] === entry.etag) {
+        const headers304 = {
+            'ETag': entry.etag,
+            'Cache-Control': cacheControl,
+            'Access-Control-Allow-Origin': '*',
+            'Server-Timing': serverTiming,
+            ...extraHeaders
+        };
+        res.writeHead(304, headers304);
+        res.end();
+        return;
+    }
+
+    const useGzip = Boolean(entry.gz) && acceptsGzip(req);
+    const body = useGzip ? entry.gz : entry.raw;
+    const headers = {
+        'Content-Type': contentType,
+        'Content-Length': body.length,
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': cacheControl,
+        'ETag': entry.etag,
+        'Access-Control-Allow-Origin': '*',
+        'Server-Timing': serverTiming,
+        ...extraHeaders
+    };
+    if (entry.gz) {
+        headers['Vary'] = 'Accept-Encoding';
+        if (useGzip) headers['Content-Encoding'] = 'gzip';
+    }
+    res.writeHead(200, headers);
+    res.end(body);
+}
+
+function proxyApi(req, res, reqPath, gateway, timeoutMs, upstreamAgent) {
     const method = resolveApiMethod(reqPath);
     if (!method) return problem(res, 404, 'Unknown API route');
     if (req.method !== method) {
@@ -70,21 +119,39 @@ function proxyApi(req, res, reqPath, gateway, timeoutMs) {
         req.resume();
         return problem(res, 413, 'Image request exceeds 16 MiB');
     }
+    const startedNs = process.hrtime.bigint();
     const transport = gateway.protocol === 'https:' ? https : http;
+    const upstreamHeaders = {
+        'Accept': 'application/json',
+        'Content-Type': req.headers['content-type'] || 'application/json'
+    };
+    if (acceptsGzip(req)) {
+        upstreamHeaders['Accept-Encoding'] = 'gzip';
+    }
     const upstream = transport.request(new URL(reqPath, gateway), {
         method,
-        headers: {
-            'Accept': 'application/json',
-            'Content-Type': req.headers['content-type'] || 'application/json'
-        }
+        agent: upstreamAgent,
+        headers: upstreamHeaders
     }, response => {
         if (res.destroyed || res.writableEnded) {
             response.destroy();
             return;
         }
-        res.writeHead(response.statusCode, {
-            'Content-Type': response.headers['content-type'] || 'application/json'
-        });
+        clearTimeout(timer);
+        const gatewayMs = Number(process.hrtime.bigint() - startedNs) / 1e6;
+        const headers = {
+            'Content-Type': response.headers['content-type'] || 'application/json',
+            'Cache-Control': 'no-store'
+        };
+        if (response.headers['content-encoding']) {
+            headers['Content-Encoding'] = response.headers['content-encoding'];
+            headers['Vary'] = 'Accept-Encoding';
+        }
+        const upstreamTiming = response.headers['server-timing'];
+        headers['Server-Timing'] = upstreamTiming
+            ? `${upstreamTiming}, gateway-proxy;dur=${gatewayMs.toFixed(1)}`
+            : `gateway-proxy;dur=${gatewayMs.toFixed(1)}`;
+        res.writeHead(response.statusCode, headers);
         response.on('error', error => {
             console.error('Spring response interrupted:', error.message);
             res.destroy();
@@ -97,6 +164,7 @@ function proxyApi(req, res, reqPath, gateway, timeoutMs) {
         upstream.destroy();
     }, timeoutMs);
     upstream.on('error', error => {
+        clearTimeout(timer);
         console.error('Spring gateway request failed:', error.message);
         problem(res, ['ECONNREFUSED', 'ENOTFOUND'].includes(error.code) ? 503 : 502,
             'Spring gateway unavailable');
@@ -124,10 +192,45 @@ function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http
     if (!['http:', 'https:'].includes(gateway.protocol)) {
         throw new Error('OLIVESMART_GATEWAY_URL must use HTTP or HTTPS');
     }
-    return http.createServer((req, res) => {
+    const agentOptions = { keepAlive: true, keepAliveMsecs: 30000, maxSockets: 32, maxFreeSockets: 8 };
+    const upstreamAgent = gateway.protocol === 'https:'
+        ? new https.Agent(agentOptions)
+        : new http.Agent(agentOptions);
+    const staticCache = new Map();
+
+    const readAndServeStatic = (req, res, filePath, stat, ext, contentType, extraHeaders, startedNs) => {
+        const cached = staticCache.get(filePath);
+        if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+            sendCachedStatic(req, res, cached, contentType, ext, extraHeaders, startedNs);
+            return;
+        }
+        fs.readFile(filePath, (err, content) => {
+            if (err) {
+                res.writeHead(500);
+                res.end(`Erreur serveur: ${err.code}`);
+                return;
+            }
+            const etag = `"${stat.size.toString(16)}-${Math.round(stat.mtimeMs).toString(16)}"`;
+            const gz = (COMPRESSIBLE_EXTS.has(ext) && content.length >= 1024)
+                ? zlib.gzipSync(content, { level: 6 })
+                : null;
+            const entry = { mtimeMs: stat.mtimeMs, size: stat.size, etag, raw: content, gz };
+            if (stat.size <= MAX_CACHE_BYTES) {
+                if (staticCache.size >= MAX_CACHE_ENTRIES) {
+                    const oldestKey = staticCache.keys().next().value;
+                    staticCache.delete(oldestKey);
+                }
+                staticCache.set(filePath, entry);
+            }
+            sendCachedStatic(req, res, entry, contentType, ext, extraHeaders, startedNs);
+        });
+    };
+
+    const server = http.createServer((req, res) => {
+    const startedNs = process.hrtime.bigint();
     let reqPath = req.url === '/' ? '/index.html' : req.url.split('?')[0];
     if (reqPath.startsWith('/api/')) {
-        proxyApi(req, res, reqPath, gateway, proxyTimeoutMs);
+        proxyApi(req, res, reqPath, gateway, proxyTimeoutMs, upstreamAgent);
         return;
     }
     const notebookName = path.basename(reqPath);
@@ -138,27 +241,23 @@ function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http
         ? path.join(PUBLIC_DIR, '..', 'notebooks', notebookName)
         : isSample ? path.join(MEKNES_SAMPLE_DIR, notebookName)
             : isOtdSample ? OTD_SAMPLES.get(notebookName) : path.join(PUBLIC_DIR, reqPath);
-    if (isNotebook) {
-        res.setHeader('Content-Disposition', `attachment; filename="${notebookName}"`);
-    }
+    const extraHeaders = isNotebook
+        ? { 'Content-Disposition': `attachment; filename="${notebookName}"` }
+        : {};
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
 
     fs.stat(filePath, (statErr, stat) => {
         if (statErr || !stat.isFile()) {
             if (statErr && statErr.code === 'ENOENT' && !isNotebook && !isSample && !isOtdSample) {
-                // SPA Fallback to index.html
-                fs.readFile(path.join(PUBLIC_DIR, 'index.html'), (err2, fallbackContent) => {
-                    if (err2) {
+                const indexPath = path.join(PUBLIC_DIR, 'index.html');
+                fs.stat(indexPath, (idxStatErr, idxStat) => {
+                    if (idxStatErr || !idxStat.isFile()) {
                         res.writeHead(404, { 'Content-Type': 'text/plain' });
                         res.end('404 Not Found');
-                    } else {
-                        res.writeHead(200, {
-                            'Content-Type': 'text/html; charset=utf-8',
-                            'Cache-Control': 'no-store'
-                        });
-                        res.end(fallbackContent);
+                        return;
                     }
+                    readAndServeStatic(req, res, indexPath, idxStat, '.html', 'text/html; charset=utf-8', {}, startedNs);
                 });
             } else {
                 res.writeHead(statErr && statErr.code === 'ENOENT' ? 404 : 500);
@@ -183,32 +282,23 @@ function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http
                 'Accept-Ranges': 'bytes',
                 'Content-Length': end - start + 1,
                 'Content-Type': contentType,
+                'Cache-Control': 'public, max-age=86400',
                 'Access-Control-Allow-Origin': '*'
             });
             fs.createReadStream(filePath, { start, end }).pipe(res);
             return;
         }
 
-        fs.readFile(filePath, (err, content) => {
-            if (err) {
-                res.writeHead(500);
-                res.end(`Erreur serveur: ${err.code}`);
-            } else {
-                const headers = {
-                    'Content-Type': contentType,
-                    'Content-Length': content.length,
-                    'Accept-Ranges': 'bytes',
-                    'Access-Control-Allow-Origin': '*'
-                };
-                if (ext === '.html') {
-                    headers['Cache-Control'] = 'no-store';
-                }
-                res.writeHead(200, headers);
-                res.end(content);
-            }
-        });
+        readAndServeStatic(req, res, filePath, stat, ext, contentType, extraHeaders, startedNs);
     });
     });
+
+    server.on('close', () => {
+        upstreamAgent.destroy();
+        staticCache.clear();
+    });
+
+    return server;
 }
 
 if (require.main === module) {

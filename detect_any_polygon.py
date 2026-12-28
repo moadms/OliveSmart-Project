@@ -1,3 +1,4 @@
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 import math
 import os
@@ -8,7 +9,7 @@ import numpy as np
 import torch
 from model_registry import load_detector, model_metadata, ModelUnavailableError, HEALTH_WARNING
 from satellite_coverage import tile_bounds, plan_parcel_coverage, CoverageError
-from satellite_inference import detect_crowns, web_mercator_gsd
+from satellite_inference import detect_crowns, upsample_factor, web_mercator_gsd, _nms, enhance_contrast_clahe
 
 # Optimize PyTorch CPU inference while keeping virtual memory footprint compact
 torch.set_num_threads(4)
@@ -16,9 +17,22 @@ torch.set_num_threads(4)
 REQUESTED_ZOOM = 19
 FALLBACK_ZOOM = 18
 
-# Cache directory for satellite tiles
+# Cache directory and bounded in-memory LRU cache for satellite tiles
 CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tile_cache')
 os.makedirs(CACHE_DIR, exist_ok=True)
+_TILE_MEMORY_CACHE: OrderedDict[tuple[int, int, int], np.ndarray] = OrderedDict()
+_TILE_MEMORY_CACHE_MAX = 192
+_TILE_CACHE_LOCK = threading.Lock()
+_DEFAULT_URLOPEN = urllib.request.urlopen
+try:
+    import urllib3
+    _TILE_RETRY = urllib3.Retry(total=3, connect=3, read=2, status=2, backoff_factor=0.35,
+                                status_forcelist=(429, 500, 502, 503, 504))
+    _TILE_HTTP_POOL = urllib3.PoolManager(num_pools=4, maxsize=16, retries=_TILE_RETRY,
+                                          headers={'User-Agent': 'OliveSmart-Detector/4.0'})
+except Exception:
+    _TILE_RETRY = 1
+    _TILE_HTTP_POOL = None
 
 
 def get_health_model():
@@ -33,19 +47,19 @@ def get_drone_model():
 def get_yolo_model():
     return load_detector("satellite")
 
-def lat_lng_to_tile(lat, lng, zoom=19):
+def _tile_transform(x_min, y_min, zoom):
     n = 2.0 ** zoom
-    x = int(math.floor((lng + 180.0) / 360.0 * n))
-    lat_rad = math.radians(lat)
-    y = int(math.floor((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n))
-    return x, y
 
-def tile_to_lat_lng(x, y, zoom=19):
-    n = 2.0 ** zoom
-    lng = x / n * 360.0 - 180.0
-    lat_rad = math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / n)))
-    lat = math.degrees(lat_rad)
-    return lat, lng
+    def to_px(lat, lng):
+        tile_y = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n
+        return ((lng + 180.0) / 360.0 * n - x_min) * 256.0, (tile_y - y_min) * 256.0
+
+    def to_latlng(px, py):
+        lng = (x_min + px / 256.0) / n * 360.0 - 180.0
+        lat = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * (y_min + py / 256.0) / n))))
+        return lat, lng
+
+    return to_px, to_latlng
 
 def _is_esri_placeholder(img: np.ndarray) -> bool:
     if img is None or img.size == 0:
@@ -56,7 +70,22 @@ def _is_esri_placeholder(img: np.ndarray) -> bool:
     return chroma < 2.2 and float(np.std(img)) < 22.0
 
 
+def _cache_put_tile(key: tuple[int, int, int], img: np.ndarray):
+    with _TILE_CACHE_LOCK:
+        _TILE_MEMORY_CACHE[key] = img
+        _TILE_MEMORY_CACHE.move_to_end(key)
+        while len(_TILE_MEMORY_CACHE) > _TILE_MEMORY_CACHE_MAX:
+            _TILE_MEMORY_CACHE.popitem(last=False)
+
+
 def fetch_tile(x, y, zoom=19):
+    tile_key = (int(zoom), int(y), int(x))
+    with _TILE_CACHE_LOCK:
+        mem_cached = _TILE_MEMORY_CACHE.get(tile_key)
+        if mem_cached is not None:
+            _TILE_MEMORY_CACHE.move_to_end(tile_key)
+            return mem_cached
+
     cache_path = os.path.join(CACHE_DIR, f"{zoom}_{y}_{x}.jpg")
     img = None
     if os.path.exists(cache_path):
@@ -66,17 +95,27 @@ def fetch_tile(x, y, zoom=19):
 
     if img is None:
         url = f"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{zoom}/{y}/{x}"
-        req = urllib.request.Request(url, headers={'User-Agent': 'OliveSmart-Detector/4.0'})
         try:
-            with urllib.request.urlopen(req, timeout=6) as response:
-                arr = np.asarray(bytearray(response.read()), dtype=np.uint8)
+            raw_bytes = None
+            if _TILE_HTTP_POOL is not None and urllib.request.urlopen is _DEFAULT_URLOPEN:
+                resp = _TILE_HTTP_POOL.request("GET", url, timeout=8.0)
+                if resp.status == 200:
+                    raw_bytes = resp.data
+            else:
+                req = urllib.request.Request(url, headers={'User-Agent': 'OliveSmart-Detector/4.0'})
+                with urllib.request.urlopen(req, timeout=6) as response:
+                    raw_bytes = response.read()
+            if raw_bytes:
+                arr = np.frombuffer(raw_bytes, dtype=np.uint8)
                 decoded = cv2.imdecode(arr, cv2.IMREAD_COLOR)
                 if decoded is not None and decoded.shape[0] == 256 and decoded.shape[1] == 256:
                     img = decoded
                     tmp_path = f"{cache_path}.tmp.{threading.get_ident()}.jpg"
                     if cv2.imwrite(tmp_path, img):
                         os.replace(tmp_path, cache_path)
-        except (OSError, TimeoutError) as exc:
+        except Exception as exc:
+            if isinstance(exc, CoverageError):
+                raise
             raise CoverageError(f"Satellite tile download failed: {zoom}/{y}/{x}",
                                 {"status": "NOT_COVERED", "reason": "DOWNLOAD_FAILED",
                                  "tile": [zoom, y, x]}) from exc
@@ -85,6 +124,7 @@ def fetch_tile(x, y, zoom=19):
         if zoom >= FALLBACK_ZOOM and _is_esri_placeholder(img):
             raise CoverageError(f"Satellite imagery is unavailable at zoom {zoom}",
                                 {"status": "NOT_COVERED", "reason": "PLACEHOLDER", "tile": [zoom, y, x]})
+        _cache_put_tile(tile_key, img)
         return img
     raise CoverageError("Invalid satellite tile image",
                         {"status": "NOT_COVERED", "reason": "INVALID_TILE", "tile": [zoom, y, x]})
@@ -128,18 +168,18 @@ def _load_satellite_imagery(vertices):
                                 fallbackReason=f"Esri z19 placeholder tile {missing_tile}")
 
 
-def _load_box_imagery(bx0, by0, bx1, by1):
-    """Fetch a <=7x7 sub-block at z19 or fallback z18 (quarter parent coords)."""
+def _load_box_imagery(bx0, by0, bx1, by1, zoom=REQUESTED_ZOOM):
+    """Fetch a <=7x7 sub-block at requested zoom or fall back to z18 (quarter parent coords)."""
     try:
-        mosaic = _fetch_mosaic_box(bx0, by0, bx1, by1, REQUESTED_ZOOM)
-        return mosaic, (bx0, by0), REQUESTED_ZOOM, None
+        mosaic = _fetch_mosaic_box(bx0, by0, bx1, by1, zoom)
+        return mosaic, (bx0, by0), zoom, None
     except CoverageError as exc:
-        if exc.coverage.get("reason") != "PLACEHOLDER":
+        if zoom <= FALLBACK_ZOOM or exc.coverage.get("reason") != "PLACEHOLDER":
             raise
     z18_x0, z18_y0 = bx0 // 2, by0 // 2
     z18_x1, z18_y1 = bx1 // 2, by1 // 2
     mosaic = _fetch_mosaic_box(z18_x0, z18_y0, z18_x1, z18_y1, FALLBACK_ZOOM)
-    return mosaic, (z18_x0, z18_y0), FALLBACK_ZOOM, REQUESTED_ZOOM
+    return mosaic, (z18_x0, z18_y0), FALLBACK_ZOOM, zoom
 
 
 def _satellite_policy(metadata):
@@ -148,61 +188,189 @@ def _satellite_policy(metadata):
         conf = float(policy["conf"])
         target = float(policy["target_gsd_m"])
         iou = float(policy.get("nms_iou", 0.5))
+        z19_floor = float(policy.get("z19_conf_floor", Z19_CONF_FLOOR))
     except (TypeError, KeyError, ValueError) as exc:
         raise ModelUnavailableError("satellite: metrics.json lacks a validated inference policy") from exc
-    if not (0 < conf < 1 and 0.05 <= target <= 0.5 and 0 < iou < 1):
+    if not (0 < conf < 1 and 0.05 <= target <= 0.5 and 0 < iou < 1 and 0 < z19_floor < 1):
         raise ModelUnavailableError("satellite: invalid inference policy")
-    return conf, target, iou
+    return {
+        "conf": conf,
+        "target_gsd_m": target,
+        "nms_iou": iou,
+        "z19_conf_floor": z19_floor,
+        "multi_contrast": bool(policy.get("multi_contrast", False)),
+        "multi_scale": bool(policy.get("multi_scale", False)),
+        "spectral_gate": bool(policy.get("spectral_gate", False)),
+        "gate_min_gb": float(policy.get("gate_min_gb", 5.0)),
+        "gate_min_dark": float(policy.get("gate_min_dark", 3.5)),
+        "gate_min_exg": float(policy.get("gate_min_exg", 8.0)),
+        "gate_min_gcc": float(policy.get("gate_min_gcc", 0.340)),
+    }
 
 
-def _dedup_geo_detections(candidates, iou_threshold=0.30):
-    """Suppress cross-block seam duplicates using geographic box IoU and crown-center proximity."""
-    if len(candidates) <= 1:
+MIN_CROWN_DIM_M = 1.6
+MAX_CROWN_DIM_M = 12.0
+MAX_CROWN_ASPECT = 2.2
+Z19_CONF_FLOOR = 0.16
+
+
+def _effective_satellite_conf(conf_threshold, zoom, z19_floor=Z19_CONF_FLOOR):
+    """Apply the validated z19 floor so low z18/calibrated thresholds do not hallucinate bare soil or asphalt."""
+    return max(conf_threshold, z19_floor) if zoom >= REQUESTED_ZOOM else conf_threshold
+
+
+def _filter_satellite_boxes(boxes, gsd):
+    """Drop non-olive geometries (roofs, fields, linear walls/shadows, enclosing cluster boxes)."""
+    candidates = []
+    for b in boxes:
+        bx1, by1, bx2, by2, det_conf = (float(v) for v in b)
+        wm, hm = (bx2 - bx1) * gsd, (by2 - by1) * gsd
+        lo, hi = min(wm, hm), max(wm, hm)
+        if lo < MIN_CROWN_DIM_M or hi > MAX_CROWN_DIM_M or (hi / max(lo, 1e-6)) > MAX_CROWN_ASPECT:
+            continue
+        candidates.append((bx1, by1, bx2, by2, det_conf))
+
+    if len(candidates) <= 2:
         return candidates
-    ordered = sorted(candidates, key=lambda c: -c["det_conf"])
+
+    areas = [(c[2] - c[0]) * (c[3] - c[1]) for c in candidates]
     kept = []
-    for cand in ordered:
-        cos_lat = math.cos(math.radians(cand["lat"])) or 1e-6
-        dup = False
-        for ref in kept:
-            ix1 = max(cand["lng_min"], ref["lng_min"])
-            iy1 = max(cand["lat_min"], ref["lat_min"])
-            ix2 = min(cand["lng_max"], ref["lng_max"])
-            iy2 = min(cand["lat_max"], ref["lat_max"])
+    for idx, cand in enumerate(candidates):
+        bx1, by1, bx2, by2, _ = cand
+        parent_area = max(1e-6, areas[idx])
+        enclosed = 0
+        for other_idx, (ox1, oy1, ox2, oy2, _) in enumerate(candidates):
+            if idx == other_idx or areas[other_idx] >= 0.7 * parent_area:
+                continue
+            ix1, iy1 = max(bx1, ox1), max(by1, oy1)
+            ix2, iy2 = min(bx2, ox2), min(by2, oy2)
             if ix2 > ix1 and iy2 > iy1:
-                inter = (ix2 - ix1) * (iy2 - iy1)
-                area_c = max(1e-18, (cand["lng_max"] - cand["lng_min"]) * (cand["lat_max"] - cand["lat_min"]))
-                area_r = max(1e-18, (ref["lng_max"] - ref["lng_min"]) * (ref["lat_max"] - ref["lat_min"]))
-                if inter / max(1e-18, area_c + area_r - inter) >= iou_threshold:
-                    dup = True
-                    break
-            dx_m = (cand["lng"] - ref["lng"]) * 111320.0 * cos_lat
-            dy_m = (cand["lat"] - ref["lat"]) * 111320.0
-            dist_m = math.hypot(dx_m, dy_m)
-            min_diam_m = min(cand["diam_m"], ref["diam_m"])
-            if dist_m < max(1.4, 0.55 * min_diam_m):
-                dup = True
-                break
-        if not dup:
+                if (ix2 - ix1) * (iy2 - iy1) / max(1e-6, areas[other_idx]) >= 0.60:
+                    enclosed += 1
+                    if enclosed >= 2:
+                        break
+        if enclosed < 2:
             kept.append(cand)
     return kept
 
 
-def _detect_block_georeferenced(model, mosaic, x_min, y_min, zoom, vertices, conf_threshold, target_gsd, nms_iou):
+def _compute_crown_patch_details(mosaic, bx1, by1, bx2, by2):
+    """Return (ExG, top50_ExG, GCC, G-B, G-R, local_darkness_contrast) for a crown box."""
+    height, width = mosaic.shape[:2]
+    cx, cy = (bx1 + bx2) / 2.0, (by1 + by2) / 2.0
+    rx, ry = max(1.5, (bx2 - bx1) * 0.30), max(1.5, (by2 - by1) * 0.30)
+    patch_bgr = mosaic[
+        int(max(0, cy - ry)):int(min(height, cy + ry + 1)),
+        int(max(0, cx - rx)):int(min(width, cx + rx + 1)),
+    ].astype(np.float32)
+    if not patch_bgr.size:
+        return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    b_chan = patch_bgr[:, :, 0]
+    g_chan = patch_bgr[:, :, 1]
+    r_chan = patch_bgr[:, :, 2]
+    b_val = float(b_chan.mean())
+    g_val = float(g_chan.mean())
+    r_val = float(r_chan.mean())
+    exg = 2.0 * g_val - r_val - b_val
+    exg_flat = (2.0 * g_chan - r_chan - b_chan).reshape(-1)
+    top50_thr = float(np.percentile(exg_flat, 50))
+    top50_exg = float(exg_flat[exg_flat >= top50_thr].mean())
+    gcc = g_val / max(1.0, r_val + g_val + b_val)
+    g_minus_b = g_val - b_val
+    g_minus_r = g_val - r_val
+
+    ox1 = int(max(0, bx1 - (bx2 - bx1) * 0.5))
+    oy1 = int(max(0, by1 - (by2 - by1) * 0.5))
+    ox2 = int(min(width, bx2 + (bx2 - bx1) * 0.5))
+    oy2 = int(min(height, by2 + (by2 - by1) * 0.5))
+    outer = mosaic[oy1:oy2, ox1:ox2]
+    dark_diff = float(outer.mean()) - float(patch_bgr.mean()) if outer.size else 0.0
+    return exg, top50_exg, gcc, g_minus_b, g_minus_r, dark_diff
+
+
+def _compute_crown_patch_metrics(mosaic, bx1, by1, bx2, by2):
+    """Return (ExG, GCC, G-B, local_darkness_contrast) for a crown bounding box."""
+    exg, _, gcc, g_minus_b, _, dark_diff = _compute_crown_patch_details(mosaic, bx1, by1, bx2, by2)
+    return exg, gcc, g_minus_b, dark_diff
+
+
+def _is_bare_nonvegetated_surface(mosaic, box):
+    """Reject achromatic tarmac/roofs and low-conf bare red-earth planting pits."""
+    exg, top50_exg, _, g_minus_b, g_minus_r, _ = _compute_crown_patch_details(
+        mosaic, box[0], box[1], box[2], box[3]
+    )
+    if abs(g_minus_r) <= 2.5 and abs(g_minus_b) <= 3.5 and top50_exg < 6.0:
+        return True
+    if box[4] < 0.28 and g_minus_r < -3.0 and top50_exg < 16.5 and exg < 14.5:
+        return True
+    return False
+
+
+def _passes_chlorophyll_dark_gate(mosaic, box, policy):
+    """Reject neutral tarmac, cars, bare dirt pits, and bright roofs while preserving faint/shaded olive crowns."""
+    exg, top50_exg, gcc, g_minus_b, g_minus_r, dark_diff = _compute_crown_patch_details(
+        mosaic, box[0], box[1], box[2], box[3]
+    )
+    if _is_bare_nonvegetated_surface(mosaic, box):
+        return False
+    if g_minus_r < -6.0 and top50_exg < 17.0:
+        return False
+    return (
+        g_minus_b >= policy["gate_min_gb"]
+        and dark_diff >= policy["gate_min_dark"]
+        and exg >= policy["gate_min_exg"]
+        and gcc >= policy["gate_min_gcc"]
+    )
+
+
+def _max_iou(box, existing):
+    if not existing:
+        return 0.0
+    ax1, ay1, ax2, ay2 = box[:4]
+    a_area = max(1e-6, (ax2 - ax1) * (ay2 - ay1))
+    best = 0.0
+    for ob in existing:
+        ix1, iy1 = max(ax1, ob[0]), max(ay1, ob[1])
+        ix2, iy2 = min(ax2, ob[2]), min(ay2, ob[3])
+        if ix2 > ix1 and iy2 > iy1:
+            inter = (ix2 - ix1) * (iy2 - iy1)
+            union = a_area + max(1e-6, (ob[2] - ob[0]) * (ob[3] - ob[1])) - inter
+            best = max(best, inter / max(1e-6, union))
+    return best
+
+
+def _boxes_inside_poly(raw_boxes, poly_loc):
+    out = []
+    for b in raw_boxes:
+        vals = [float(b[0]), float(b[1]), float(b[2]), float(b[3]), float(b[4])]
+        cx, cy = (vals[0] + vals[2]) / 2.0, (vals[1] + vals[3]) / 2.0
+        if cv2.pointPolygonTest(poly_loc, (cx, cy), False) >= 0:
+            out.append(vals)
+    return out
+
+
+def _append_gated_extras(collected, candidates, roi, policy):
+    for cand in candidates:
+        if _max_iou(cand, collected) < 0.35 and (
+            not policy["spectral_gate"]
+            or (not _is_bare_nonvegetated_surface(roi, cand) and _passes_chlorophyll_dark_gate(roi, cand, policy))
+        ):
+            collected.append(cand)
+
+
+def _detect_block_georeferenced(
+    model, mosaic, x_min, y_min, zoom, vertices, policy,
+    allow_multi_contrast=True, allow_multi_scale=True, max_upsample=None,
+):
     """Detect olive crowns in one fetched tile mosaic and project strictly inside vertices."""
-    n = 2.0 ** zoom
     centroid_lat = sum(v["lat"] for v in vertices) / len(vertices)
     gsd = web_mercator_gsd(centroid_lat, zoom)
-    factor = int(min(6, max(1, round(gsd / target_gsd))))
-
-    def to_px(lat, lng):
-        tile_y = (1.0 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2.0 * n
-        return ((lng + 180.0) / 360.0 * n - x_min) * 256.0, (tile_y - y_min) * 256.0
-
-    def to_latlng(px, py):
-        lng = (x_min + px / 256.0) / n * 360.0 - 180.0
-        lat = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * (y_min + py / 256.0) / n))))
-        return lat, lng
+    factor = upsample_factor(gsd, policy["target_gsd_m"])
+    if max_upsample is not None:
+        factor = min(factor, int(max_upsample))
+    eff_conf = _effective_satellite_conf(policy["conf"], zoom, policy["z19_conf_floor"])
+    nms_iou = policy["nms_iou"]
+    to_px, to_latlng = _tile_transform(x_min, y_min, zoom)
 
     poly = np.array([to_px(v["lat"], v["lng"]) for v in vertices], dtype=np.float32)
     height, width = mosaic.shape[:2]
@@ -212,129 +380,234 @@ def _detect_block_georeferenced(model, mosaic, x_min, y_min, zoom, vertices, con
     x2 = min(width, int(math.ceil(poly[:, 0].max())) + pad)
     y2 = min(height, int(math.ceil(poly[:, 1].max())) + pad)
     if x2 - x1 < 4 or y2 - y1 < 4:
-        return [], gsd, factor
+        return [], gsd, factor, eff_conf
 
-    boxes = detect_crowns(
-        model,
-        mosaic[y1:y2, x1:x2],
-        gsd,
-        conf=conf_threshold,
-        upsample=factor,
-        iou=nms_iou,
-        polygon=poly - np.array([x1, y1], dtype=np.float32),
+    roi = mosaic[y1:y2, x1:x2]
+    poly_loc = poly - np.array([x1, y1], dtype=np.float32)
+    raw_in = _boxes_inside_poly(
+        detect_crowns(model, roi, gsd, conf=eff_conf, upsample=factor, iou=nms_iou, polygon=poly_loc),
+        poly_loc,
     )
-    boxes[:, [0, 2]] += x1
-    boxes[:, [1, 3]] += y1
-    inside = [
-        b for b in boxes
-        if cv2.pointPolygonTest(poly, (float((b[0] + b[2]) / 2), float((b[1] + b[3]) / 2)), False) >= 0
-    ]
-    if not inside:
-        return [], gsd, factor
+
+    high_conf_cut = max(0.14, eff_conf + 0.06)
+    if policy["spectral_gate"]:
+        collected = [
+            b for b in raw_in
+            if not _is_bare_nonvegetated_surface(roi, b)
+            and (b[4] >= high_conf_cut or _passes_chlorophyll_dark_gate(roi, b, policy))
+        ]
+    else:
+        collected = list(raw_in)
+
+    extra_conf = max(eff_conf, 0.08)
+    if allow_multi_contrast and policy["multi_contrast"]:
+        roi_clahe = enhance_contrast_clahe(roi, clip_limit=1.5, grid_size=8)
+        cl_in = _boxes_inside_poly(
+            detect_crowns(model, roi_clahe, gsd, conf=extra_conf, upsample=factor, iou=nms_iou, polygon=poly_loc),
+            poly_loc,
+        )
+        _append_gated_extras(collected, cl_in, roi, policy)
+
+    if allow_multi_scale and policy["multi_scale"] and factor >= 3 and max(roi.shape[:2]) <= 1850:
+        lo_in = _boxes_inside_poly(
+            detect_crowns(model, roi, gsd, conf=extra_conf, upsample=max(2, factor - 1), iou=nms_iou, polygon=poly_loc),
+            poly_loc,
+        )
+        _append_gated_extras(collected, lo_in, roi, policy)
+
+    merged = _nms(np.asarray(collected, dtype=np.float32), min(0.48, nms_iou)).tolist() if collected else []
+    filtered = _filter_satellite_boxes(merged, gsd)
+    if not filtered:
+        return [], gsd, factor, eff_conf
 
     items = []
-    for b in inside:
-        bx1, by1, bx2, by2, det_conf = (float(v) for v in b)
-        cx, cy = (bx1 + bx2) / 2, (by1 + by2) / 2
-        rx, ry = max(1.0, (bx2 - bx1) / 4), max(1.0, (by2 - by1) / 4)
-        patch_bgr = mosaic[int(max(0, cy - ry)):int(min(height, cy + ry + 1)), int(max(0, cx - rx)):int(min(width, cx + rx + 1))]
-        if patch_bgr.size:
-            p = patch_bgr.astype(np.float32)
-            exg_val = float((2.0 * p[:, :, 1] - p[:, :, 2] - p[:, :, 0]).mean())
-        else:
-            exg_val = 0.0
+    for bx1, by1, bx2, by2, det_conf in filtered:
+        gx1, gy1, gx2, gy2 = bx1 + x1, by1 + y1, bx2 + x1, by2 + y1
+        cx, cy = (gx1 + gx2) / 2.0, (gy1 + gy2) / 2.0
         lat, lng = to_latlng(cx, cy)
-        lat_a, lng_a = to_latlng(bx1, by1)
-        lat_b, lng_b = to_latlng(bx2, by2)
-        crown_px = ((bx2 - bx1) + (by2 - by1)) / 2
-        diam = round(crown_px * gsd, 1)
+        lat_a, lng_a = to_latlng(gx1, gy1)
+        lat_b, lng_b = to_latlng(gx2, gy2)
+        crown_px = ((gx2 - gx1) + (gy2 - gy1)) / 2.0
+        exg, top50_exg, _, _, _, _ = _compute_crown_patch_details(mosaic, gx1, gy1, gx2, gy2)
         items.append({
             "lat": lat, "lng": lng,
             "lat_min": min(lat_a, lat_b), "lat_max": max(lat_a, lat_b),
             "lng_min": min(lng_a, lng_b), "lng_max": max(lng_a, lng_b),
             "cx": cx, "cy": cy,
             "crown_px": crown_px,
-            "diam_m": diam,
-            "width_m": round((bx2 - bx1) * gsd, 1),
-            "height_m": round((by2 - by1) * gsd, 1),
+            "diam_m": round(crown_px * gsd, 1),
+            "width_m": round((gx2 - gx1) * gsd, 1),
+            "height_m": round((gy2 - gy1) * gsd, 1),
             "det_conf": det_conf,
-            "exg": exg_val,
+            "exg": exg,
+            "health_score": 0.5 * exg + 0.5 * top50_exg,
         })
-    return items, gsd, factor
+    return items, gsd, factor, eff_conf
+
+
+def _dedup_geo_items(items, min_center_dist_m=1.2, iou_thr=0.45):
+    """Merge duplicate detections across overlapping parcel subdivision blocks."""
+    if len(items) <= 1:
+        return items
+    ordered = sorted(items, key=lambda c: (-c["det_conf"], -c["crown_px"]))
+    kept = []
+    for cand in ordered:
+        cos_lat = max(0.2, math.cos(math.radians(cand["lat"])))
+        duplicate = False
+        for prev in kept:
+            dlat_m = (cand["lat"] - prev["lat"]) * 111320.0
+            dlng_m = (cand["lng"] - prev["lng"]) * 111320.0 * cos_lat
+            if math.hypot(dlat_m, dlng_m) < min_center_dist_m:
+                duplicate = True
+                break
+            ila = max(cand["lat_min"], prev["lat_min"])
+            ilb = min(cand["lat_max"], prev["lat_max"])
+            ilo = max(cand["lng_min"], prev["lng_min"])
+            ilp = min(cand["lng_max"], prev["lng_max"])
+            if ilb > ila and ilp > ilo:
+                inter = (ilb - ila) * (ilp - ilo)
+                area_c = max(1e-12, (cand["lat_max"] - cand["lat_min"]) * (cand["lng_max"] - cand["lng_min"]))
+                area_p = max(1e-12, (prev["lat_max"] - prev["lat_min"]) * (prev["lng_max"] - prev["lng_min"]))
+                if inter / max(1e-12, area_c + area_p - inter) >= iou_thr:
+                    duplicate = True
+                    break
+        if not duplicate:
+            kept.append(cand)
+    return kept
+
+
+def _compute_spatial_health_references(items):
+    """Compute per-tree ExG baselines, blending 120m local neighborhood medians on wide estates."""
+    if not items:
+        return [], [], 0.0, 3.5
+    vals = np.asarray([it.get("health_score", it["exg"]) for it in items], dtype=np.float32)
+    global_med = float(np.median(vals))
+    spread = max(3.5, float(np.std(vals)))
+    if len(items) < 120:
+        return vals.tolist(), [global_med] * len(items), global_med, spread
+
+    lats = np.asarray([it["lat"] for it in items], dtype=np.float64)
+    lngs = np.asarray([it["lng"] for it in items], dtype=np.float64)
+    cos_lat = max(0.2, math.cos(math.radians(float(lats.mean()))))
+    span_m = math.hypot(
+        float(lats.max() - lats.min()) * 111320.0,
+        float(lngs.max() - lngs.min()) * 111320.0 * cos_lat,
+    )
+    if span_m < 250.0:
+        return vals.tolist(), [global_med] * len(items), global_med, spread
+
+    dlat = (lats[:, None] - lats[None, :]) * 111320.0
+    dlng = (lngs[:, None] - lngs[None, :]) * 111320.0 * cos_lat
+    dists = np.hypot(dlat, dlng)
+    refs = []
+    for idx in range(len(items)):
+        neighbors = vals[dists[idx] <= 120.0]
+        if neighbors.size >= 20:
+            refs.append(0.35 * global_med + 0.65 * float(np.median(neighbors)))
+        else:
+            refs.append(global_med)
+    return vals.tolist(), refs, global_med, spread
+
+
+def _build_satellite_tree_record(idx, item, eff_conf, median_exg, spread_exg, model_version, health_metric=None):
+    """Build API response entry for a single detected satellite crown with uncertainty flags."""
+    det_conf = item["det_conf"]
+    crown_px = item["crown_px"]
+    diam = item["diam_m"]
+    metric = item.get("health_score", item["exg"]) if health_metric is None else health_metric
+    z_score = (metric - median_exg) / spread_exg
+    health = "SAIN" if z_score >= -0.5 else ("STRESS" if z_score >= -1.5 else "SUSPECT")
+    if det_conf < eff_conf + 0.12:
+        uncertainty = ("ARBRE_INCERTAIN",
+                       f"Score détecteur {det_conf:.2f} proche du seuil effectif {eff_conf:.2f} : vérifier sur place.")
+    elif crown_px < 8:
+        uncertainty = ("SANTE_INCERTAINE",
+                       f"Couronne de {crown_px:.0f} px seulement : le proxy couleur satellite est peu fiable.")
+    else:
+        uncertainty = ("NONE", "")
+    return {
+        "id": idx,
+        "lat": round(item["lat"], 7), "lng": round(item["lng"], 7),
+        "lat_min": round(item["lat_min"], 7), "lat_max": round(item["lat_max"], 7),
+        "lng_min": round(item["lng_min"], 7), "lng_max": round(item["lng_max"], 7),
+        "box": [round(item["lat_min"], 7), round(item["lng_min"], 7),
+                round(item["lat_max"], 7), round(item["lng_max"], 7)],
+        "center": {"lat": round(item["lat"], 7), "lng": round(item["lng"], 7),
+                   "px_x": round(item["cx"], 2), "px_y": round(item["cy"], 2)},
+        "widthMeters": item["width_m"], "heightMeters": item["height_m"],
+        "diam": diam, "crownDiameterMeters": diam,
+        "crownAreaM2": round(math.pi * (diam / 2.0) ** 2, 1),
+        "health": health, "healthStatus": health, "healthBasis": "PROXY_EXG_RELATIVE_TO_PARCEL",
+        "healthIndex": round(z_score, 2), "healthWarning": HEALTH_WARNING, "healthConfidence": None,
+        "conf": round(det_conf, 3), "confidence": round(det_conf, 3), "treeConfidence": round(det_conf, 3),
+        "isUncertain": uncertainty[0] != "NONE", "uncertaintyType": uncertainty[0],
+        "uncertaintyReason": uncertainty[1],
+        "ageCategory": "JEUNE" if diam < 3.8 else ("ADULTE" if diam <= 7.2 else "CENTENAIRE"),
+        "ageBasis": "CROWN_DIAMETER_PROXY",
+        "detectionEngine": f"satellite detector {model_version}",
+    }
 
 
 def analyze_satellite_polygon(vertices):
-    """Detect olive crowns inside a polygon on Esri imagery, auto-subdividing large parcels."""
-    blocks, plan_cov = plan_parcel_coverage(vertices, REQUESTED_ZOOM)
+    """Detect olive crowns inside any traced polygon via single-block, multi-block z19, or z18 auto-tiling."""
+    blocks, plan_cov = plan_parcel_coverage(vertices, REQUESTED_ZOOM, overlap=1)
     model = get_yolo_model()
     metadata = model_metadata("satellite")
-    conf_threshold, target_gsd, nms_iou = _satellite_policy(metadata)
+    policy = _satellite_policy(metadata)
 
     if not plan_cov.get("subdivided"):
         mosaic, (x_min, y_min), coverage = _load_satellite_imagery(vertices)
         zoom = coverage["zoom"]
-        items, gsd, factor = _detect_block_georeferenced(
-            model, mosaic, x_min, y_min, zoom, vertices, conf_threshold, target_gsd, nms_iou
+        items, gsd, factor, eff_conf = _detect_block_georeferenced(
+            model, mosaic, x_min, y_min, zoom, vertices, policy, allow_multi_scale=True
         )
         items.sort(key=lambda c: (c["cy"], c["cx"]))
     else:
-        bx0, by0, bx1, by1 = blocks[0]
-        mosaic, (ox, oy), blk_zoom, fallback_from = _load_box_imagery(bx0, by0, bx1, by1)
-        items, gsd, factor = _detect_block_georeferenced(
-            model, mosaic, ox, oy, blk_zoom, vertices, conf_threshold, target_gsd, nms_iou
-        )
+        block_zoom = int(plan_cov.get("zoom", REQUESTED_ZOOM))
+        centroid_lat = sum(v["lat"] for v in vertices) / len(vertices)
+        gsd = web_mercator_gsd(centroid_lat, block_zoom)
+        factor = upsample_factor(gsd, policy["target_gsd_m"])
+        eff_conf = _effective_satellite_conf(policy["conf"], block_zoom, policy["z19_conf_floor"])
+        fallback_from = plan_cov.get("fallbackFromZoom")
+        used_zoom = block_zoom
+        all_items = []
+        blocks_processed = 0
+        # OpenVINO runtime enables multi-contrast & coarse multi-scale passes on subdivided estates without gateway timeouts.
+        is_openvino = getattr(model, "_olivesmart_runtime", None) == "openvino"
+        subdiv_mc = is_openvino and len(blocks) <= 6
+        subdiv_ms = is_openvino and len(blocks) <= 2
+        block_max_up = 3 if len(blocks) >= 3 else None
+
+        for bx0, by0, bx1, by1 in blocks:
+            mosaic, (ox, oy), blk_zoom, blk_fb = _load_box_imagery(bx0, by0, bx1, by1, zoom=block_zoom)
+            blk_items, gsd, factor, eff_conf = _detect_block_georeferenced(
+                model, mosaic, ox, oy, blk_zoom, vertices, policy,
+                allow_multi_contrast=subdiv_mc, allow_multi_scale=subdiv_ms, max_upsample=block_max_up,
+            )
+            all_items.extend(blk_items)
+            used_zoom = blk_zoom
+            if blk_fb and not fallback_from:
+                fallback_from = blk_fb
+            blocks_processed += 1
+
+        items = _dedup_geo_items(all_items)
         items.sort(key=lambda c: (-c["lat"], c["lng"]))
         coverage = dict(
             plan_cov,
-            zoom=blk_zoom,
+            zoom=used_zoom,
             requestedZoom=REQUESTED_ZOOM,
             fallbackFromZoom=fallback_from,
-            blocksProcessed=plan_cov.get("blocksTotal", 1),
+            blocksProcessed=blocks_processed,
         )
 
     coverage.update(status="COMPLETE", metersPerPixel=round(gsd, 4), upsampleFactor=factor,
+                    effectiveConfidence=round(eff_conf, 3),
                     imagery="Esri World Imagery", detectorInputGsdMeters=round(gsd / factor, 4))
 
-    crown_exg = [it["exg"] for it in items]
-    median = float(np.median(crown_exg)) if crown_exg else 0.0
-    spread = max(3.5, float(np.std(crown_exg))) if crown_exg else 3.5
-
-    trees = []
-    for idx, it in enumerate(items, start=1):
-        det_conf = it["det_conf"]
-        crown_px = it["crown_px"]
-        diam = it["diam_m"]
-        z_score = (it["exg"] - median) / spread
-        health = "SAIN" if z_score >= -0.5 else ("STRESS" if z_score >= -1.5 else "SUSPECT")
-        if det_conf < conf_threshold + 0.1:
-            uncertainty = ("ARBRE_INCERTAIN",
-                           f"Score détecteur {det_conf:.2f} proche du seuil validé {conf_threshold:.2f} : vérifier sur place.")
-        elif crown_px < 8:
-            uncertainty = ("SANTE_INCERTAINE",
-                           f"Couronne de {crown_px:.0f} px seulement : le proxy couleur satellite est peu fiable.")
-        else:
-            uncertainty = ("NONE", "")
-        trees.append({
-            "id": idx,
-            "lat": round(it["lat"], 7), "lng": round(it["lng"], 7),
-            "lat_min": round(it["lat_min"], 7), "lat_max": round(it["lat_max"], 7),
-            "lng_min": round(it["lng_min"], 7), "lng_max": round(it["lng_max"], 7),
-            "box": [round(it["lat_min"], 7), round(it["lng_min"], 7),
-                    round(it["lat_max"], 7), round(it["lng_max"], 7)],
-            "center": {"lat": round(it["lat"], 7), "lng": round(it["lng"], 7),
-                       "px_x": round(it["cx"], 2), "px_y": round(it["cy"], 2)},
-            "widthMeters": it["width_m"], "heightMeters": it["height_m"],
-            "diam": diam, "crownDiameterMeters": diam,
-            "crownAreaM2": round(math.pi * (diam / 2.0) ** 2, 1),
-            "health": health, "healthStatus": health, "healthBasis": "PROXY_EXG_RELATIVE_TO_PARCEL",
-            "healthIndex": round(z_score, 2), "healthWarning": HEALTH_WARNING, "healthConfidence": None,
-            "conf": round(det_conf, 3), "confidence": round(det_conf, 3), "treeConfidence": round(det_conf, 3),
-            "isUncertain": uncertainty[0] != "NONE", "uncertaintyType": uncertainty[0],
-            "uncertaintyReason": uncertainty[1],
-            "ageCategory": "JEUNE" if diam < 3.8 else ("ADULTE" if diam <= 7.2 else "CENTENAIRE"),
-            "ageBasis": "CROWN_DIAMETER_PROXY",
-            "detectionEngine": f"satellite detector {metadata.get('version', 'unversioned')}",
-        })
+    vals, refs, median, spread = _compute_spatial_health_references(items)
+    version = metadata.get("version", "unversioned")
+    trees = [_build_satellite_tree_record(idx, it, eff_conf, ref, spread, version, health_metric=val)
+             for idx, (it, val, ref) in enumerate(zip(items, vals, refs), start=1)]
     return {"trees": trees, "coverage": coverage}
 
 

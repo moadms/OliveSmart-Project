@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -40,10 +41,13 @@ def _file_version(path):
 
 
 @lru_cache(maxsize=8)
-def _verified_export(weights_version, metrics_version):
+def _cached_weights_sha256(weights_version):
     with weights_version[0].open("rb") as handle:
-        digest = hashlib.file_digest(handle, "sha256").hexdigest()
-    return digest, json.loads(metrics_version[0].read_text(encoding="utf-8"))
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def _verified_export(weights_version, metrics_version):
+    return _cached_weights_sha256(weights_version), json.loads(metrics_version[0].read_text(encoding="utf-8"))
 
 
 def _metadata(domain, entry):
@@ -65,15 +69,62 @@ def model_metadata(domain):
     return _metadata(domain, model_config(domain))[1]
 
 
+def _resolve_runtime_target(domain, entry, metrics):
+    """Verify and select optional accelerated runtime artifacts (OpenVINO) paired with best.pt."""
+    runtime = metrics.get("runtime")
+    if not isinstance(runtime, dict):
+        return entry["weights"], None, None, None
+    fmt = runtime.get("format")
+    rel_path = runtime.get("path")
+    hashes = runtime.get("artifacts_sha256")
+    if fmt != "openvino" or not isinstance(rel_path, str) or not rel_path.strip() or not isinstance(hashes, dict) or not hashes:
+        raise ModelUnavailableError(f"{domain}: invalid accelerated runtime declaration")
+    if runtime.get("source_weights_sha256") != metrics.get("weights_sha256"):
+        raise ModelUnavailableError(f"{domain}: runtime does not match evaluated PyTorch checkpoint")
+    base = entry["weights"].parent.resolve()
+    candidate = Path(rel_path)
+    resolved = (candidate if candidate.is_absolute() else base / candidate).resolve()
+    if not resolved.is_relative_to(base):
+        raise ModelUnavailableError(f"{domain}: invalid runtime directory")
+    if not resolved.is_dir():
+        if runtime.get("optional", True):
+            return entry["weights"], None, None, None
+        raise ModelUnavailableError(f"{domain}: missing runtime directory")
+    artifact_versions = []
+    for fname, expected_digest in sorted(hashes.items()):
+        fpath = (resolved / fname).resolve()
+        if not fpath.is_relative_to(resolved) or not fpath.is_file():
+            raise ModelUnavailableError(f"{domain}: missing runtime artifact {fname}")
+        fver = _file_version(fpath)
+        if _cached_weights_sha256(fver) != expected_digest:
+            raise ModelUnavailableError(f"{domain}: runtime artifact {fname} hash mismatch")
+        artifact_versions.append(fver)
+    if importlib.util.find_spec("openvino") is None:
+        if runtime.get("optional", True):
+            return entry["weights"], None, None, None
+        raise ModelUnavailableError(f"{domain}: openvino runtime package not installed")
+    try:
+        batch = int(runtime.get("batch", 1))
+    except (TypeError, ValueError) as exc:
+        raise ModelUnavailableError(f"{domain}: invalid runtime batch") from exc
+    return resolved, tuple(artifact_versions), fmt, max(1, batch)
+
+
 def load_detector(domain):
     entry = model_config(domain)
-    weights_version, _ = _metadata(domain, entry)
-    key = (weights_version, entry.get("architecture"))
+    weights_version, metrics = _metadata(domain, entry)
+    runtime_path, runtime_version, runtime_fmt, runtime_batch = _resolve_runtime_target(domain, entry, metrics)
+    key = (weights_version, runtime_version, entry.get("architecture"))
     previous_key, previous_model = _MODELS.get(domain, (None, None))
     if previous_key != key:
         from ultralytics import YOLO, RTDETR
-        factory = RTDETR if entry.get("architecture") == "rtdetr-l" else YOLO
-        model = factory(str(entry["weights"]))
+        if runtime_fmt:
+            model = YOLO(str(runtime_path), task="detect")
+            model._olivesmart_batch = runtime_batch
+            model._olivesmart_runtime = runtime_fmt
+        else:
+            factory = RTDETR if entry.get("architecture") == "rtdetr-l" else YOLO
+            model = factory(str(entry["weights"]))
         names = model.names
         classes = list(names.values()) if isinstance(names, dict) else list(names)
         expected_classes = entry["classes"]
@@ -84,7 +135,7 @@ def load_detector(domain):
             raise ModelUnavailableError(f"{domain}: invalid checkpoint class mapping")
         if model.task != "detect" or classes != checkpoint_classes:
             raise ModelUnavailableError(f"{domain}: checkpoint is not a monoclass olive detector")
-        if checkpoint_classes != expected_classes:
+        if checkpoint_classes != expected_classes and hasattr(getattr(model, "model", None), "names"):
             model.model.names = dict(enumerate(expected_classes))
         _MODELS[domain] = (key, model)
         return model

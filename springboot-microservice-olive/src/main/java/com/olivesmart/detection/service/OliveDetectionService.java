@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class OliveDetectionService {
@@ -134,26 +135,33 @@ public class OliveDetectionService {
     }
 
     public Map<String, Object> transportStatus() {
+        boolean useGrpc = grpcClient != null && grpcEnabled;
+        CompletableFuture<Map<String, Object>> grpcFuture = useGrpc
+                ? CompletableFuture.supplyAsync(grpcClient::probeHealth)
+                : CompletableFuture.completedFuture(Map.of("enabled", false, "connected", false));
+        CompletableFuture<Map<String, Object>> mqFuture = messagingService != null
+                ? CompletableFuture.supplyAsync(messagingService::probeHealth)
+                : CompletableFuture.completedFuture(Map.of("enabled", false, "connected", false));
+        CompletableFuture<Map<String, Object>> httpFuture = CompletableFuture.supplyAsync(() -> {
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("url", aiServiceUrl);
+            try {
+                JsonNode health = requestAi(webClient.get().uri("/health").retrieve().bodyToMono(JsonNode.class),
+                        Duration.ofSeconds(2));
+                info.put("connected", true);
+                info.put("health", health);
+            } catch (Exception ex) {
+                info.put("connected", false);
+                info.put("error", ex.getMessage());
+            }
+            return info;
+        });
+
         Map<String, Object> status = new LinkedHashMap<>();
-        status.put("preferredParcelTransport", (grpcClient != null && grpcEnabled) ? "gRPC" : "HTTP_REST");
-        status.put("grpc", (grpcClient != null && grpcEnabled)
-                ? grpcClient.probeHealth()
-                : Map.of("enabled", false, "connected", false));
-        status.put("rabbitmq", messagingService != null
-                ? messagingService.probeHealth()
-                : Map.of("enabled", false, "connected", false));
-        Map<String, Object> httpInfo = new LinkedHashMap<>();
-        httpInfo.put("url", aiServiceUrl);
-        try {
-            JsonNode health = requestAi(webClient.get().uri("/health").retrieve().bodyToMono(JsonNode.class),
-                    Duration.ofSeconds(3));
-            httpInfo.put("connected", true);
-            httpInfo.put("health", health);
-        } catch (Exception ex) {
-            httpInfo.put("connected", false);
-            httpInfo.put("error", ex.getMessage());
-        }
-        status.put("http", httpInfo);
+        status.put("preferredParcelTransport", useGrpc ? "gRPC" : "HTTP_REST");
+        status.put("grpc", grpcFuture.join());
+        status.put("rabbitmq", mqFuture.join());
+        status.put("http", httpFuture.join());
         return status;
     }
 
