@@ -18,88 +18,79 @@
 [![License](https://img.shields.io/badge/License-MIT_%2F_AGPL--3.0_(Ultralytics)-blue?style=for-the-badge)](frontend-react/package.json)
 
 <p>
-  <a href="#-live-demo--ui-walkthrough">Live Demo</a> •
-  <a href="#-software-architecture">Architecture</a> •
-  <a href="#-key-capabilities">Capabilities</a> •
-  <a href="#-getting-started">Getting Started</a> •
-  <a href="#-api-grpc--amqp-contracts">API Reference</a> •
-  <a href="#-cicd--automated-tests">CI/CD & Tests</a> •
-  <a href="#-benchmarks--limitations">Benchmarks</a>
+  <a href="#live-demo">Live Demo</a> |
+  <a href="#software-architecture">Architecture</a> |
+  <a href="#key-capabilities">Capabilities</a> |
+  <a href="#getting-started">Getting Started</a> |
+  <a href="#api-grpc--amqp-contracts">API Reference</a> |
+  <a href="#cicd--automated-tests">CI/CD & Tests</a> |
+  <a href="#benchmarks--limitations">Benchmarks</a>
 </p>
 
 </div>
 
 ---
 
-## 📋 Table of Contents
+## Table of Contents
 
-- [Overview](#-overview)
-- [Key Capabilities](#-key-capabilities)
-- [Live Demo & UI Walkthrough](#-live-demo--ui-walkthrough)
-- [Software Architecture](#-software-architecture)
-- [Technology Stack](#-technology-stack)
-- [Getting Started](#-getting-started)
-- [API, gRPC & AMQP Contracts](#-api-grpc--amqp-contracts)
-- [CI/CD & Automated Tests](#-cicd--automated-tests)
-- [Benchmarks & Limitations](#-benchmarks--limitations)
-- [Repository Structure](#-repository-structure)
-- [Team & License](#-team--license)
-
----
-
-## 🌱 Overview
-
-**OliveSmart** is a containerized, multi-protocol GeoAI microservices platform engineered for automated olive tree (*Olea europaea* L.) counting, relative canopy vigor screening, and UAV video deduplication across **Esri satellite tiles**, **high-resolution drone orthophotos**, and **moving aerial video feeds**.
-
-Instead of bundling computer-vision inference into a monolithic Python script, OliveSmart decouples user presentation, DTO validation, binary streaming contracts, synchronous inference, and asynchronous batch queuing across **five isolated Docker containers** on `olivesmart-net`, backed by **SHA-256 weight verification**, explicit **uncertainty governance**, and a **134-test Jenkins CI/CD pipeline**.
-
-### Why OliveSmart?
-- **Multi-Scale Sensor Routing:** Handles `6-vertex+` GPS polygons over Zoom-19 / Zoom-18 Esri tiles (`256×256 px`, up to `28×28` auto-subdivision) as well as large `5472×3648 px` RTK UAV orthophotos (`1440×1440` tiling with `25%` overlap) and low-latency video frames (`416 px`).
-- **Dual-Transport Communication:** Routes synchronous requests via **HTTP/2 Protobuf gRPC** (`:50051`, `32 MiB` frames) with automatic **Reactor Netty REST fallback** (`:8000`) and offloads heavy batches through **RabbitMQ 3.13** (`prefetch_count=1` + dead-letter queue `dlq.errors`).
-- **Reproducible CPU Execution:** Accelerates satellite `YOLO11s` inference with **OpenVINO FP32** on standard CPUs (`requirements.txt`, `Dockerfile.ai`) with async startup warmup and thread pinning.
-- **Scientific Honesty & Safety Locks:** Keeps uncertified neural leaf-pathology classifiers disabled (`get_health_model()=None`), reports calibrated **Gray-World ExG/GCC** proxies instead of disease claims, and tags low-confidence detections with explicit `ARBRE_INCERTAIN` / `SANTE_INCERTAINE` flags.
+- [Overview](#overview)
+- [Key Capabilities](#key-capabilities)
+- [Live Demo](#live-demo)
+- [Software Architecture](#software-architecture)
+- [Technology Stack](#technology-stack)
+- [Getting Started](#getting-started)
+- [API, gRPC & AMQP Contracts](#api-grpc--amqp-contracts)
+- [CI/CD & Automated Tests](#cicd--automated-tests)
+- [Benchmarks & Limitations](#benchmarks--limitations)
+- [Repository Structure](#repository-structure)
+- [Team & License](#team--license)
 
 ---
 
-## ⚡ Key Capabilities
+## Overview
 
-| Workflow | Engine & Pipeline | Key Technical Details |
+**OliveSmart** is a containerized, multi-protocol GeoAI microservices platform for automated olive tree (*Olea europaea* L.) counting, canopy vigor screening, and UAV video deduplication across **Esri satellite tiles**, **high-resolution drone orthophotos**, and **moving aerial video feeds**.
+
+The platform decouples the web client, gateway validation, binary streaming contracts, synchronous inference, and asynchronous batch execution across **five isolated Docker containers** on `olivesmart-net`, backed by **SHA-256 weight verification**, explicit **uncertainty flags**, and a **134-test Jenkins CI/CD pipeline**.
+
+Main design goals:
+- **Multi-Scale Sensor Routing:** Supports multi-vertex GPS polygons over Zoom-19 / Zoom-18 Esri tiles (`256×256 px`, auto-subdivision up to `28×28` tiles), high-resolution `5472×3648 px` RTK UAV orthophotos (`1440×1440` tiling with `25%` overlap), and low-latency video frames (`416 px`).
+- **Dual-Transport Communication:** Uses **HTTP/2 Protobuf gRPC** (`:50051`, `32 MiB` frames) with automatic **Reactor Netty REST fallback** (`:8000`) for synchronous calls, and **RabbitMQ 3.13** (`prefetch_count=1` + dead-letter queue `dlq.errors`) for asynchronous batch jobs.
+- **CPU Inference Optimization:** Runs satellite `YOLO11s` weights with **OpenVINO FP32** on standard CPUs (`requirements.txt`, `Dockerfile.ai`) alongside async startup warmup and thread pinning.
+- **Diagnostic Safety & Uncertainty Governance:** Uncertified neural leaf-pathology weights remain disabled (`get_health_model()=None`). Canopy vigor is reported as calibrated **Gray-World ExG/GCC** proxies with `ARBRE_INCERTAIN` / `SANTE_INCERTAINE` flags rather than unverified disease claims.
+
+---
+
+## Key Capabilities
+
+| Workflow | Engine & Pipeline | Technical Details |
 | :--- | :--- | :--- |
-| **🛰️ Satellite Cadastral Inventory** | `sat-v2-multisource` (`YOLO11s` + **OpenVINO FP32**) | Esri World Imagery Z19 (`~0.25 m/px`) with automatic Z18 fallback (`~0.50 m/px`), atomic `tile_cache/`, Python Ray-Casting geofencing (`cv2.pointPolygonTest`), up to `28×28` tile auto-subdivision (`satellite_coverage.py`), chlorophyll-darkness gate (`ExG ≥ 8.0`, `GCC ≥ 0.34`) & pit filter |
-| **🚁 UAV Orthophoto Detection** | `kaggle-v3-multisite` (`YOLO11s`) | Native `1440×1440` tiling (`stride 1080`, `25%` overlap, `conf=0.45`) for orthophotos `≥ 1800 px`, `640 px` global pass (`conf=0.30`) for smaller scenes, interactive `S1..S4` ROI polygon masking, plus isolated `/api/v1/experimental/*` comparison routes |
-| **🎥 Live UAV Video Tracking** | `DroneVideoTrackerManager` (**Lucas–Kanade + 2D RANSAC**) | `≤ 480 px` downscaling + `416 px` YOLO pass (`conf=0.35`, texture guard `std ≥ 5.0`), sparse optical flow + RANSAC homography deduplication (`cumulativeUniqueTrees`), exponential moving average (`α = 0.35`) health smoothing |
-| **🌿 Chromatic Calibration & Proxies** | **Gray-World** normalization + spectral indices | Sky-excluded `320 px` Gray-World balancing, relative parcel `Z-score` over `ExG = 2G - R - B` and `GCC = G / (R + G + B)`, dual diagnostic flags (`ARBRE_INCERTAIN`, `SANTE_INCERTAINE`) |
+| **Satellite Cadastral Inventory** | `sat-v2-multisource` (`YOLO11s` + OpenVINO FP32) | Esri World Imagery Z19 (`~0.25 m/px`) with automatic Z18 fallback (`~0.50 m/px`), atomic `tile_cache/`, Python Ray-Casting geofencing (`cv2.pointPolygonTest`), auto-subdivision up to `28×28` tiles (`satellite_coverage.py`), spectral gate (`ExG >= 8.0`, `GCC >= 0.34`) and pit filter |
+| **UAV Orthophoto Detection** | `kaggle-v3-multisite` (`YOLO11s`) | Native `1440×1440` tiling (`stride 1080`, `25%` overlap, `conf=0.45`) for orthophotos `>= 1800 px`, `640 px` global pass (`conf=0.30`) for smaller images, interactive `S1..S4` ROI polygon masking, plus isolated `/api/v1/experimental/*` routes |
+| **Live UAV Video Tracking** | `DroneVideoTrackerManager` (Lucas-Kanade + 2D RANSAC) | `<= 480 px` downscaling + `416 px` YOLO pass (`conf=0.35`, texture check `std >= 5.0`), optical flow + RANSAC homography deduplication (`cumulativeUniqueTrees`), exponential moving average (`alpha = 0.35`) health smoothing |
+| **Chromatic Calibration & Proxies** | Gray-World normalization + spectral indices | Sky-excluded `320 px` Gray-World normalization, parcel-relative Z-score over `ExG = 2G - R - B` and `GCC = G / (R + G + B)`, dual flags (`ARBRE_INCERTAIN`, `SANTE_INCERTAINE`) |
 
 ---
 
-## 🎬 Live Demo & UI Walkthrough
+## Live Demo
 
-### Full End-to-End Video Walkthrough (`02:54` — Uncut)
+### Full End-to-End Video Walkthrough (`02:54`)
 
-> Click the animated preview below or the direct stream link to watch the complete **2m 54s** HD walkthrough covering all four OliveSmart workflows in Chrome.
+Click to watch the complete **2m 54s** screen recording of the running platform across all four workflows (with play/pause controls and timeline scrubbing):
 
-<div align="center">
+- **[Watch Full Original HD Video (02:54) on Google Drive](https://drive.google.com/file/d/1FdPpzhJs8CVzU-uhxhc45RPen-9d2i8F/view?usp=sharing)**
+- **[Watch / Download Repository Video Copy (`assets/olivesmart_demo.mp4` — 8.9 MB)](assets/olivesmart_demo.mp4)**
 
-[![OliveSmart Full Demo Walkthrough (02:54)](assets/olivesmart_demo_walkthrough.gif)](assets/olivesmart_demo.mp4)
-
-<p>
-  <a href="assets/olivesmart_demo.mp4">
-    <img src="https://img.shields.io/badge/%E2%96%B6_Watch_Full_HD_Video_(02%3A54_%E2%80%A2_8.9_MB)-189C4B?style=for-the-badge" alt="Watch Full HD Video" />
-  </a>
-</p>
-
-</div>
-
-| Timestamp | Demonstrated Workflow | What Is Shown |
+| Timestamp | Workflow | Actions Shown |
 | :---: | :--- | :--- |
-| `00:00 – 00:44` | **Interactive Presentation Portal** | Promotional landing showcase highlighting Haouz Zoom-19 (`97` crowns), Meknès UAV (`123` trees), Gray-World ExG/GCC health screening, and Lucas–Kanade video deduplication |
-| `00:48 – 01:24` | **Satellite Cadastral Dashboard** | Drawing & editing a multi-vertex GPS polygon over Haouz olive orchards, running `4×5` Zoom-19 tiles (`182` detected trees, `72%` health proxy, `7.8 m` mean crown diameter) |
-| `01:28 – 01:52` | **UAV Orthophoto ROI Studio** | Selecting ROI `S1–S4` and running `Kaggle Drone V3` (`32` olive trees detected, `97%` orchard health proxy, close-up bounding-box inspection) |
-| `01:56 – 02:54` | **Live UAV Video Tracking Studio** | Drawing flight ROI `P1–P4` and running continuous tracking with persistent tree IDs (`#1..#28`), live deduplicated counter (`Uniques: 28` at `9.3 FPS`), and per-tree confidence |
+| `00:00 - 00:44` | **Presentation Portal** | Interactive landing view showcasing Haouz Z19 (`97` crowns), Meknes UAV (`123` trees), Gray-World ExG/GCC health screening, and Lucas-Kanade video deduplication |
+| `00:48 - 01:24` | **Satellite Cadastral Mode** | Drawing and adjusting a GPS polygon over Haouz orchards, executing `4×5` Zoom-19 tiles (`182` trees detected, `72%` health proxy, `7.8 m` mean crown diameter) |
+| `01:28 - 01:52` | **UAV Orthophoto ROI Studio** | Selecting ROI `S1-S4` and running `Kaggle Drone V3` (`32` trees detected, `97%` orchard health proxy, bounding-box zoom inspection) |
+| `01:56 - 02:54` | **Live UAV Video Tracking** | Defining ROI `P1-P4` and running continuous tracking with persistent IDs (`#1..#28`), deduplicated counter (`Uniques: 28` at `9.3 FPS`), and per-tree confidence |
 
 ---
 
-### Interactive Web Interface Showcase
+### Interactive Web Interface Screenshots
 
 <table>
   <tr>
@@ -115,25 +106,25 @@ Instead of bundling computer-vision inference into a monolithic Python script, O
   <tr>
     <td align="center" width="50%">
       <img src="figures/architecture/ui_drone_new.jpg" alt="Drone ROI Studio" width="100%" /><br/>
-      <sub><b>(c) UAV Orthophoto ROI Studio</b> — Drone V3 over S1–S4 ROI (32 trees, 159 ms, 72% mean conf.)</sub>
+      <sub><b>(c) UAV Orthophoto ROI Studio</b> — Drone V3 over S1-S4 ROI (32 trees, 159 ms, 72% mean conf.)</sub>
     </td>
     <td align="center" width="50%">
       <img src="figures/architecture/ui_video_new.jpg" alt="Video Tracking Studio" width="100%" /><br/>
-      <sub><b>(d) Live UAV Video Tracking</b> — P1–P4 ROI tracking at 10.5 FPS (21 persistent IDs, 95 ms/frame)</sub>
+      <sub><b>(d) Live UAV Video Tracking</b> — P1-P4 ROI tracking at 10.5 FPS (21 persistent IDs, 95 ms/frame)</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## 🏗️ Software Architecture
+## Software Architecture
 
 OliveSmart runs across **five Docker containers** connected via a private bridge network (`olivesmart-net`). Clients connect either through the **Node.js 20 BFF proxy** (`:3000`, serving the HTML5/JS + Leaflet SPA in `frontend-react/`) or directly to the **Spring Boot API Gateway** (`:8080`, serving `static/index.html`).
 
 <div align="center">
   <img src="figures/architecture/olivesmart_unified_architecture.png" alt="OliveSmart Unified Microservices Architecture" width="96%" />
   <br/>
-  <sub><i>Figure 1 — OliveSmart containerized microservices architecture across Frontend BFF, Spring Boot Gateway, gRPC/REST AI Engine, RabbitMQ broker, and AMQP Worker.</i></sub>
+  <sub><i>Figure 1 — Containerized microservices architecture across Frontend BFF, Spring Boot Gateway, gRPC/REST AI Engine, RabbitMQ broker, and AMQP Worker.</i></sub>
 </div>
 
 <br/>
@@ -141,22 +132,22 @@ OliveSmart runs across **five Docker containers** connected via a private bridge
 <div align="center">
   <img src="figures/architecture/olivesmart_sequence_diagram.png" alt="OliveSmart Sequence Diagram" width="96%" />
   <br/>
-  <sub><i>Figure 2 — End-to-end runtime interactions: (top) synchronous satellite parcel gRPC/REST flow; (middle) asynchronous RabbitMQ batch jobs with DLQ isolation; (bottom) UAV video frame tracking.</i></sub>
+  <sub><i>Figure 2 — Runtime sequences: synchronous satellite parcel analysis (top), asynchronous RabbitMQ batch jobs with DLQ isolation (middle), and UAV video frame tracking (bottom).</i></sub>
 </div>
 
 ### Microservices & Network Topology (`olivesmart-net`)
 
-| Container | Technology & Port | Primary Endpoints / Queues | Core Responsibility |
+| Container | Technology & Port | Primary Endpoints / Queues | Responsibility |
 | :--- | :--- | :--- | :--- |
 | **`olivesmart-frontend-ui`** | Node.js 20 Alpine (`:3000`) | SPA + `/api/v1/*` proxy (`16 MiB`, `185 s`) | Serves HTML5/JS + Leaflet SPA (`frontend-react/`), HTTP `206` video streaming, `4 MiB` ETag/`304` cache, Gzip, Keep-Alive (`32` sockets), `Server-Timing` |
-| **`springboot-gateway`** | Java 17, Spring Boot 3.2.4 (`:8080`) | `/api/v1/parcelles/*`, `/api/v1/experimental/*`, `static/index.html` | Spring MVC/Tomcat ingress + `32`-socket Netty `WebClient` pool (`TCP_NODELAY`), DTO contracts, `RFC 7807` `ProblemDetail` errors, bounded timeouts (`180 s` / `110 s` / `10 s`), `OliveGrpcClient` |
+| **`springboot-gateway`** | Java 17, Spring Boot 3.2.4 (`:8080`) | `/api/v1/parcelles/*`, `/api/v1/experimental/*`, `static/index.html` | Spring MVC/Tomcat ingress + `32`-socket Netty `WebClient` pool (`TCP_NODELAY`), DTO validation, RFC 7807 `ProblemDetail` errors, bounded timeouts (`180 s` / `110 s` / `10 s`), `OliveGrpcClient` |
 | **`olivesmart-ai-engine`** | Python 3.11 (`:8000` REST, `:50051` gRPC) | `/api/v1/analyze-parcel`, `/api/v1/analyze-image`, `/api/v1/track-video-frame`, `/api/v1/model-metrics` | Multi-threaded HTTP/1.1 + HTTP/2 Protobuf server, `YOLO11s` (`OpenVINO FP32` + PyTorch), Python Ray-Casting, Gray-World, LK+RANSAC, SHA-256 registry |
 | **`olivesmart-ai-worker`** | Python 3.11 (`rabbitmq_worker.py`) | `satellite.parcel.q`, `drone.image.q`, `drone.video.q` | Asynchronous batch RPC consumer with `prefetch_count=1` back-pressure & `120 s` `RabbitTemplate` reply timeout |
-| **`olivesmart-rabbitmq`** | RabbitMQ 3.13 Management (`:5672`, `:15672`) | `olive.analysis.exchange`, `analysis.events.q`, `olive.dlx` → `dlq.errors` | Durable direct exchange, completion event auditing, and dead-letter fault isolation |
+| **`olivesmart-rabbitmq`** | RabbitMQ 3.13 Management (`:5672`, `:15672`) | `olive.analysis.exchange`, `analysis.events.q`, `olive.dlx` -> `dlq.errors` | Durable direct exchange, completion event auditing, and dead-letter fault isolation |
 
 ---
 
-## 🧰 Technology Stack
+## Technology Stack
 
 | Layer | Technologies Used |
 | :--- | :--- |
@@ -168,15 +159,15 @@ OliveSmart runs across **five Docker containers** connected via a private bridge
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
-- **Docker Engine** & **Docker Compose** (recommended for full 5-container stack)
+- **Docker Engine** & **Docker Compose** (recommended for the 5-container stack)
 - *For local non-Docker execution:* **Python 3.11+**, **Java 17+**, **Maven 3.9+**, **Node.js 18+** (or 20+)
 
 ---
 
-### Option 1 — Full Stack via Docker Compose (Recommended)
+### Option 1 — Docker Compose (Recommended)
 
 1. **Clone the repository:**
    ```bash
@@ -190,14 +181,14 @@ OliveSmart runs across **five Docker containers** connected via a private bridge
    docker compose ps
    ```
 
-3. **Access the services:**
+3. **Service URLs:**
 
    | Service | URL |
    | :--- | :--- |
    | **Web Application (Node BFF)** | [`http://localhost:3000`](http://localhost:3000) |
    | **Spring Boot Gateway & Static UI** | [`http://localhost:8080`](http://localhost:8080) |
    | **Gateway Model Registry Readiness** | [`http://localhost:8080/api/v1/parcelles/metriques-modele`](http://localhost:8080/api/v1/parcelles/metriques-modele) |
-   | **Python AI Metrics / Health** | [`http://localhost:8000/api/v1/model-metrics`](http://localhost:8000/api/v1/model-metrics) |
+   | **Python AI Metrics** | [`http://localhost:8000/api/v1/model-metrics`](http://localhost:8000/api/v1/model-metrics) |
    | **RabbitMQ Management UI** | [`http://localhost:15672`](http://localhost:15672) *(default: `olivesmart` / `olivesmart`)* |
 
 ---
@@ -205,19 +196,19 @@ OliveSmart runs across **five Docker containers** connected via a private bridge
 ### Option 2 — Local Development (3 Terminals / Windows)
 
 ```powershell
-# Terminal 1 — Python AI Inference Engine (:8000 & :50051 if grpcio installed)
+# Terminal 1 - Python AI Inference Engine (:8000 and :50051 when grpcio is installed)
 python -m pip install -r requirements.txt
 $env:OLIVESMART_MODEL_CONFIG = "$PWD\models\config.json"
 python ai_engine_server.py
 
-# Terminal 2 — Java 17 Spring Boot Gateway (:8080)
+# Terminal 2 - Java 17 Spring Boot Gateway (:8080)
 mvn -f springboot-microservice-olive\pom.xml spring-boot:run
 
-# Terminal 3 — Node.js BFF & Web SPA (:3000)
+# Terminal 3 - Node.js BFF & Web SPA (:3000)
 node frontend-react\server.js
 ```
 
-> On Windows, convenience batch scripts (`Lancer_Tout_Le_Projet.bat`, `Lancer_Spring_Boot_8080.bat`, `Lancer_Frontend_React_3000.bat`) are also provided at the repository root.
+Windows batch scripts (`Lancer_Tout_Le_Projet.bat`, `Lancer_Spring_Boot_8080.bat`, `Lancer_Frontend_React_3000.bat`) are also included at the repository root.
 
 ---
 
@@ -233,40 +224,40 @@ docker compose -f docker-compose.cicd.yml --env-file .env.cicd up -d --build
 
 ---
 
-## 📡 API, gRPC & AMQP Contracts
+## API, gRPC & AMQP Contracts
 
 ### Spring Boot Gateway REST API (`:8080`)
 
-| Method & Route | Upstream Transport | Purpose |
+| Method & Route | Upstream Transport | Description |
 | :--- | :--- | :--- |
-| `POST /api/v1/parcelles/analyser` | gRPC `:50051` → REST `:8000` fallback | Synchronous satellite cadastral polygon analysis (`180 s` timeout) |
+| `POST /api/v1/parcelles/analyser` | gRPC `:50051` -> REST `:8000` fallback | Synchronous satellite cadastral polygon analysis (`180 s` timeout) |
 | `POST /api/v1/parcelles/analyser-async` | RabbitMQ AMQP (`olive.analysis.exchange`) | Enqueues asynchronous batch parcel job (`202 Accepted` + `jobId`) |
 | `GET /api/v1/parcelles/jobs/{jobId}` | In-memory job store (`OliveMessagingService`) | Polls asynchronous batch job state (`COMPLETE` / `FAILED`) |
 | `GET /api/v1/parcelles/transport-status` | Parallel `CompletableFuture` probes | Reports live status of gRPC, RabbitMQ, and HTTP AI health |
-| `GET /api/v1/parcelles/metriques-modele` | gRPC `GetModelMetrics` → REST fallback | Returns verified model cards and SHA-256 readiness (`10 s` timeout) |
-| `POST /api/v1/parcelles/analyser-video` | Returns `HTTP 501 Not Implemented` | Explicitly directs live video streaming to Python `/api/v1/track-video-frame` |
+| `GET /api/v1/parcelles/metriques-modele` | gRPC `GetModelMetrics` -> REST fallback | Returns verified model cards and SHA-256 readiness (`10 s` timeout) |
+| `POST /api/v1/parcelles/analyser-video` | Returns `HTTP 501 Not Implemented` | Directs video streaming to Python `/api/v1/track-video-frame` |
 | `GET/POST /api/v1/experimental/*` | HTTP REST `:8000` (`110 s` timeout) | Isolated experimental model routes (`tree-*`, `olive-*`, `drone-v2-*`) |
 
 ### Python AI Engine HTTP & gRPC (`:8000` / `:50051`)
 
 - **REST Endpoints (`:8000`):** `GET /health`, `GET /api/v1/model-metrics`, `POST /api/v1/analyze-parcel`, `POST /api/v1/analyze-image`, `POST /api/v1/track-video-frame`, `POST /api/v1/reset-video-tracker`
 - **gRPC Service ([`proto/olive_inference.proto`](proto/olive_inference.proto)):**
-  - `AnalyzeSatelliteParcel(SatelliteParcelRequest) → (SatelliteParcelResponse)`
-  - `AnalyzeDroneImage(DroneImageRequest) → (DroneImageResponse)` *(raw `bytes` schema)*
-  - `StreamVideoTracking(stream VideoFrameRequest) → (stream VideoFrameResponse)` *(bidirectional raw `bytes` schema)*
-  - `GetModelMetrics(ModelMetricsRequest) → (ModelMetricsResponse)`
+  - `AnalyzeSatelliteParcel(SatelliteParcelRequest) -> (SatelliteParcelResponse)`
+  - `AnalyzeDroneImage(DroneImageRequest) -> (DroneImageResponse)` *(raw `bytes` schema)*
+  - `StreamVideoTracking(stream VideoFrameRequest) -> (stream VideoFrameResponse)` *(bidirectional raw `bytes` schema)*
+  - `GetModelMetrics(ModelMetricsRequest) -> (ModelMetricsResponse)`
 
 ### RabbitMQ Topology (`application-microservices.yml`)
 
 - **Exchange:** `olive.analysis.exchange` (`DirectExchange`, durable)
 - **Queues:** `satellite.parcel.q` (`olive.satellite.parcel`), `drone.image.q` (`olive.drone.image`), `drone.video.q` (`olive.drone.video`), `analysis.events.q` (`olive.analysis.completed`)
-- **Fault Isolation:** All three task queues dead-letter to `olive.dlx` → `dlq.errors`; worker runs at `prefetch_count=1`
+- **Fault Isolation:** Task queues dead-letter to `olive.dlx` -> `dlq.errors`; worker consumes with `prefetch_count=1`
 
 ---
 
-## 🧪 CI/CD & Automated Tests
+## CI/CD & Automated Tests
 
-The [`Jenkinsfile`](Jenkinsfile) pipeline runs **134 automated unit and integration checks** across all three language runtimes alongside Compose and `.proto` validation:
+The [`Jenkinsfile`](Jenkinsfile) pipeline runs **134 automated unit and integration tests** across the three stacks plus Compose and `.proto` validation:
 
 ```powershell
 # 1. Frontend Node.js BFF & UI tests (16/16 passing)
@@ -284,7 +275,7 @@ docker compose -f docker-compose.yml config -q
 docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
 ```
 
-| Verification Suite | Scope | Verified Result (Commit `e840120`) |
+| Verification Suite | Scope | Result (Commit `e840120`) |
 | :--- | :--- | :--- |
 | **Node.js BFF Tests** | SPA behavior, HTTP `206`, Gzip/ETag caching, `16 MiB` proxy limits | **16 / 16 passing** |
 | **Python AI Suite** | gRPC contract sync, AMQP topology, OpenVINO artifacts, SHA-256, `28×28` coverage | **101 tests** (`100` pass + `1` `grpcio` skip outside Docker) |
@@ -293,45 +284,45 @@ docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
 
 ---
 
-## 📊 Benchmarks & Limitations
+## Benchmarks & Limitations
 
-### Deployed Production Model Metrics
+### Production Model Benchmarks
 
-| Component / Model | Evaluation Benchmark | Verified Metrics |
+| Component / Model | Evaluation Benchmark | Metrics |
 | :--- | :--- | :--- |
 | **Satellite V2 (`sat-v2-multisource`)** | 332 multi-domain val tiles (140 epochs, OpenVINO FP32) | **91.34% mAP50**, **87.71% F1**, **90.81% P**, **84.82% R** |
 | **Satellite V2 (Live Esri Tests)** | Menara Airport runway & `22×22` Z18 Haouz estate | **0 runway FP**; **2,247 trees** across 4 auto-Z18 blocks |
-| **Drone V3 (`kaggle-v3-multisite`)** | Meknès `tile1440` val (359 trees) / 572 disjoint OTD test scenes | **95.44% AP50** (**88.57% F1**) / **85.98% AP50** (**81.06% F1**, **0.0 neg FP**) |
-| **Gray-World Calibration** | Audit over 4,604 unseen crowns (Folds 4–5) | **68.57%** cross-sensor agreement (vs. `47.07%` raw RGB) |
-| **LK + RANSAC Video Tracker** | Panning UAV sequence (`1.6–8 FPS` benchmark) | **95–137 unique IDs** vs. `24–37` fragmented IDs (BoT-SORT) |
+| **Drone V3 (`kaggle-v3-multisite`)** | Meknes `tile1440` val (359 trees) / 572 disjoint OTD test scenes | **95.44% AP50** (**88.57% F1**) / **85.98% AP50** (**81.06% F1**, **0.0 neg FP**) |
+| **Gray-World Calibration** | Audit over 4,604 unseen crowns (Folds 4-5) | **68.57%** cross-sensor agreement (vs. `47.07%` raw RGB) |
+| **LK + RANSAC Video Tracker** | Panning UAV sequence (`1.6-8 FPS` benchmark) | **95-137 unique IDs** vs. `24-37` fragmented IDs (BoT-SORT) |
 
 <details>
-<summary>📈 View Drone V3 Training Curves, F1/PR Curves & Confusion Matrix</summary>
+<summary>View Drone V3 Training Curves, F1/PR Curves & Confusion Matrix</summary>
 
 <br/>
 
 | Training Convergence (`results.png`) | F1 vs. Confidence (`BoxF1_curve.png`) |
 | :---: | :---: |
 | <img src="models/drone/eval/results.png" width="100%" /> | <img src="models/drone/eval/BoxF1_curve.png" width="100%" /> |
-| **Precision–Recall (`BoxPR_curve.png`)** | **Normalized Confusion Matrix** |
+| **Precision-Recall (`BoxPR_curve.png`)** | **Normalized Confusion Matrix** |
 | <img src="models/drone/eval/BoxPR_curve.png" width="100%" /> | <img src="models/drone/eval/confusion_matrix_normalized.png" width="100%" /> |
 
 </details>
 
-### Honest Known Limitations
+### Known Limitations
 - **Cross-Domain Boundary (`SPADE OC2`):** RGB-trained `Drone V3` does not generalize to 7-channel multispectral `SPADE OC2` TIFF tiles (`1.67% AP50`, `0% F1`).
-- **Screening Proxies, Not Clinical Diagnosis:** Leaf disease weights are disabled (`get_health_model()=None`); `SAIN`, `STRESS`, and `SUSPECT` represent parcel-relative `ExG/GCC` RGB proxies with uncertainty flags.
-- **Direct HTTP Video Path:** Live video tracking currently streams frames via HTTP `POST /api/v1/track-video-frame` (`:8000`) while `/api/v1/parcelles/analyser-video` on Spring returns `HTTP 501` (`StreamVideoTracking` gRPC server contract is implemented and ready for future Java proxy wiring).
-- **Deployment Scope:** Designed for single-host Docker Compose without Kubernetes autoscaling or gateway JWT/RBAC authentication yet.
+- **Screening Proxies Only:** Leaf disease weights are disabled (`get_health_model()=None`); `SAIN`, `STRESS`, and `SUSPECT` represent parcel-relative `ExG/GCC` RGB proxies with uncertainty flags.
+- **Direct HTTP Video Path:** Live video tracking currently streams frames via HTTP `POST /api/v1/track-video-frame` (`:8000`) while `/api/v1/parcelles/analyser-video` on Spring returns `HTTP 501` (`StreamVideoTracking` gRPC server contract is implemented for future Java proxy wiring).
+- **Single-Host Scope:** Targets single-host Docker Compose without Kubernetes autoscaling or gateway JWT/RBAC authentication in `v1.0.0`.
 
-> 📚 Full research manuscript & detailed dataset/Colab provenance notes:
-> - **SoftwareX Manuscript (12 pages):** [`figures/architecture/main.pdf`](figures/architecture/main.pdf)
-> - **Model Benchmark Report (FR):** [`RAPPORT_MODELES_METRIQUES.tex`](RAPPORT_MODELES_METRIQUES.tex)
-> - **Archived Dataset & Colab Audit Notes (FR):** [`docs/NOTES_ENTRAINEMENT_DATASETS.md`](docs/NOTES_ENTRAINEMENT_DATASETS.md)
+### Additional Documentation
+- **SoftwareX Manuscript (12 pages):** [`figures/architecture/main.pdf`](figures/architecture/main.pdf)
+- **Model Benchmark Report (FR):** [`RAPPORT_MODELES_METRIQUES.tex`](RAPPORT_MODELES_METRIQUES.tex)
+- **Archived Dataset & Colab Audit Notes (FR):** [`docs/NOTES_ENTRAINEMENT_DATASETS.md`](docs/NOTES_ENTRAINEMENT_DATASETS.md)
 
 ---
 
-## 📂 Repository Structure
+## Repository Structure
 
 ```text
 OliveSmart-Project/
@@ -348,8 +339,8 @@ OliveSmart-Project/
 ├── models/                          # Active Sat V2 (OpenVINO FP32) & Drone V3 weights + metrics
 ├── tests/                           # 16 Node.js tests + 101 Python tests (+ 17 Spring Maven tests)
 ├── jenkins/ & ngrok/                # Jenkins JCasC setup & GitHub webhook tunnel config
-├── assets/                          # Project logo, 02:54 walkthrough GIF & HD demo MP4
-├── figures/architecture/            # Unified diagrams, UI screenshots & SoftwareX LaTeX bundle
+├── assets/                          # Project logo & compressed HD demo video (8.9 MB)
+├── figures/architecture/            # Architecture diagrams, UI screenshots & SoftwareX PDF
 ├── docs/                            # Archived French dataset & Colab training audit notes
 ├── docker-compose.yml               # Production 5-container microservices stack
 ├── docker-compose.cicd.yml          # Jenkins + Ngrok CI/CD stack
@@ -358,9 +349,9 @@ OliveSmart-Project/
 
 ---
 
-## 👥 Team & License
+## Team & License
 
-Developed by the **ERIS Team** — *École Marocaine des Sciences de l'Ingénieur (EMSI)* & *Cadi Ayyad University*, Marrakech, Morocco:
+Developed by the **ERIS Team** — *Ecole Marocaine des Sciences de l'Ingenieur (EMSI)* & *Cadi Ayyad University*, Marrakech, Morocco:
 
 - **Moad Moussaoui** — [`moussaoui9881@gmail.com`](mailto:moussaoui9881@gmail.com)
 - **Noussaire Benassou** — [`noussaire.benassou@emsi-edu.ma`](mailto:noussaire.benassou@emsi-edu.ma)
