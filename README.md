@@ -116,6 +116,29 @@ https://github.com/user-attachments/assets/96516a5c-e574-456a-92a4-e7728af305a1
 
 ---
 
+### Infrastructure, Observability & CI/CD Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_grafana_monitoring.jpg" alt="Grafana Microservices Overview Dashboard" width="100%" /><br/>
+      <sub><b>(a) Grafana Observability Dashboard</b> — Live Prometheus telemetry (<code>olivesmart-overview</code>: gateway/AI uptime, 246 AI inferences, JVM heap & HTTP rate)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_rabbitmq_queues.jpg" alt="RabbitMQ 3.13.7 Queues and DLX Management" width="100%" /><br/>
+      <sub><b>(b) RabbitMQ 3.13.7 Management</b> — Active durable queues (<code>satellite.parcel.q</code>, <code>drone.image.q</code>, <code>drone.video.q</code>, <code>analysis.events.q</code>) and <code>dlq.errors</code></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="figures/architecture/ui_jenkins_pipeline.jpg" alt="Jenkins CI/CD and DevSecOps Pipeline" width="92%" /><br/>
+      <sub><b>(c) Jenkins CI/CD & DevSecOps Pipeline</b> — Parallel Node/Python/Maven tests, SonarQube, Gitleaks, Trivy FS & image scans, and automated deployment</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Software Architecture
 
 OliveSmart runs across **five Docker containers** connected via a private bridge network (`olivesmart-net`). Clients connect either through the **Node.js 20 BFF proxy** (`:3000`, serving the HTML5/JS + Leaflet SPA in `frontend-react/`) or directly to the **Spring Boot API Gateway** (`:8080`, serving `static/index.html`).
