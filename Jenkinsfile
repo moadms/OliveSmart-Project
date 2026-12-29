@@ -52,7 +52,7 @@ pipeline {
                             if command -v python3 >/dev/null 2>&1 && python3 -c "import numpy, cv2, yaml" >/dev/null 2>&1; then
                                 python3 -m unittest discover -s tests -p "test_*.py" -v
                             else
-                                CID=$(docker create -w /app python:3.11-slim sh -c "pip install --no-cache-dir -q torch --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -q numpy requests pillow opencv-python-headless ultralytics && python -m unittest tests/test_microservices_infra.py -v")
+                                CID=$(docker create -w /app python:3.11-slim sh -c "apt-get update -qq && apt-get install -y -qq --no-install-recommends libgl1 libglib2.0-0 libxcb1 >/dev/null && pip install --no-cache-dir -q torch --index-url https://download.pytorch.org/whl/cpu && pip install --no-cache-dir -q numpy requests pillow opencv-python-headless ultralytics && python -m unittest tests/test_microservices_infra.py -v")
                                 docker cp "${WORKSPACE}/." "$CID:/app"
                                 docker start -a "$CID"; RC=$?
                                 docker rm -f "$CID" >/dev/null 2>&1 || true
