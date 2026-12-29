@@ -118,6 +118,8 @@ https://github.com/user-attachments/assets/96516a5c-e574-456a-92a4-e7728af305a1
 
 ### Infrastructure, Observability & CI/CD Screenshots
 
+#### Observability & Messaging
+
 <table>
   <tr>
     <td align="center" width="50%">
@@ -125,14 +127,43 @@ https://github.com/user-attachments/assets/96516a5c-e574-456a-92a4-e7728af305a1
       <sub><b>(a) Grafana Observability Dashboard</b> — Live Prometheus telemetry (<code>olivesmart-overview</code>: gateway/AI uptime, 246 AI inferences, JVM heap & HTTP rate)</sub>
     </td>
     <td align="center" width="50%">
-      <img src="figures/architecture/ui_rabbitmq_queues.jpg" alt="RabbitMQ 3.13.7 Queues and DLX Management" width="100%" /><br/>
-      <sub><b>(b) RabbitMQ 3.13.7 Management</b> — Active durable queues (<code>satellite.parcel.q</code>, <code>drone.image.q</code>, <code>drone.video.q</code>, <code>analysis.events.q</code>) and <code>dlq.errors</code></sub>
+      <img src="figures/architecture/ui_prometheus_metrics.jpg" alt="Prometheus Metrics Scraping" width="100%" /><br/>
+      <sub><b>(b) Prometheus Telemetry</b> — Target scrape interval series (<code>prometheus_target_interval_length_seconds</code>) across Spring Boot and AI Engine</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
-      <img src="figures/architecture/ui_jenkins_pipeline.jpg" alt="Jenkins CI/CD and DevSecOps Pipeline" width="92%" /><br/>
-      <sub><b>(c) Jenkins CI/CD & DevSecOps Pipeline</b> — Parallel Node/Python/Maven tests, SonarQube, Gitleaks, Trivy FS & image scans, and automated deployment</sub>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_loki_logs.jpg" alt="Grafana Loki Logs Drilldown" width="100%" /><br/>
+      <sub><b>(c) Grafana Loki Log Aggregation</b> — Centralized container log streams via Promtail across <code>ai-engine</code>, <code>grafana</code>, and <code>loki</code></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_rabbitmq_queues.jpg" alt="RabbitMQ 3.13.7 Queues and DLX Management" width="100%" /><br/>
+      <sub><b>(d) RabbitMQ 3.13.7 Management</b> — Active durable queues (<code>satellite.parcel.q</code>, <code>drone.image.q</code>, <code>drone.video.q</code>, <code>analysis.events.q</code>) and <code>dlq.errors</code></sub>
+    </td>
+  </tr>
+</table>
+
+#### CI/CD, Code Quality & Load Testing
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_jenkins_pipeline.jpg" alt="Jenkins CI/CD and DevSecOps Pipeline" width="100%" /><br/>
+      <sub><b>(e) Jenkins CI/CD & DevSecOps Pipeline</b> — Parallel Node/Python/Maven tests, SonarQube, Gitleaks, Trivy FS & image scans, and automated deployment</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_azure_pipeline.jpg" alt="Azure DevOps CI/CD Pipeline" width="100%" /><br/>
+      <sub><b>(f) Azure DevOps CI/CD Pipeline</b> — Commit <code>c583a5a</code>: 100% tests passed, 93.66% code coverage, DevSecOps checks & Azure VM deployment</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_sonarqube_quality.jpg" alt="SonarQube Quality Gate" width="100%" /><br/>
+      <sub><b>(g) SonarQube Quality Gate</b> — Quality Gate Passed (87.7% overall coverage, 0.8% duplications, 0 high/blocker issues)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_jmeter_loadtest.jpg" alt="Apache JMeter Load Test Report" width="100%" /><br/>
+      <sub><b>(h) Apache JMeter Load Test</b> — 100% PASS summary with 0.965 APDEX across <code>/actuator/prometheus</code>, <code>/api/v1/analyze-image</code> & gateway routes</sub>
     </td>
   </tr>
 </table>
