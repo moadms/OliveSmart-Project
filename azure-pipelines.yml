@@ -183,7 +183,7 @@ stages:
 
               KEY_FILE="$(mktemp)"
               trap 'rm -f "$KEY_FILE"' EXIT
-              printf '%s\n' "$DEPLOY_KEY" > "$KEY_FILE"
+              printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$KEY_FILE"
               chmod 600 "$KEY_FILE"
 
               REPO_URL="${BUILD_REPOSITORY_URI:-https://github.com/moadms/OliveSmart-Project.git}"
@@ -192,13 +192,16 @@ stages:
               REPO_URL="$1"
               sudo mkdir -p /opt/olivesmart
               sudo chown -R "$(id -un):$(id -gn)" /opt/olivesmart
+              git config --global --add safe.directory /opt/olivesmart || true
               cd /opt/olivesmart
               if [ ! -d .git ]; then
                 git init -b main
                 git remote add origin "$REPO_URL"
+              else
+                git remote set-url origin "$REPO_URL"
               fi
-              git fetch origin main
-              git reset --hard origin/main
+              git fetch "$REPO_URL" main
+              git reset --hard FETCH_HEAD
               sudo docker compose up -d --build --remove-orphans
               sudo docker image prune -f >/dev/null 2>&1 || true
               sudo docker builder prune -af --filter "until=24h" >/dev/null 2>&1 || true
