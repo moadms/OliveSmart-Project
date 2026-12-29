@@ -809,7 +809,7 @@
                             <canvas id="imageRoiCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
 
                             <div id="imageRoiBanner" class="pointer-events-none absolute top-3 left-3 max-w-[85%] bg-[#062213]/80 backdrop-blur-md text-white px-3 py-1 rounded-lg text-[11px] font-medium z-20 border border-white/15 shadow">
-                                <span class="text-[#8FE0AD] font-semibold">Image Drone :</span> Glissez les sommets S1..S4 ou lancez l'analyse
+                                <span class="text-[#8FE0AD] font-semibold">Image Drone :</span> Lancez l'analyse complète ou cliquez pour tracer une ROI
                             </div>
 
                             <div id="imageHealthLegend" class="pointer-events-none absolute bottom-3 left-3 bg-[#062213]/80 backdrop-blur-md text-white px-2.5 py-1 rounded-lg text-[11px] font-mono z-20 flex items-center gap-2.5 border border-white/15 shadow flex-wrap">
@@ -826,7 +826,7 @@
                             <canvas id="videoRoiCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
 
                             <div id="videoRoiBanner" class="pointer-events-none absolute top-3 left-3 max-w-[55%] bg-[#062213]/80 backdrop-blur-md text-white px-2.5 py-1 rounded-lg text-[11px] font-medium z-20 border border-white/15 shadow">
-                                <span class="text-[#8FE0AD] font-semibold">Vidéo Drone :</span> Tracez une ROI puis lancez le suivi
+                                <span class="text-[#8FE0AD] font-semibold">Vidéo Drone :</span> Lancez le suivi complet ou cliquez pour tracer une ROI
                             </div>
 
                             <div id="videoHud" class="pointer-events-none absolute top-3 right-3 bg-[#062213]/85 backdrop-blur-md text-[#E5ECE6] px-2.5 py-1 rounded-lg text-[11px] z-20 font-mono border border-white/15 flex items-center gap-2 shadow flex-wrap tabular-nums">
@@ -1376,18 +1376,8 @@
         let analysisInProgress = false;
         let modelAvailability = { satellite: null, drone: null };
 
-        let imageRoiPoints = [
-            { x: 0.22, y: 0.18 },
-            { x: 0.78, y: 0.18 },
-            { x: 0.80, y: 0.82 },
-            { x: 0.20, y: 0.82 }
-        ];
-        let videoRoiPoints = [
-            { x: 0.20, y: 0.25 },
-            { x: 0.80, y: 0.22 },
-            { x: 0.85, y: 0.80 },
-            { x: 0.15, y: 0.82 }
-        ];
+        let imageRoiPoints = [];
+        let videoRoiPoints = [];
         let isImageAnalyzed = false;
         let imageDetectionDisplayMode = 'olive';
         let experimentalTreeDetections = [];
@@ -3268,11 +3258,6 @@
                 ctx.strokeRect(bx, by, bw, bh);
                 ctx.restore();
 
-                ctx.beginPath();
-                ctx.arc(rect.rx + tr.cx * rect.rw, rect.ry + tr.cy * rect.rh, 2.5, 0, 2 * Math.PI);
-                ctx.fillStyle = '#ffffff';
-                ctx.fill();
-
                 const label = '#' + tr.id + (tr.trackId ? ' (T' + tr.trackId + ')' : '') + (tr.isUncertain ? '?' : '') + ' ' + tr.health;
                 ctx.font = 'bold 10px monospace';
                 const lw = ctx.measureText(label).width + 6;
@@ -4363,12 +4348,7 @@
                     video.currentTime = 0;
                     video.pause();
                     isVideoRunning = false;
-                    videoRoiPoints = [
-                        { x: 0.12, y: 0.12 },
-                        { x: 0.88, y: 0.12 },
-                        { x: 0.88, y: 0.88 },
-                        { x: 0.12, y: 0.88 }
-                    ];
+                    videoRoiPoints = [];
                     setTimeout(() => redrawVideoCanvas([]), 150);
                 } else {
                     const img = document.getElementById('imageViewerImg');
@@ -4381,12 +4361,7 @@
                         isImageAnalyzed = false;
                         imageDetectedTrees = [];
                         selectedMediaTreeId = null;
-                        imageRoiPoints = [
-                            { x: 0.22, y: 0.18 },
-                            { x: 0.78, y: 0.18 },
-                            { x: 0.80, y: 0.82 },
-                            { x: 0.20, y: 0.82 }
-                        ];
+                        imageRoiPoints = [];
                         redrawImageCanvas();
                     };
                 }
@@ -4766,50 +4741,52 @@
         const btnOpenModal6 = document.getElementById('btnOpenModal6Points');
         if (btnOpenModal6) btnOpenModal6.addEventListener('click', openModal6Points);
 
-        const btnCloseModal6 = document.getElementById('btnCloseModal6Points');
-        if (btnCloseModal6) btnCloseModal6.addEventListener('click', closeModal6Points);
+        function bindModal6PointsListeners() {
+            const btnCloseModal6 = document.getElementById('btnCloseModal6Points');
+            if (btnCloseModal6) btnCloseModal6.addEventListener('click', closeModal6Points);
 
-        const btnCancelModal6 = document.getElementById('btnCancelModal6Points');
-        if (btnCancelModal6) btnCancelModal6.addEventListener('click', closeModal6Points);
+            const btnCancelModal6 = document.getElementById('btnCancelModal6Points');
+            if (btnCancelModal6) btnCancelModal6.addEventListener('click', closeModal6Points);
 
-        const btnApplyModal6 = document.getElementById('btnApplyModal6Points');
-        if (btnApplyModal6) btnApplyModal6.addEventListener('click', applyModal6Points);
+            const btnApplyModal6 = document.getElementById('btnApplyModal6Points');
+            if (btnApplyModal6) btnApplyModal6.addEventListener('click', applyModal6Points);
 
-        const tabInputsBtn = document.getElementById('tabModalInputs');
-        if (tabInputsBtn) tabInputsBtn.addEventListener('click', () => switchModalTab('inputs'));
+            const tabInputsBtn = document.getElementById('tabModalInputs');
+            if (tabInputsBtn) tabInputsBtn.addEventListener('click', () => switchModalTab('inputs'));
 
-        const tabPasteBtn = document.getElementById('tabModalPaste');
-        if (tabPasteBtn) tabPasteBtn.addEventListener('click', () => switchModalTab('paste'));
+            const tabPasteBtn = document.getElementById('tabModalPaste');
+            if (tabPasteBtn) tabPasteBtn.addEventListener('click', () => switchModalTab('paste'));
 
-        const tabPresetsBtn = document.getElementById('tabModalPresets');
-        if (tabPresetsBtn) tabPresetsBtn.addEventListener('click', () => switchModalTab('presets'));
+            const tabPresetsBtn = document.getElementById('tabModalPresets');
+            if (tabPresetsBtn) tabPresetsBtn.addEventListener('click', () => switchModalTab('presets'));
 
-        const btnLoadSample = document.getElementById('btnLoadPasteSample');
-        if (btnLoadSample) {
-            btnLoadSample.addEventListener('click', () => {
-                const textarea = document.getElementById('modalPasteTextarea');
-                if (textarea) {
-                    textarea.value = `31.63460, -7.96460\n31.63440, -7.96380\n31.63370, -7.96370\n31.63310, -7.96410\n31.63320, -7.96480\n31.63400, -7.96490`;
-                }
+            const btnLoadSample = document.getElementById('btnLoadPasteSample');
+            if (btnLoadSample) {
+                btnLoadSample.addEventListener('click', () => {
+                    const textarea = document.getElementById('modalPasteTextarea');
+                    if (textarea) {
+                        textarea.value = `31.63460, -7.96460\n31.63440, -7.96380\n31.63370, -7.96370\n31.63310, -7.96410\n31.63320, -7.96480\n31.63400, -7.96490`;
+                    }
+                });
+            }
+
+            document.querySelectorAll('.btn-preset-card').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const presetKey = btn.getAttribute('data-preset');
+                    if (PARCEL_PRESETS_6POINTS[presetKey]) {
+                        currentVertices = [...PARCEL_PRESETS_6POINTS[presetKey]];
+                        isAnalysisCompleted = false;
+                        renderLeafletVertices();
+                        filterTreesInCurrentSurface();
+                        fitCurrentParcelBounds();
+                        const selectEl = document.getElementById('selectParcelPreset');
+                        if (selectEl) selectEl.value = presetKey;
+                        closeModal6Points();
+                        showToastNotification(`✓ Parcelle "${presetKey}" à 6 points chargée avec succès !`, "success");
+                    }
+                });
             });
         }
-
-        document.querySelectorAll('.btn-preset-card').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const presetKey = btn.getAttribute('data-preset');
-                if (PARCEL_PRESETS_6POINTS[presetKey]) {
-                    currentVertices = [...PARCEL_PRESETS_6POINTS[presetKey]];
-                    isAnalysisCompleted = false;
-                    renderLeafletVertices();
-                    filterTreesInCurrentSurface();
-                    fitCurrentParcelBounds();
-                    const selectEl = document.getElementById('selectParcelPreset');
-                    if (selectEl) selectEl.value = presetKey;
-                    closeModal6Points();
-                    showToastNotification(`✓ Parcelle "${presetKey}" à 6 points chargée avec succès !`, "success");
-                }
-            });
-        });
 
         const selectPresetEl = document.getElementById('selectParcelPreset');
         if (selectPresetEl) {
@@ -5072,6 +5049,8 @@
         window.replayPlatformIntro = replayPlatformIntro;
         window.toggleIntroAudio = toggleIntroAudio;
         window.getActiveTrees = () => activeTreesList;
+        window.getImageRoiPoints = () => imageRoiPoints;
+        window.getVideoRoiPoints = () => videoRoiPoints;
         window.openModal6Points = openModal6Points;
         window.startDraw6PointsMode = startDraw6PointsMode;
         window.finishDrawPointsMode = finishDrawPointsMode;
@@ -5084,6 +5063,7 @@
         window.logoutSession = logoutSession;
 
         window.addEventListener('DOMContentLoaded', async () => {
+            bindModal6PointsListeners();
             const authed = await checkAuthStatus();
             initPromoLanding();
             initMap();

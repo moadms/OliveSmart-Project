@@ -261,6 +261,8 @@ test('dashboard layout separates clean sidebar navigation from unobstructed work
 
     assert.ok(html.includes('id="videoPlayer" src="demo_drone_flight.mp4" class="w-full h-full object-contain"'));
     assert.ok(html.includes('id="imageViewerImg" src="demo_drone_orthophoto.jpg" class="w-full h-full object-contain select-none"'));
+    assert.ok(html.includes('let imageRoiPoints = [];'), 'Drone image should not trace ROI points by default');
+    assert.ok(html.includes('let videoRoiPoints = [];'), 'Drone video should not trace ROI points by default');
     assert.equal(imageViewerMarkup.includes('meknesSampleSelect'), false);
 
     const { context, element } = app(async () => response(200, {}));

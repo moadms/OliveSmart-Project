@@ -82,15 +82,23 @@ test('experimental olive routes are proxied and only whitelisted validation phot
         'GET /api/v1/experimental/drone-v2-model',
         'POST /api/v1/experimental/drone-v2-detection'
     ]);
-    const sample = await fetch(origin + '/samples/meknes/DJI_0385.JPG');
-    assert.ok([200, 404].includes(sample.status));
-    if (sample.status === 200) assert.equal(sample.headers.get('content-type'), 'image/jpeg');
-    else assert.doesNotMatch(await sample.text(), /<html/i);
+    for (const meknesName of ['DJI_0384.JPG', 'DJI_0385.JPG', 'DJI_0386.JPG']) {
+        const sample = await fetch(origin + '/samples/meknes/' + meknesName);
+        assert.equal(sample.status, 200, `Expected bundled Meknes sample ${meknesName}`);
+        assert.equal(sample.headers.get('content-type'), 'image/jpeg');
+    }
     const other = await fetch(origin + '/samples/meknes/DJI_0364.JPG');
     assert.notEqual(other.headers.get('content-type'), 'image/jpeg');
-    const otd = await fetch(origin + '/samples/otd/DJI_20240525115530_0005.jpg');
-    assert.ok([200, 404].includes(otd.status));
-    if (otd.status === 200) assert.equal(otd.headers.get('content-type'), 'image/jpeg');
+    for (const otdName of [
+        'DJI_20240525115530_0005.jpg',
+        'DJI_20240525115810_0055.jpg',
+        'DJI_20240525124207_0078.jpg',
+        'DJI_20240525130520_0074.jpg'
+    ]) {
+        const otd = await fetch(origin + '/samples/otd/' + otdName);
+        assert.equal(otd.status, 200, `Expected bundled OTD sample ${otdName}`);
+        assert.equal(otd.headers.get('content-type'), 'image/jpeg');
+    }
     const unlistedOtd = await fetch(origin + '/samples/otd/unknown_secret.jpg');
     assert.notEqual(unlistedOtd.headers.get('content-type'), 'image/jpeg');
 });

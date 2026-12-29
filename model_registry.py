@@ -47,6 +47,20 @@ def _cached_weights_sha256(weights_version):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+def _artifact_matches_sha256(fver, expected_digest: str) -> bool:
+    if _cached_weights_sha256(fver) == expected_digest:
+        return True
+    fpath = fver[0]
+    if fpath.suffix.lower() in {".xml", ".yaml", ".yml", ".json"} and fver[1] <= 4 * 1024 * 1024:
+        raw = fpath.read_bytes()
+        lf = raw.replace(b"\r\n", b"\n")
+        if hashlib.sha256(lf).hexdigest() == expected_digest:
+            return True
+        if hashlib.sha256(lf.replace(b"\n", b"\r\n")).hexdigest() == expected_digest:
+            return True
+    return False
+
+
 def _verified_export(weights_version, metrics_version):
     return _cached_weights_sha256(weights_version), json.loads(metrics_version[0].read_text(encoding="utf-8"))
 
@@ -101,7 +115,7 @@ def _resolve_runtime_target(domain, entry, metrics, runtime_key=None):
         if not fpath.is_relative_to(resolved) or not fpath.is_file():
             raise ModelUnavailableError(f"{domain}: missing runtime artifact {fname}")
         fver = _file_version(fpath)
-        if _cached_weights_sha256(fver) != expected_digest:
+        if not _artifact_matches_sha256(fver, expected_digest):
             raise ModelUnavailableError(f"{domain}: runtime artifact {fname} hash mismatch")
         artifact_versions.append(fver)
     if importlib.util.find_spec("openvino") is None:

@@ -22,15 +22,21 @@ const MIME_TYPES = {
 };
 
 const NOTEBOOKS = new Set(['OliveSmart_reliable_colab.ipynb', 'OliveSmart_experiments_colab.ipynb', 'OliveSmart_drone_v3_kaggle.ipynb']);
-// Meknès validation photos (OliveTreeCrownsDb v3, CC BY 4.0) & curated OTD scenes, served only if present locally.
+// Meknès validation photos (OliveTreeCrownsDb v3, CC BY 4.0) & curated OTD scenes (bundled in samples/ or local dataset_extracted/).
 const MEKNES_SAMPLES = new Set(['DJI_0384.JPG', 'DJI_0385.JPG', 'DJI_0386.JPG']);
+const BUNDLED_MEKNES_DIR = path.join(PUBLIC_DIR, 'samples', 'meknes');
 const MEKNES_SAMPLE_DIR = path.join(PUBLIC_DIR, '..', 'dataset_extracted', 'training_sources', 'Meknes_1x1', 'images');
+const BUNDLED_OTD_DIR = path.join(PUBLIC_DIR, 'samples', 'otd');
 const OTD_SAMPLES = new Map([
     ['DJI_20240525115530_0005.jpg', path.join(PUBLIC_DIR, '..', 'dataset_extracted', 'training_sources', 'OTD', 'valid', 'valid', 'images', 'DJI_20240525115530_0005.jpg')],
     ['DJI_20240525115810_0055.jpg', path.join(PUBLIC_DIR, '..', 'dataset_extracted', 'training_sources', 'OTD', 'valid', 'valid', 'images', 'DJI_20240525115810_0055.jpg')],
     ['DJI_20240525124207_0078.jpg', path.join(PUBLIC_DIR, '..', 'dataset_extracted', 'training_sources', 'OTD', 'test', 'test', 'images', 'DJI_20240525124207_0078.jpg')],
     ['DJI_20240525130520_0074.jpg', path.join(PUBLIC_DIR, '..', 'dataset_extracted', 'training_sources', 'OTD', 'test', 'test', 'images', 'DJI_20240525130520_0074.jpg')]
 ]);
+
+function resolveSamplePath(bundledPath, fallbackPath) {
+    return fs.existsSync(bundledPath) ? bundledPath : fallbackPath;
+}
 const API_ROUTES = new Map([
     ['/api/v1/experimental/tree-model', 'GET'],
     ['/api/v1/experimental/tree-detection', 'POST'],
@@ -395,10 +401,17 @@ function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http
     const isNotebook = reqPath === `/${notebookName}` && NOTEBOOKS.has(notebookName);
     const isSample = reqPath === `/samples/meknes/${notebookName}` && MEKNES_SAMPLES.has(notebookName);
     const isOtdSample = reqPath === `/samples/otd/${notebookName}` && OTD_SAMPLES.has(notebookName);
+    const isUnlistedSample = reqPath.startsWith('/samples/') && !isSample && !isOtdSample;
+    if (isUnlistedSample) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end('404 Sample Not Whitelisted');
+        return;
+    }
     const filePath = isNotebook
         ? path.join(PUBLIC_DIR, '..', 'notebooks', notebookName)
-        : isSample ? path.join(MEKNES_SAMPLE_DIR, notebookName)
-            : isOtdSample ? OTD_SAMPLES.get(notebookName) : path.join(PUBLIC_DIR, reqPath);
+        : isSample ? resolveSamplePath(path.join(BUNDLED_MEKNES_DIR, notebookName), path.join(MEKNES_SAMPLE_DIR, notebookName))
+            : isOtdSample ? resolveSamplePath(path.join(BUNDLED_OTD_DIR, notebookName), OTD_SAMPLES.get(notebookName))
+                : path.join(PUBLIC_DIR, reqPath);
     const extraHeaders = isNotebook
         ? { 'Content-Disposition': `attachment; filename="${notebookName}"` }
         : {};

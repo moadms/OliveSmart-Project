@@ -517,6 +517,24 @@ class CheckpointTests(unittest.TestCase):
                     self.assertEqual(loaded_calls[-1], (weights, None))
                     self.assertIsNone(getattr(pt_model, "_olivesmart_runtime", None))
 
+                    # Git LF vs CRLF line endings on best.xml / metadata.yaml must remain valid, while tampered XML fails closed
+                    orig_xml = (ov_dir / "best.xml").read_bytes()
+                    (ov_dir / "best.xml").write_bytes(b"<net>\r\n<layers/>\r\n</net>\r\n")
+                    crlf_sha = sha256(ov_dir / "best.xml")
+                    m_data = json.loads((root / "metrics.json").read_text())
+                    m_data["runtime"]["artifacts_sha256"]["best.xml"] = crlf_sha
+                    (root / "metrics.json").write_text(json.dumps(m_data))
+                    (ov_dir / "best.xml").write_bytes(b"<net>\n<layers/>\n</net>\n")
+                    _MODELS.clear()
+                    with patch.object(importlib.util, "find_spec", return_value=object()):
+                        ov_lf_model = load_detector("satellite")
+                    self.assertEqual(getattr(ov_lf_model, "_olivesmart_runtime"), "openvino")
+                    (ov_dir / "best.xml").write_bytes(b"<net>\n<tampered/>\n</net>\n")
+                    _MODELS.clear()
+                    with self.assertRaisesRegex(ModelUnavailableError, "hash mismatch"):
+                        load_detector("satellite")
+                    (ov_dir / "best.xml").write_bytes(orig_xml)
+
                     # Corrupted runtime artifact must fail closed
                     (ov_dir / "best.bin").write_bytes(b"tampered")
                     _MODELS.clear()
