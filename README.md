@@ -1,604 +1,362 @@
-# OliveSmart — inventaire d'oliviers satellite et drone
+<div align="center">
 
-Interface cartographique et détection de couronnes. **La comparaison Kaggle sur
-GPU T4 est terminée ; le YOLO11n retenu est intégré comme détecteur expérimental
-de la classe générique `tree` sur image drone.** Un détecteur satellite YOLO11s
-(entraîné sur Kaggle, évalué sur de vraies tuiles Esri d'une ferme de Meknès)
-est actif pour l'analyse de parcelle. Il n'existe pas
-de garantie de comptage exact, d'absence de faux positifs ou de diagnostic santé.
+<img src="assets/olivesmart_logo.png" alt="OliveSmart Logo" width="110" />
 
-## Architecture réellement exécutée
+# OliveSmart
 
-| Composant | Technologie / lancement | Port |
-|---|---|---|
-| UI | HTML + JavaScript + Leaflet, `node frontend-react\server.js` | 3000 |
-| Passerelle | Spring Boot 3.2.4, Java 17+, WebClient | 8080 |
-| API IA | Python `http.server.ThreadingHTTPServer`, PyTorch/Ultralytics | 8000 |
-| Entraînement | Notebook autonome dans **votre** compte Colab ou Kaggle, GPU requis | Cloud |
+### Containerized GeoAI Microservices Platform for Multi-Scale Olive Orchard Inventory, Canopy Health Screening & UAV Video Tracking
 
-Le dossier nommé `frontend-react` ne constitue pas une application React compilée.
-L'API Python n'est pas FastAPI. Aucune attention personnalisée ni fusion
-Sentinel-2 n'est démontrée dans ce pipeline actif.
+[![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](springboot-microservice-olive/pom.xml)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.2.4-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](springboot-microservice-olive/pom.xml)
+[![Python 3.11](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](Dockerfile.ai)
+[![Node.js 20](https://img.shields.io/badge/Node.js-20_Alpine-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](frontend-react/Dockerfile)
+[![YOLO11s + OpenVINO](https://img.shields.io/badge/YOLO11s-OpenVINO_FP32-0068B5?style=for-the-badge&logo=intel&logoColor=white)](models/config.json)
+[![gRPC HTTP/2](https://img.shields.io/badge/gRPC-HTTP%2F2_Protobuf-244C5A?style=for-the-badge&logo=grpc&logoColor=white)](proto/olive_inference.proto)
+[![RabbitMQ 3.13](https://img.shields.io/badge/RabbitMQ-3.13_AMQP-FF6600?style=for-the-badge&logo=rabbitmq&logoColor=white)](docker-compose.yml)
+[![Docker Compose](https://img.shields.io/badge/Docker-5_Containers-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
+[![Jenkins CI/CD](https://img.shields.io/badge/Jenkins-134_Tests-D24939?style=for-the-badge&logo=jenkins&logoColor=white)](Jenkinsfile)
+[![License](https://img.shields.io/badge/License-MIT_%2F_AGPL--3.0_(Ultralytics)-blue?style=for-the-badge)](frontend-react/package.json)
 
-Satellite : UI → `/api/v1/parcelles/analyser` → Python `/api/v1/analyze-parcel`.
-L'UI peut joindre directement Python si Spring est indisponible, **jamais
-remplacer l'analyse par une base statique**. Image drone et vidéo appellent
-respectivement `/api/v1/analyze-image` et `/api/v1/track-video-frame` sur Python.
-La copie HTML servie par Spring suit les mêmes règles.
+<p>
+  <a href="#live-demo">Live Demo</a> |
+  <a href="#software-architecture">Architecture</a> |
+  <a href="#key-capabilities">Capabilities</a> |
+  <a href="#getting-started">Getting Started</a> |
+  <a href="#api-grpc--amqp-contracts">API Reference</a> |
+  <a href="#cicd--automated-tests">CI/CD & Tests</a> |
+  <a href="#benchmarks--limitations">Benchmarks</a>
+</p>
 
-Image expérimentale : UI → routes same-origin `/api/v1/experimental/*` →
-Spring Boot → API Python → registre de modèles → YOLO11n. Le serveur Node
-ne relaie que les deux routes expérimentales autorisées, sans cookies ni
-identifiants du navigateur. La copie HTML Spring appelle directement sa
-propre passerelle ; il n'y a **aucun repli direct vers Python** pour cette voie.
+</div>
 
-La détection satellite utilise des tuiles Esri, le checkpoint YOLO11s satellite
-`models/satellite/` (agrandissement bicubique puis tuiles 640 px) et un proxy
-couleur ExG pour la santé, sans filtre morphologique ni repli heuristique. Le
-drone utilise un checkpoint distinct, des filtres et un
-tracker custom Optical Flow/RANSAC + IoU/Kalman, **pas BoT-SORT** malgré certains
-anciens intitulés. Les identités peuvent fragmenter avec mouvement/revisite :
-le cumul d'IDs n'est pas un comptage terrain validé. Une orthomosaïque
-géoréférencée constitue une alternative à comparer.
+---
 
-### Échecs explicites, couverture et santé
+## Table of Contents
 
-* Python indisponible / poids non déployés : erreur HTTP, pas d'arbres simulés.
-  Le repli `buildRichMoroccanOrchard` et le scénario synthétique `PROF_EXACT_9`
-  ne produisent plus de résultat API. Aucun mode démo automatique.
-* Satellite : passe simple jusqu'à **7 colonnes × 7 lignes** au zoom z19, avec
-  **auto-subdivision jusqu'à 16 × 16 tuiles** (~1,2 × 1,2 km) via `plan_parcel_coverage`.
-  Au-delà de 16 × 16, la zone est **refusée**, pas tronquée : HTTP 422, `NOT_ANALYZED`,
-  dimensions demandées dans `coverage`. Si Esri ne sert qu'une tuile « Map data not yet
-  available » en z19 (cas de Meknès), toute la parcelle est analysée en **z18**
-  (~0,50 m/px) et `coverage.fallbackFromZoom`/`fallbackReason` l'indiquent. Une
-  tuile absente/inutilisable aux deux zooms donne `NOT_COVERED`.
-* Un résultat `COMPLETE` avec zéro détection ne prouve pas l'absence d'oliviers.
-  Le zoom ne garantit ni date d'acquisition, ni résolution native, ni précision GPS.
-* Les états hérités SAIN/STRESS/SUSPECT sont des **proxies RGB ExG/GCC**.
-  Ils ne mesurent ni maladie, ni stress hydrique au sol. Les anciens poids
-  sanitaires sans provenance vérifiée ne sont pas chargés. Le score de
-  détection est séparé du proxy santé; aucun risque pathologique chiffré n'est affiché.
-* Les graphiques/valeurs historiques non vérifiés sont masqués dans l'UI.
-  Le panneau « métriques » et l'endpoint Spring lisent les exports réels
-  Python; fichiers absents → indisponible, sans valeurs codées en dur.
-* Les entrées rapport, synthèse et présentation sont retirées de l'interface.
-  Les documents historiques sur disque sont conservés. Le lien Colab télécharge
-  désormais le notebook fiable, identique sur les serveurs Node et Spring.
-* La disponibilité est affichée **par domaine** au chargement. Sans checkpoint
-  satellite, le bouton satellite est désactivé et « Analyser une image drone »
-  mène au mode utilisable. Un modèle drone ne remplace jamais le modèle satellite.
-  Les erreurs `MODEL_UNAVAILABLE` conservent leur cause dans Spring; elles ne
-  déclenchent pas un second appel inutile. Une erreur image efface les anciens
-  résultats et affiche « Non analysé », pas « 0 oliviers ».
+- [Overview](#overview)
+- [Key Capabilities](#key-capabilities)
+- [Live Demo](#live-demo)
+- [Software Architecture](#software-architecture)
+- [Technology Stack](#technology-stack)
+- [Getting Started](#getting-started)
+- [API, gRPC & AMQP Contracts](#api-grpc--amqp-contracts)
+- [CI/CD & Automated Tests](#cicd--automated-tests)
+- [Benchmarks & Limitations](#benchmarks--limitations)
+- [Repository Structure](#repository-structure)
+- [Team & License](#team--license)
 
-## Notebook Colab à utiliser
+---
 
-**[`notebooks/OliveSmart_reliable_colab.ipynb`](notebooks/OliveSmart_reliable_colab.ipynb)**,
-autonome et sans sorties d'entraînement préremplies. Les anciens notebooks
-`olive_tree_*training_colab*.ipynb` restent historiques : ne pas reprendre leurs
-splits de tuiles ni leurs pseudo-étiquettes sanitaires pour une validation indépendante.
+## Overview
 
-1. Télécharger ce `.ipynb` puis ouvrir [Google Colab](https://colab.research.google.com).
-   Choisir **Fichier → Importer le notebook**. Autre possibilité : déposer
-   personnellement le notebook dans Drive puis « Ouvrir avec Google Colaboratory ».
-2. Collecte/audit : un runtime **processeur (CPU)** suffit. Entraînement :
-   **Exécution → Modifier le type d'exécution → GPU T4**. Sans GPU attribué,
-   la cellule d'entraînement s'arrête. Une T4 n'est pas garantie par l'offre gratuite.
-3. Exécuter l'installation. **Votre** Drive est monté par la cellule du manifeste,
-   juste avant d'écrire les poids et résultats.
-   Les archives originales OTD annotées (environ 2 Gio d'espace libre requis, pas les
-   ~71,7 Go de vols bruts) sont téléchargées directement par le notebook
-   dans `/content/OliveSmart` : **pas de téléchargement volumineux sur le PC**.
-   Mendeley (Meknès) peut refuser les IP Colab : le notebook l'indique explicitement ;
-   désactiver alors `DOWNLOAD_MENDELEY_1X1` ou déposer vous-même les 46 originaux.
-   Les autres sources sont optionnelles. Fournir `manifest.csv` avec la provenance
-   réelle et des images satellite/négatives vérifiées avant validation.
-   Le manifeste, petit, peut rester sur Drive; les images restent sur le disque Colab.
-4. Renseigner le manifeste, vérifier les labels et lancer les cellules dans l'ordre.
-   Défaut : **100 époques**, patience 20, seed 42, batch 4,
-   YOLO11s (YOLO11m, RT-DETR-l et YOLO12s en option). Même budget/configuration
-   de données pour les modèles comparés. En cas de manque de VRAM, réduire le batch
-   et utiliser un nouveau RUN_ID. Ne pas considérer plus d'époques comme une garantie.
-5. Les runs/poids/courbes sont sauvegardés dans Drive. Après interruption,
-   reprendre avec **mêmes données/config/RUN_ID et RESUME=True**; `last.pt`
-   reprend un run interrompu, un run terminé est réutilisé. Ne pas modifier
-   les données d'un run existant. Le notebook vérifie hashes/configuration.
-   Les fichiers temporaires `/content` sont perdus si Colab supprime le runtime :
-   relancer les téléchargements puis reconstruire les tuiles avant reprise.
-6. Copier le dossier `results/<RUN_ID>/models` dans le projet après entraînement
-   et examen des métriques. La présence de `best.pt` ne suffit pas pour conclure
-   à une meilleure performance ou valider le pipeline déployé.
+**OliveSmart** is a containerized, multi-protocol GeoAI microservices platform for automated olive tree (*Olea europaea* L.) counting, canopy vigor screening, and UAV video deduplication across **Esri satellite tiles**, **high-resolution drone orthophotos**, and **moving aerial video feeds**.
 
-### Données : oliviers uniquement, provenance avant volume
+The platform decouples the web client, gateway validation, binary streaming contracts, synchronous inference, and asynchronous batch execution across **five isolated Docker containers** on `olivesmart-net`, backed by **SHA-256 weight verification**, explicit **uncertainty flags**, and a **134-test Jenkins CI/CD pipeline**.
 
-| Source | Contenu décrit | Conditions |
-|---|---|---|
-| [OTD Zenodo 13121962](https://zenodo.org/records/13121962) | UAV : 1 338 originales train + 385 val + 202 test | CC BY 4.0. `train_original.zip`, pas les augmentations en val/test; groupe au niveau vol/parcelle |
-| [OliveTreeCrownsDb v3](https://data.mendeley.com/datasets/xym8rd2srf/3) | Meknès : 46 photos originales 1x1 et 46 labels YOLO appariés | CC BY 4.0; EXIF RTK d'une mission sur une seule ferme, aucun site externe |
-| [AgML olive_tree_crown_detection](https://huggingface.co/datasets/Project-AgML/olive_tree_crown_detection) | 5 842 tuiles / 66 950 boîtes décrites | Dérivé Meknès; pas de groupe fourni, ne pas inventer l'indépendance |
-| `datasets/atlas_oliva_hybrid_dataset.zip` | 25 images satellite et 115 drone; 140 fichiers de labels non vides | Pas de manifeste parcelle/vol ni de scènes négatives identifiées; ne suffit pas pour le benchmark |
-| [Zenodo 8144164](https://zenodo.org/records/8144164) | Santé Verticillium UAV olivier, Grèce, environ 4,45 Go | Vérifier étiquettes réelles au niveau couronne; **pas intégré comme classifieur entraîné** |
-| [SPADE OC2, Zenodo 21510492](https://zenodo.org/records/21510492) | 21 tuiles d'orthomosaïque UAV, 482 polygones publisher `plant` | CC BY 4.0; un site/vol; TIFF 7 canaux uint16, premier triplet utilisé comme RGB et les autres ignorés (ordre spectral non nommé); holdout drone descriptif, jamais négatif quand non annoté |
-| [Puglia olive tree detection](https://github.com/rcilli2/olive_tree_detection_puglia) | Orthophotos aériennes RGB à 0,2 m/px et polygones | Espèce olivier annoncée, mais aucun fichier de licence trouvé; pas une image Esri satellite et pas redistribué/intégré sans clarification des droits |
+Main design goals:
+- **Multi-Scale Sensor Routing:** Supports multi-vertex GPS polygons over Zoom-19 / Zoom-18 Esri tiles (`256×256 px`, auto-subdivision up to `28×28` tiles), high-resolution `5472×3648 px` RTK UAV orthophotos (`1440×1440` tiling with `25%` overlap), and low-latency video frames (`416 px`).
+- **Dual-Transport Communication:** Uses **HTTP/2 Protobuf gRPC** (`:50051`, `32 MiB` frames) with automatic **Reactor Netty REST fallback** (`:8000`) for synchronous calls, and **RabbitMQ 3.13** (`prefetch_count=1` + dead-letter queue `dlq.errors`) for asynchronous batch jobs.
+- **CPU Inference Optimization:** Runs satellite `YOLO11s` weights with **OpenVINO FP32** on standard CPUs (`requirements.txt`, `Dockerfile.ai`) alongside async startup warmup and thread pinning.
+- **Diagnostic Safety & Uncertainty Governance:** Uncertified neural leaf-pathology weights remain disabled (`get_health_model()=None`). Canopy vigor is reported as calibrated **Gray-World ExG/GCC** proxies with `ARBRE_INCERTAIN` / `SANTE_INCERTAINE` flags rather than unverified disease claims.
 
-Roboflow : workspace/projet/version et clé saisie dans votre Colab; Kaggle :
-votre `kaggle.json` privé et un jeu **olivier** vérifié; HF/Zenodo/Drive :
-sources optionnelles, contrôle d'espace libre et téléchargement reprenable.
-Ne pas enregistrer des clés dans le notebook, Git ou les exports. Aucun jeu
-générique d'arbres n'est autorisé comme jeu d'entraînement; les checkpoints
-officiels COCO servent uniquement d'initialisation avant ajustement olivier.
-Les négatifs contrôlés (routes, sol nu, toits) restent indispensables.
-Un arbre d'espèce inconnue ne devient ni positif olive ni négatif par supposition.
+---
 
-Aucun jeu marocain satellite public avec labels par couronne, ni jeu vidéo/MOT
-d'oliviers, n'a été confirmé. SPADE ne contient pas de séquences vidéo. Le candidat
-Puglia est une orthophoto aérienne à résolution plus fine et sa licence est absente;
-il ne valide donc pas l'analyse sur tuiles Esri et son utilisation est bloquée en
-attendant l'autorisation des auteurs. Collecter des tuiles satellite marocaines
-annotées indépendamment; ne pas annoncer une validation marocaine à partir de jeux
-grecs ou de tuiles issues de 46 photos.
+## Key Capabilities
 
-### Collection locale et préparation Colab
+| Workflow | Engine & Pipeline | Technical Details |
+| :--- | :--- | :--- |
+| **Satellite Cadastral Inventory** | `sat-v2-multisource` (`YOLO11s` + OpenVINO FP32) | Esri World Imagery Z19 (`~0.25 m/px`) with automatic Z18 fallback (`~0.50 m/px`), atomic `tile_cache/`, Python Ray-Casting geofencing (`cv2.pointPolygonTest`), auto-subdivision up to `28×28` tiles (`satellite_coverage.py`), spectral gate (`ExG >= 8.0`, `GCC >= 0.34`) and pit filter |
+| **UAV Orthophoto Detection** | `kaggle-v3-multisite` (`YOLO11s`) | Native `1440×1440` tiling (`stride 1080`, `25%` overlap, `conf=0.45`) for orthophotos `>= 1800 px`, `640 px` global pass (`conf=0.30`) for smaller images, interactive `S1..S4` ROI polygon masking, plus isolated `/api/v1/experimental/*` routes |
+| **Live UAV Video Tracking** | `DroneVideoTrackerManager` (Lucas-Kanade + 2D RANSAC) | `<= 480 px` downscaling + `416 px` YOLO pass (`conf=0.35`, texture check `std >= 5.0`), optical flow + RANSAC homography deduplication (`cumulativeUniqueTrees`), exponential moving average (`alpha = 0.35`) health smoothing |
+| **Chromatic Calibration & Proxies** | Gray-World normalization + spectral indices | Sky-excluded `320 px` Gray-World normalization, parcel-relative Z-score over `ExG = 2G - R - B` and `GCC = G / (R + G + B)`, dual flags (`ARBRE_INCERTAIN`, `SANTE_INCERTAINE`) |
 
-Le collecteur `notebooks/olive_data_preparation.py` rassemble les **originales**
-OTD (`train_original`, `valid`, `test`, environ 309 Mo compressés, checksums
-éditeur contrôlés) et l'archive du projet. Pas de `train.zip` augmenté, pas de
-transfert vers Google et pas d'entraînement local :
+---
 
-```powershell
-python -c "from notebooks.olive_data_preparation import collect_training_candidates; collect_training_candidates(r'dataset_extracted\training_sources', r'datasets\atlas_oliva_hybrid_dataset.zip')"
-```
+## Live Demo
 
-Le dossier produit contient les images/labels, `candidates.csv` et `audit.json`.
-Il est ignoré par Git. L'audit calcule les boîtes hors image, labels absents,
-labels vides et doublons de pixels décodés, même si l'encodage des fichiers diffère.
-Les annotations originales ne sont pas modifiées. Un inventaire existant est
-préservé : choisir une nouvelle destination pour une nouvelle collecte.
+### Demo Video (`02:54`)
 
-**Les candidats ne sont pas prêts à entraîner.** Compléter les groupes/preuves,
-licences manquantes, vérifications d'espèce et de scène complète; contrôler les
-négatifs, traiter les doublons et débordements, puis sauvegarder une copie validée
-sous `manifest.csv`. Le collecteur ne transforme ni un label absent en négatif,
-ni un split éditeur en groupe indépendant. Le notebook embarque le même audit.
+Full walkthrough recording of the running platform across all four workflows:
 
-Pour enrichir le domaine marocain, privilégier le dossier **1x1** de
-OliveTreeCrownsDb, pas ses variantes 3x3/6x6/9x9 ajoutées comme nouvelles scènes.
-Pour télécharger les 46 originales v3 (~390 Mo), vérifier leurs SHA-256 publiés
-et ajouter leur audit à l'inventaire existant sans l'écraser :
+https://github.com/user-attachments/assets/96516a5c-e574-456a-92a4-e7728af305a1
 
-```powershell
-python -c "from notebooks.olive_data_preparation import download_mendeley_1x1; download_mendeley_1x1(r'dataset_extracted\training_sources\Meknes_1x1')"
-python -c "from notebooks.olive_data_preparation import append_meknes_candidates; append_meknes_candidates(r'dataset_extracted\training_sources', r'dataset_extracted\training_sources\Meknes_1x1')"
-```
+| Timestamp | Workflow | Actions Shown |
+| :---: | :--- | :--- |
+| `00:00 - 00:44` | **Presentation Portal** | Interactive landing view showcasing Haouz Z19 (`97` crowns), Meknes UAV (`123` trees), Gray-World ExG/GCC health screening, and Lucas-Kanade video deduplication |
+| `00:48 - 01:24` | **Satellite Cadastral Mode** | Drawing and adjusting a GPS polygon over Haouz orchards, executing `4×5` Zoom-19 tiles (`182` trees detected, `72%` health proxy, `7.8 m` mean crown diameter) |
+| `01:28 - 01:52` | **UAV Orthophoto ROI Studio** | Selecting ROI `S1-S4` and running `Kaggle Drone V3` (`32` trees detected, `97%` orchard health proxy, bounding-box zoom inspection) |
+| `01:56 - 02:54` | **Live UAV Video Tracking** | Defining ROI `P1-P4` and running continuous tracking with persistent IDs (`#1..#28`), deduplicated counter (`Uniques: 28` at `9.3 FPS`), and per-tree confidence |
 
-Le notebook Colab réalise la même collecte dans le compte Google de l'utilisateur.
-La source décrit une seule ferme : les 46 photos ne prouvent pas 46 parcelles
-indépendantes. Le collecteur ajoute les lignes comme candidats sans remplir de
-groupes ni déclarer de négatifs vérifiés. Son dossier « Images Without Crowns » fournit des **candidats
-négatifs tuilés à vérifier et rattacher à leurs scènes sources**, pas un test
-indépendant automatiquement validé. AgML en est un dérivé : ne pas compter deux
-fois les mêmes données. Ces fichiers Meknès ne sont pas téléchargés par le
-collecteur OTD.
+---
 
-### Adaptation exploratoire drone Meknès sur Kaggle
+### Interactive Web Interface Screenshots
 
-Le notebook [OliveSmart_meknes_adaptation_kaggle.ipynb](notebooks/OliveSmart_meknes_adaptation_kaggle.ipynb),
-généré par `generate_meknes_notebook.py`, prépare une comparaison YOLO11n
-ajusté depuis `n640_flight` / YOLO11s ajusté depuis COCO. Les annotations OTD
-génériques ne sont **pas** ajoutées comme vérité olivier. Le modèle de
-l'application reste inchangé tant que les résultats n'ont pas été examinés.
-L'exécution privée est disponible sur
-[Kaggle — adaptation Meknès GPU](https://www.kaggle.com/code/moadmoussaoui/olivesmart-meknes-adaptation-gpu),
-avec la [préparation publique CPU](https://www.kaggle.com/code/moadmoussaoui/olivesmart-meknes-source-check)
-comme entrée. L'état courant et les résultats calculés sont dans les logs/sorties
-Kaggle, pas garantis par la présence du notebook dans le dépôt.
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_portal_new.jpg" alt="Presentation Portal" width="100%" /><br/>
+      <sub><b>(a) Interactive Portal</b> — Haouz Z19 demo (97 crowns) & Esri Z18 metrics (91.2% precision, 86.4% F1)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_satellite_new.jpg" alt="Satellite Dashboard" width="100%" /><br/>
+      <sub><b>(b) Satellite Cadastral Mode</b> — 6-vertex Haouz polygon (168 trees, 3×5 Z19 tiles, 6,970 ms)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_drone_new.jpg" alt="Drone ROI Studio" width="100%" /><br/>
+      <sub><b>(c) UAV Orthophoto ROI Studio</b> — Drone V3 over S1-S4 ROI (32 trees, 159 ms, 72% mean conf.)</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="figures/architecture/ui_video_new.jpg" alt="Video Tracking Studio" width="100%" /><br/>
+      <sub><b>(d) Live UAV Video Tracking</b> — P1-P4 ROI tracking at 10.5 FPS (21 persistent IDs, 95 ms/frame)</sub>
+    </td>
+  </tr>
+</table>
 
-Les originaux publics ont été contrôlés par SHA-256 : **46 images, 6 373
-annotations, 106 boîtes dépassant le bord**. L'intersection visible est
-conservée et auditée. Les EXIF indiquent une mission du 27 avril 2021,
-16:00:07–16:02:46. Le terrain numérique vient de `DEM_Meknas.txt` ;
-`DEM_Meknas.tif` est une image RGB, pas un raster de hauteurs.
+---
 
-Le protocole conserve **un seul groupe de provenance**. Des empreintes nadir
-estimées à partir des EXIF et du minimum du terrain, avec marges de hauteur
-et de bord de 10 m, permettent **15 originaux d'entraînement / 3 de
-validation / 28 exclus** avant tuilage. La correspondance des références
-verticales n'est pas contrôlée par un relevé indépendant : ce découpage
-réduit le risque de recouvrement, mais ne certifie pas l'indépendance.
-Les 2 057 et 359 annotations de ces partitions sont des **instances par
-image**, pas des nombres d'arbres uniques. Les garde-fous du notebook fiable
-à cinq groupes restent inchangés ; ce protocole est volontairement distinct.
+## Software Architecture
 
-Deux crops « Images Without Crowns » sont rattachés aux parents de validation
-et contrôlés contre leurs pixels et annotations. Les faux positifs mesurés
-sur ces crops ne sont ni un test indépendant ni une évaluation contre toutes
-les autres espèces. Le test externe, la santé, le satellite et le suivi vidéo
-restent **non évalués**, jamais chiffrés à zéro.
+OliveSmart runs across **five Docker containers** connected via a private bridge network (`olivesmart-net`). Clients connect either through the **Node.js 20 BFF proxy** (`:3000`, serving the HTML5/JS + Leaflet SPA in `frontend-react/`) or directly to the **Spring Boot API Gateway** (`:8080`, serving `static/index.html`).
 
-La préparation CPU sur Kaggle utilise le lien officiel « Download All »
-(~1,96 Go), car le téléchargement individuel y renvoie HTTP 403. Elle extrait
-uniquement les 95 fichiers publics aux tailles/empreintes figées dans
-`notebooks/meknes_source_manifest.json` et les constantes de préparation ;
-aucune image locale privée n'est téléversée. Sa sortie
-`Meknes_1x1_public_v3.zip` et la sortie du précédent notebook Kaggle servent
-d'Inputs au notebook GPU. Sans bundle, l'archive officielle est téléchargée
-directement depuis Kaggle ; tout échec ou changement d'empreinte arrête le travail.
+<div align="center">
+  <img src="figures/architecture/olivesmart_unified_architecture.png" alt="OliveSmart Unified Microservices Architecture" width="96%" />
+  <br/>
+  <sub><i>Figure 1 — Containerized microservices architecture across Frontend BFF, Spring Boot Gateway, gRPC/REST AI Engine, RabbitMQ broker, and AMQP Worker.</i></sub>
+</div>
 
-Choisir **GPU T4 x2**, Internet activé ; une opération CUDA doit réussir
-avant l'entraînement (GPU 0 utilisé). Les tuiles natives 960 px / pas 720 px
-sont générées après la séparation. Les deux stratégies comparent ensuite
-image entière et tuilage avec NMS globale : AP50, mAP50–95, F1, MAE/biais de
-comptage par original, faux positifs sur les deux crops et latence mesurée.
-La sélection et le seuil utilisent uniquement cette validation interne ;
-aucun intervalle de confiance indépendant n'est inventé sur trois vues
-qui se chevauchent entre elles. `best.pt`, `last.pt`, rapports et configuration
-de reprise sont sauvegardés ; l'export final n'existe qu'après réussite.
+<br/>
 
-**Résultats de la version 1 : exécution terminée en 21 min 34 s sur T4.**
-Le [rapport conservé](evaluation/results/meknes_adaptation_v1.json) contient
-les six configurations, leurs seuils et les comptes par original. Les métriques
-ci-dessous portent sur les **trois mêmes photos de validation**, pas sur un test externe.
+<div align="center">
+  <img src="figures/architecture/olivesmart_sequence_diagram.png" alt="OliveSmart Sequence Diagram" width="96%" />
+  <br/>
+  <sub><i>Figure 2 — Runtime sequences: synchronous satellite parcel analysis (top), asynchronous RabbitMQ batch jobs with DLQ isolation (middle), and UAV video frame tracking (bottom).</i></sub>
+</div>
 
-| Stratégie | Seuil | AP50 | mAP50–95 | F1 | MAE comptage/original |
-|---|---|---|---|---|---|
-| Ancien `n640_flight`, image entière | 0,10 | 0,0045 | 0,0011 | 0,0000 | 118,00 |
-| Ancien `n640_flight`, tuilage 960 | 0,10 | 0,0176 | 0,0066 | 0,0363 | 74,00 |
-| YOLO11n ajusté, tuilage 960 | 0,75 | 0,8992 | 0,5181 | 0,8708 | 9,67 |
-| YOLO11s ajusté, tuilage 960 | 0,80 | 0,9325 | 0,5217 | 0,8754 | 9,33 |
+### Microservices & Network Topology (`olivesmart-net`)
 
-Le notebook retient **YOLO11n ajusté + tuilage 960** : l'écart de F1 avec
-YOLO11s est inférieur à 0,005, et sa latence médiane mesurée est plus faible
-(1 009 contre 1 074 ms sur T4). YOLO11s reste légèrement meilleur en AP/F1 ;
-la règle de sélection n'établit pas une supériorité statistique de YOLO11n.
-Au seuil retenu, YOLO11n trouve 300 instances correctes, manque 59 annotations
-et produit 30 faux positifs sur les photos positives. Les deux crops négatifs
-ne déclenchent aucune boîte : cela ne signifie **pas** zéro faux positif partout.
+| Container | Technology & Port | Primary Endpoints / Queues | Responsibility |
+| :--- | :--- | :--- | :--- |
+| **`olivesmart-frontend-ui`** | Node.js 20 Alpine (`:3000`) | SPA + `/api/v1/*` proxy (`16 MiB`, `185 s`) | Serves HTML5/JS + Leaflet SPA (`frontend-react/`), HTTP `206` video streaming, `4 MiB` ETag/`304` cache, Gzip, Keep-Alive (`32` sockets), `Server-Timing` |
+| **`springboot-gateway`** | Java 17, Spring Boot 3.2.4 (`:8080`) | `/api/v1/parcelles/*`, `/api/v1/experimental/*`, `static/index.html` | Spring MVC/Tomcat ingress + `32`-socket Netty `WebClient` pool (`TCP_NODELAY`), DTO validation, RFC 7807 `ProblemDetail` errors, bounded timeouts (`180 s` / `110 s` / `10 s`), `OliveGrpcClient` |
+| **`olivesmart-ai-engine`** | Python 3.11 (`:8000` REST, `:50051` gRPC) | `/api/v1/analyze-parcel`, `/api/v1/analyze-image`, `/api/v1/track-video-frame`, `/api/v1/model-metrics` | Multi-threaded HTTP/1.1 + HTTP/2 Protobuf server, `YOLO11s` (`OpenVINO FP32` + PyTorch), Python Ray-Casting, Gray-World, LK+RANSAC, SHA-256 registry |
+| **`olivesmart-ai-worker`** | Python 3.11 (`rabbitmq_worker.py`) | `satellite.parcel.q`, `drone.image.q`, `drone.video.q` | Asynchronous batch RPC consumer with `prefetch_count=1` back-pressure & `120 s` `RabbitTemplate` reply timeout |
+| **`olivesmart-rabbitmq`** | RabbitMQ 3.13 Management (`:5672`, `:15672`) | `olive.analysis.exchange`, `analysis.events.q`, `olive.dlx` -> `dlq.errors` | Durable direct exchange, completion event auditing, and dead-letter fault isolation |
 
-Le checkpoint exporté a été téléchargé, son SHA-256 contrôlé et les métriques
-recalculées depuis les prédictions sauvegardées. Sur CPU, `DJI_0385` reproduit
-les 99 détections Kaggle pour 110 annotations. **La démo actuelle
-`demo_drone_orthophoto.jpg` retourne toujours zéro** avec ce nouveau checkpoint
-au seuil 0,75 (score maximal observé 0,0131). Elle n'a pas de vérité terrain
-permettant d'interpréter ce zéro comme une absence d'oliviers.
-Le problème de cette démo n'est donc pas déclaré corrigé ; le checkpoint
-`6748759a4037da43d9c6b1a92d1261e87864b967c3b2c2ceb268229e937e9ea5`
-n'a pas remplacé le modèle de l'application. Il est disponible comme **voie
-expérimentale séparée** (section « Voie expérimentale `Olive_Tree` Meknès »).
+---
 
-### Contrat du manifeste et évaluation
+## Technology Stack
 
-Une ligne par **scène source complète**, annotations YOLO `0 cx cy w h`
-(classe unique `Olive_Tree`). Champs :
-`scene_id,group_id,group_evidence,sensor,image,label,source,licence,species_verified,negative_verified,is_full_scene`;
-option `area_ha` réellement mesurée. `image/label` relatifs au dossier de données,
-capteur `satellite` ou `drone`, booléens `true/false`.
-Commencer avec le [modèle vide](notebooks/manifest_template.csv) et suivre la
-[checklist du manifeste](notebooks/MANIFEST_CHECKLIST.md); le modèle n'inclut
-aucune donnée ou provenance fictive.
-Le groupe est **global aux capteurs**, aux vols d'une même parcelle et aux
-variantes/redimensionnements. Pas de découpage aléatoire des tuiles.
-Sans groupe/preuve : erreur explicite, pas de métrique scientifique.
-`species_verified=true` est requis pour chaque scène positive; pour une scène
-négative, `negative_verified=true` suffit et `species_verified` peut être
-`false`. Un arbre d'espèce inconnue ne devient pas un positif olive.
+| Layer | Technologies Used |
+| :--- | :--- |
+| **Frontend & BFF** | HTML5, JavaScript (ES6), Leaflet `1.9.4`, Tailwind CSS CDN, Node.js `20` HTTP/Keep-Alive reverse proxy |
+| **API Gateway** | Java `17`, Spring Boot `3.2.4` (`spring-boot-starter-web`, `spring-boot-starter-webflux` Netty `WebClient`, `spring-boot-starter-amqp`, `spring-boot-starter-validation`), gRPC Netty `1.68.1`, Protobuf `3.25.5` |
+| **AI & Computer Vision** | Python `3.11+`, PyTorch `2.0+`, Ultralytics `8.3+` (`YOLO11s`), OpenVINO `2026.5` (FP32), ONNX Runtime, OpenCV (`cv2`), Pillow, NumPy |
+| **Messaging & RPC** | Protocol Buffers (`olive_inference.proto`), HTTP/2 gRPC (`grpcio`), RabbitMQ `3.13` AMQP 0-9-1 (`pika`) |
+| **CI/CD & DevOps** | Docker & Docker Compose, Jenkins JCasC (`jenkins/casc.yaml`), Ngrok webhooks (`ngrok/ngrok.yml`), Maven `3.9+`, Node Test Runner, Python `unittest` |
 
-Les groupes train/val/test sont créés **avant tuilage**, sans chevauchement de
-groupes. Un run peut cibler un domaine seul (drone ou satellite); positifs dans
-chaque partition et négatifs vérifiés en validation/test sont requis pour chaque
-domaine entraîné. Les domaines absents ne sont pas simulés ni exportés.
-Les boîtes dépassant l'image sont comptées puis refusées par défaut;
-après inspection, `CLIP_BOXES=True` coupe à l'étendue visible, journalise le
-nombre et refuse les boîtes sans aire. Ne pas ignorer les débordements connus
-de l'archive ni prétendre que tous ses labels sont inutilisables.
+---
 
-Le benchmark compare plein cadre, tuiles 640 et double échelle 640/960.
-Seuil de confiance choisi sur validation par F1 puis MAE; modèle/mode choisi
-par mAP50-95, puis MAE, faux positifs et latence. Le test ne choisit pas le modèle.
-Exports : AP50, mAP50-95, précision, rappel, F1, **MAE par scène** après NMS,
-FP sur négatifs (par scène, par hectare si empreinte connue), latence,
-tailles/groupes, hashes, versions, prédictions, model card et courbes.
-AP = interpolation 101 points sur scènes originales : ce n'est pas le
-protocole COCO aire/maxDet complet.
+## Getting Started
 
-**Attention :** ces résultats évaluent le détecteur Colab, pas les filtres
-morphologiques/tracking de l'application. Les exports le déclarent avec
-`application_pipeline_evaluated=false`. Une validation terrain indépendante
-et un test du pipeline déployé restent nécessaires. Latence T4 ≠ latence CPU.
-Le notebook compare ByteTrack/BoT-SORT sur clips fournis; sans vérités d'identité,
-pas de HOTA/IDF1. La comparaison au RANSAC actuel nécessite un adaptateur local
-et les mêmes clips. La santé reste non entraînée sans labels terrain de couronnes.
-Une étape supervisée optionnelle requiert le CSV `crown_id,image,class_name,group_id,
-group_evidence,label_evidence,field_verified,scope,source,licence`, des couronnes
-vérifiées (`scope=crown`, `field_verified=true`) et chaque classe dans les trois
-partitions groupées. Elle exporte poids, matrice de confusion, accuracy/balanced
-accuracy et provenance, sans déploiement clinique automatique.
+### Prerequisites
+- **Docker Engine** & **Docker Compose** (recommended for the 5-container stack)
+- *For local non-Docker execution:* **Python 3.11+**, **Java 17+**, **Maven 3.9+**, **Node.js 18+** (or 20+)
 
-## Installation locale et déploiement
+---
 
-Python **3.11+**, Java 17+ et Maven, Node.js. Les poids existants privés/non suivis
-ou génériques ne sont pas présumés fiables, même si des `.pt` sont présents.
+### Option 1 — Docker Compose (Recommended)
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/moadms/OliveSmart-Project.git
+   cd OliveSmart-Project
+   ```
+
+2. **Build and start all 5 containers:**
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+3. **Service URLs:**
+
+   | Service | URL |
+   | :--- | :--- |
+   | **Web Application (Node BFF)** | [`http://localhost:3000`](http://localhost:3000) |
+   | **Spring Boot Gateway & Static UI** | [`http://localhost:8080`](http://localhost:8080) |
+   | **Gateway Model Registry Readiness** | [`http://localhost:8080/api/v1/parcelles/metriques-modele`](http://localhost:8080/api/v1/parcelles/metriques-modele) |
+   | **Python AI Metrics** | [`http://localhost:8000/api/v1/model-metrics`](http://localhost:8000/api/v1/model-metrics) |
+   | **RabbitMQ Management UI** | [`http://localhost:15672`](http://localhost:15672) *(default: `olivesmart` / `olivesmart`)* |
+
+---
+
+### Option 2 — Local Development (3 Terminals / Windows)
 
 ```powershell
+# Terminal 1 - Python AI Inference Engine (:8000 and :50051 when grpcio is installed)
 python -m pip install -r requirements.txt
 $env:OLIVESMART_MODEL_CONFIG = "$PWD\models\config.json"
 python ai_engine_server.py
-```
 
-Le dossier `models` contient les exports et configurations par domaine; voir
-`models/config.example.json`. Chemins relatifs au fichier config, domaine,
-classes attendues, version et hash de poids évalués sont contrôlés. Pas de
-recherche automatique de `yolo11s.pt` COCO ni de checkpoint d'un autre domaine.
-
-### Modèle drone intégré (`otd-yolo11s-66bef53e1372`)
-
-`models/config.json` + `models/drone/` contiennent un YOLO11s entraîné sur GPU T4
-Colab (100 époques, imgsz 640, seed 42) sur OTD (Zenodo 13121962, UAV), split
-train/valid/test **de l'éditeur** (1 338 / 385 / 202 images). Seuil 0,60 choisi
-sur valid; résultats calculés sur test (202 images, 1 951 arbres), détails dans
-`models/drone/eval/` :
-
-| Modèle | AP50 | mAP50-95 | P | R | F1 | MAE comptage/image |
-|---|---|---|---|---|---|---|
-| YOLO11s historique (drone) | 0,985 | 0,844 | 0,959 | 0,953 | 0,956 | 0,59 (TP 1860, FP 79, FN 91) |
-| Ancien `best.pt` (sha `c1c08587…`) | 0,002 | 0,001 | 0,007 | 0,012 | 0,008 | 4,51 |
-
-Limites : indépendance parcelle/vol du split éditeur **non vérifiée** (pas de
-métadonnées) ; aucune scène négative vérifiée, donc faux positifs sur négatifs
-non mesurés ; métriques du détecteur seul (filtres et tracking de l'application
-non évalués) ; ce modèle sert uniquement le domaine drone (le satellite a son
-propre checkpoint, ci-dessous). L'ancien `best.pt` n'a peut-être pas
-été conçu pour ces images UAV : la comparaison ne mesure que ce jeu de test.
-Le checkpoint encode sa classe source sous le nom `item`; le mapping explicite
-vers `Olive_Tree` dans `models/config.json` est hérité de l'interface et ne change
-pas les poids. Il ne prouve pas l'espèce : OTD ne la confirme pas. Les scores du
-split éditeur ne sont pas directement comparables à ceux du split par vols
-du modèle Kaggle ci-dessous.
-
-Limite observée sur le projet : l'appel réel `/api/v1/analyze-image` sur
-`drone_0001.jpg` de l'archive locale, sans ROI, retourne **10 détections pour
-101 annotations**. Ce contrôle ponctuel n'est pas un benchmark indépendant;
-il confirme que les bons scores OTD ne garantissent pas le comptage local.
-Aucun nouveau modèle amélioré n'est déclaré à partir de cette collecte seule.
-
-### Modèle Kaggle intégré : `n640_flight` (expérimental)
-
-Le checkpoint actif est `models/experimental_tree/n640_flight/best.pt`,
-issu de la version 1 du notebook
-[OliveSmart experiments GPU](https://www.kaggle.com/code/moadmoussaoui/olivesmart-experiments-gpu).
-Les huit expériences ont terminé sur Tesla T4 ; la sélection utilise le F1
-de validation, puis la latence GPU si l'écart de F1 est inférieur à 0,005.
-Le YOLO11n retenu utilise **imgsz 640, confiance 0,40, NMS IoU 0,50,
-max_det 3 000**, sans filtres ExG ni SAHI sur cette voie.
-
-| Partition | Images | Vols déduits | AP50 | mAP50-95 | F1 | MAE comptage/image |
-|---|---|---|---|---|---|---|
-| Validation | 403 | 2 | 0,9567 | 0,7420 | 0,9396 | 0,8362 |
-| Test | 359 | 2 | 0,9356 | 0,7759 | 0,9184 | 1,1226 |
-
-L'entraînement utilise 1 163 images de 4 vols déduits. Les groupes sont
-inférés des noms/horodatages DJI : **une ferme, une journée, indépendance
-spatiale non prouvée**. AP est calculée par interpolation à 101 points,
-pas par le protocole COCO complet aire/maxDet. Aucune scène négative vérifiée :
-les faux positifs sur négatifs sont **non mesurés**, pas égaux à zéro.
-La classe OTD est `tree`, sans confirmation d'espèce ; ces chiffres ne sont
-ni une validation d'oliviers, ni un benchmark indépendant multi-sites.
-La latence GPU exportée n'est pas celle de l'application locale sur CPU.
-
-Le registre `models/experimental_tree/config.json` vérifie le SHA-256 du
-checkpoint contre la configuration **et** la model card, la version, la
-classe, les paramètres d'inférence et la cohérence des tailles/groupes.
-`OLIVESMART_EXPERIMENTAL_TREE_CONFIG` peut désigner une autre configuration
-expérimentale vérifiée. Le smoke run précédent (`best.pt`, `smoke_card.json`)
-est conservé, mais n'est plus actif. Les exports Kaggle sont conservés sans
-modification : `deployed_to_application: false` dans la card décrit l'état
-**au moment de l'export**, pas l'état actuel du service.
-
-Dans l'onglet image drone, **Essai Kaggle « tree » — image entière** affiche
-des cadres cyan et les métadonnées/mesures du modèle. L'image entière est
-analysée, **sans ROI**, avec redimensionnement par YOLO à 640 px ; un fichier
-image importé est transmis sans redimensionnement préalable par l'UI.
-Les anciens résultats olivier, santé et âge sont effacés pour éviter tout
-mélange. Ce modèle n'est chargé ni par les routes satellite/drone normales,
-ni par le suivi vidéo ; il ne rend pas le satellite disponible et ne fournit
-aucun diagnostic de santé.
-
-Contrats disponibles sur Spring (8080), Python (8000) et, par proxy, Node :
-`GET /api/v1/experimental/tree-model` et
-`POST /api/v1/experimental/tree-detection`, corps JSON `{"image_base64":"..."}`.
-La réponse contient `EXPERIMENTAL_ONLY`, `label: tree`, des boîtes normalisées,
-le hash/version du modèle et les avertissements. Entrée invalide → 400,
-modèle/service absent → 503, réponse IA invalide → 502, délai passerelle
-dépassé → 504 ; jamais un faux succès ou des arbres simulés.
-Node limite le corps à 16 Mio et attend au plus 115 s ; Spring attend
-110 s pour l'inférence ; l'UI attend 120 s. L'inférence expérimentale est
-sérialisée dans chaque processus Python pour protéger le prédicteur partagé.
-
-### Voie expérimentale `Olive_Tree` Meknès (`meknes_n640_tile960_v1`)
-
-Le YOLO11n ajusté sur Meknès est servi **à côté** de `n640_flight`, sans le
-remplacer : `models/experimental_olive/config.json` pointe vers
-`meknes_n640_tile960_v1/best.pt` et sa `model_card.json` Kaggle d'origine.
-Le registre refuse de charger le checkpoint si le SHA-256, la classe
-`Olive_Tree`, le tag d'entraînement, l'absence de test indépendant ou le
-protocole d'inférence évalué ne concordent pas. L'inférence reproduit ce
-protocole : **tuiles natives de 960 px, pas de 720 px, redimensionnées à
-640 px, prédiction à 0,001, NMS globale IoU 0,50 entre tuiles, puis seuil
-0,75**. Une image plus petite que 960 px reste une seule tuile.
-`OLIVESMART_EXPERIMENTAL_OLIVE_CONFIG` peut désigner une autre configuration.
-
-Contrats (Python, Spring et proxy Node) :
-`GET /api/v1/experimental/olive-model` et
-`POST /api/v1/experimental/olive-detection`, corps `{"image_base64":"..."}`.
-La réponse porte `label: Olive_Tree`, le nombre de tuiles, des boîtes
-normalisées, les métriques de **validation intra-ferme** (`test: null`) et
-les limites de la card. Spring rejette une réponse dont la classe, le domaine,
-le mode de tuilage ou le statut d'indépendance diffère, et la voie `tree`
-rejette toujours une classe `Olive_Tree` (pas de mélange de voies).
-`class_is_verified_olive` reste `false` : les annotations viennent d'un
-verger d'oliviers, mais la distinction avec d'autres espèces n'a pas été testée.
-
-Dans l'onglet image drone, le bouton **Essai Kaggle Meknès « Olive_Tree » —
-tuiles 960 px** dessine des cadres vert lime. Le sélecteur **Photo de
-validation Meknès** charge `DJI_0385`, `DJI_0384` ou `DJI_0386` via
-`/samples/meknes/…`, uniquement si OliveTreeCrownsDb v3 a été téléchargé dans
-`dataset_extracted/training_sources/Meknes_1x1/images` (fichiers non suivis
-par git ; liste blanche de ces trois noms). Les octets originaux sont envoyés
-sans réencodage. Ces photos ont servi à choisir le seuil : les utiliser montre
-le fonctionnement de l'intégration, **pas** une performance indépendante.
-
-Vérification réelle locale (CPU, Ultralytics 8.4.51), via Node → Spring →
-Python : 99 / 120 / 111 détections sur `DJI_0385` / `DJI_0384` / `DJI_0386`
-(40 tuiles chacune, environ 10 s par photo), soit exactement les comptes
-Kaggle. La démo `demo_drone_orthophoto.jpg` (640 px, une tuile) donne
-toujours **0 détection**. Santé, satellite et suivi vidéo ne passent pas par
-cette voie.
-
-Dans deux autres terminaux :
-
-```powershell
+# Terminal 2 - Java 17 Spring Boot Gateway (:8080)
 mvn -f springboot-microservice-olive\pom.xml spring-boot:run
+
+# Terminal 3 - Node.js BFF & Web SPA (:3000)
 node frontend-react\server.js
 ```
 
-Ouvrir `http://localhost:3000` (ou `$env:PORT='3001'` avant Node si 3000 est occupé).
-Le proxy Node lit `OLIVESMART_GATEWAY_URL` (défaut `http://127.0.0.1:8080`) ;
-Spring lit `olivesmart.ai.service-url` (défaut `http://localhost:8000`).
-Pour héberger ces services séparément, configurer leurs adresses côté serveur ;
-l'UI expérimentale conserve des URLs relatives.
-Le premier chargement du modèle drone sur CPU peut prendre environ une minute;
-l'UI borne les requêtes de détection à deux minutes et affiche les erreurs.
-`/health` vérifie seulement que le serveur Python
-répond; `/api/v1/model-metrics` vérifie les fichiers de modèle/export par domaine.
-`/api/v1/experimental/tree-model` vérifie séparément l'export Kaggle ;
-la vérification des fichiers n'est pas un test de disponibilité GPU ni une
-garantie d'inférence. Aucun entraînement n'est exécuté par les services locaux.
-Le panneau « Actualiser les métriques » affiche les résultats disponibles même si
-l'autre domaine est indisponible. L'API renvoie 503 si aucun export n'est vérifié.
-Ultralytics est AGPL-3.0 : vérifier les obligations applicables à votre déploiement
-et les licences de chaque jeu de données.
+Windows batch scripts (`Lancer_Tout_Le_Projet.bat`, `Lancer_Spring_Boot_8080.bat`, `Lancer_Frontend_React_3000.bat`) are also included at the repository root.
 
-### Expérience drone v2 multi-résolution (Kaggle)
+---
 
-`notebooks/OliveSmart_drone_v2_kaggle.ipynb` compare deux initialisations
-Meknès v1 après entraînement multi-résolution, avec dégradations simulant les
-frames vidéo. Les seuils sont choisis uniquement sur la validation spatiale
-interne Meknès (3 vues d'une ferme/mission). Le notebook réserve SPADE OC2
-(Zenodo 21510492, CC BY 4.0) comme holdout externe d'une seule
-orthomosaïque ; les tuiles sans annotations ne sont pas traitées comme
-négatives. Les frames 480×320 sont simulées, donc aucune métrique de tracking
-sur vidéo réelle n'est revendiquée. Le modèle exporté demeure expérimental et
-n'est pas automatiquement activé dans l'application.
+### Option 3 — Jenkins + Ngrok CI/CD Environment
 
-Pour régénérer le notebook depuis les helpers testés :
-
-```powershell
-py -3 generate_drone_v2_notebook.py
+```bash
+cp .env.cicd.example .env.cicd
+# Set NGROK_AUTHTOKEN and credentials in .env.cicd (never commit .env.cicd)
+docker compose -f docker-compose.cicd.yml --env-file .env.cicd up -d --build
 ```
+- **Jenkins UI:** `http://localhost:8081` (auto-provisioned via `jenkins/casc.yaml`)
+- **Ngrok Inspector:** `http://localhost:4040` (`ngrok/ngrok.yml`)
 
-Il faut sélectionner un GPU dans Kaggle et lancer « Save Version → Save & Run
-All ». Les fichiers locaux (notamment la vidéo utilisateur) ne sont pas
-téléversés. Les résultats, le checkpoint et les limites sont enregistrés dans
-`olive_drone_v2_results.zip`; garder une copie avant la fin de la session GPU.
+---
 
-Le run Kaggle version 3 a terminé sur Tesla T4. Le checkpoint retenu est
-`v2_n_multires` (SHA-256
-`413c2e9f425eec6a392ed1fa1ea4f067ad1a9351d7b84922aecb933917488af9`) et il
-est enregistré dans `models/experimental_drone_v2/`. L'application le propose
-dans l'onglet image drone comme **Essai Kaggle drone v2**; ce chemin est
-strictement expérimental et distinct du détecteur actif et de l'ancien essai
-Meknès à tuiles 960 px. Le protocole correspondant est 1440 px, stride 1080,
-seuil 0.65. Les métadonnées et le SHA sont vérifiés au chargement.
+## API, gRPC & AMQP Contracts
 
-Résultats affichés : sur 3 photos de validation Meknès (359 couronnes),
-AP50 0.948, mAP50-95 0.574, F1 0.908, MAE 3.67 arbres/photo. Sur SPADE
-(19 tuiles annotées, un site, labels publisher `plant` non vérifiés comme
-oliviers), AP50 0.011, F1 0, MAE 25.26 objets/tuile. Ce transfert très faible
-interdit de présenter v2 comme détecteur général d'oliviers. Les faux positifs
-sur deux crops négatifs viennent de la même ferme; il n'existe pas de jeu de
-négatifs indépendants. Les frames simulées ne sont pas une validation vidéo.
+### Spring Boot Gateway REST API (`:8080`)
 
-Les routes optionnelles sont
-`GET /api/v1/experimental/drone-v2-model` et
-`POST /api/v1/experimental/drone-v2-detection`; elles ne changent pas le
-comportement par défaut. La validation indépendante reste à faire avec des
-vidéos réelles annotées, des vols de plusieurs fermes et des négatifs difficiles.
-Un passage sur la vidéo locale sans annotations peut servir d'inspection
-qualitative seulement, pas de mesure d'exactitude.
+| Method & Route | Upstream Transport | Description |
+| :--- | :--- | :--- |
+| `POST /api/v1/parcelles/analyser` | gRPC `:50051` -> REST `:8000` fallback | Synchronous satellite cadastral polygon analysis (`180 s` timeout) |
+| `POST /api/v1/parcelles/analyser-async` | RabbitMQ AMQP (`olive.analysis.exchange`) | Enqueues asynchronous batch parcel job (`202 Accepted` + `jobId`) |
+| `GET /api/v1/parcelles/jobs/{jobId}` | In-memory job store (`OliveMessagingService`) | Polls asynchronous batch job state (`COMPLETE` / `FAILED`) |
+| `GET /api/v1/parcelles/transport-status` | Parallel `CompletableFuture` probes | Reports live status of gRPC, RabbitMQ, and HTTP AI health |
+| `GET /api/v1/parcelles/metriques-modele` | gRPC `GetModelMetrics` -> REST fallback | Returns verified model cards and SHA-256 readiness (`10 s` timeout) |
+| `POST /api/v1/parcelles/analyser-video` | Returns `HTTP 501 Not Implemented` | Directs video streaming to Python `/api/v1/track-video-frame` |
+| `GET/POST /api/v1/experimental/*` | HTTP REST `:8000` (`110 s` timeout) | Isolated experimental model routes (`tree-*`, `olive-*`, `drone-v2-*`) |
 
-En vidéo, le sélecteur **Détecteur vidéo → Drone v2 — expérimental** utilise
-ce checkpoint pour chaque image entière, à 640 px et au seuil 0,45 choisi sur
-des images vidéo simulées (différent du seuil 0,65 des photos tuilées). Le
-mode standard reste disponible et l'API utilise celui-ci par défaut. Sur cinq
-images non annotées de la vidéo fournie, le standard a proposé 2, 5, 2, 1 et
-3 cadres, contre 8, 17, 19, 22 et 14 pour v2 : ce n'est pas une mesure de
-précision. Les cadres sont affichés sur l'image effectivement analysée et non
-sur une image ultérieure de la vidéo ; l'aperçu progresse donc par échantillons,
-avec un délai de traitement. Le suivi par flux optique/IoU peut fragmenter les
-identifiants : leur cumul n'est pas un nombre d'arbres vérifié. V2 ne démontre
-ni l'espèce ni la santé, et sa faible performance sur SPADE reste une limite.
+### Python AI Engine HTTP & gRPC (`:8000` / `:50051`)
 
-### Modèle satellite intégré (`sat-sat_A_otd-yolo11s-766ee95eb151`)
+- **REST Endpoints (`:8000`):** `GET /health`, `GET /api/v1/model-metrics`, `POST /api/v1/analyze-parcel`, `POST /api/v1/analyze-image`, `POST /api/v1/track-video-frame`, `POST /api/v1/reset-video-tracker`
+- **gRPC Service ([`proto/olive_inference.proto`](proto/olive_inference.proto)):**
+  - `AnalyzeSatelliteParcel(SatelliteParcelRequest) -> (SatelliteParcelResponse)`
+  - `AnalyzeDroneImage(DroneImageRequest) -> (DroneImageResponse)` *(raw `bytes` schema)*
+  - `StreamVideoTracking(stream VideoFrameRequest) -> (stream VideoFrameResponse)` *(bidirectional raw `bytes` schema)*
+  - `GetModelMetrics(ModelMetricsRequest) -> (ModelMetricsResponse)`
 
-Aucun jeu public d'oliviers annotés sur imagerie Esri n'existe. Le détecteur est
-donc un YOLO11s entraîné sur Kaggle (2 × Tesla T4, kernel privé
-`olivesmart-satellite-gpu`, 70 époques, 4 424 s) avec des images **drone
-dégradées en rendu satellite** (`notebooks/olive_satellite_sim.py` : couronnes
-ramenées à 4–32 px, flou, compression, bruit, puis agrandissement ×2–×5).
-**Aucun pixel Esri n'est utilisé pour l'entraînement.** Deux candidats :
-`sat_A_otd` (OTD train+valid, 2 698 tuiles) et `sat_B_otd_meknes` (+ 1 111 tuiles
-de 8 photos Meknès situées dans la zone d'entraînement). Régénérer le notebook :
-`python generate_satellite_notebook.py`.
+### RabbitMQ Topology (`application-microservices.yml`)
 
-Évaluation sur de **vraies tuiles Esri z18** (0,496 m/px) de la ferme Meknès :
-annotations drone RTK 2021 projetées puis recalées, zones validation et test
-séparées spatialement. Appariement par distance au centre ≤ 1,5 m. Sélection
-(modèle × agrandissement × seuil) sur la validation seule :
-`sat_A_otd`, ×3, conf 0,01.
+- **Exchange:** `olive.analysis.exchange` (`DirectExchange`, durable)
+- **Queues:** `satellite.parcel.q` (`olive.satellite.parcel`), `drone.image.q` (`olive.drone.image`), `drone.video.q` (`olive.drone.video`), `analysis.events.q` (`olive.analysis.completed`)
+- **Fault Isolation:** Task queues dead-letter to `olive.dlx` -> `dlq.errors`; worker consumes with `prefetch_count=1`
 
-| Zone | Arbres annotés | Surface | P | R | F1 | AP (centre) | MAE/cellule 20 m | FP loin d'un arbre |
-|---|---|---|---|---|---|---|---|---|
-| Validation | 228 | 1,13 ha | 0,912 | 0,820 | 0,864 | 0,756 | 1,05 | 13 (11,5/ha) |
-| Test | 248 | 1,28 ha | 0,792 | 0,613 | 0,691 | 0,502 | 2,95 | 28 (21,8/ha) |
-| Référence DoG, test | 248 | 1,28 ha | 0,730 | 0,762 | 0,746 | 0,556 | 1,59 | 54 (42,1/ha) |
+---
 
-Lecture honnête : sur le test, le modèle **sous-compte** (biais −2,3 arbres par
-cellule) et la référence DoG (taches couleur) fait mieux en F1, mais elle est
-avantagée car le recalage des annotations a utilisé ces mêmes taches. L'AP50 IoU
-(0,12 test) est faible car les boîtes 2021 ne correspondent pas à la taille des
-couronnes visibles sur Esri ; la distance au centre est la mesure retenue.
-La grille de seuils était d'abord tronquée à 0,05 ; elle a été étendue à 0,01
-(et ×2 ajouté) **après** une première lecture du test : la sélection reste faite
-sur la validation, mais le test a été vu deux fois. Une seule ferme, une seule
-mission, date Esri inconnue : **pas un test indépendant multi-sites**. Les
-parcelles z19 (Haouz) fonctionnent dans l'application mais **ne sont pas
-mesurées**. Faux positifs sur scènes négatives contrôlées : non mesurés.
-Validation simulée Kaggle (mAP50 0,932) : rendu synthétique, pas une mesure satellite.
+## CI/CD & Automated Tests
 
-`models/satellite/metrics.json` contient l'ensemble des valeurs, le SHA-256
-(vérifié au chargement), le protocole d'inférence et les limites. Vérification
-locale réelle via Node → Spring → Python : la zone test de Meknès (2×2 tuiles
-z18, repli depuis z19) renvoie 343 détections en environ 3–8 s sur CPU ; la
-parcelle par défaut Haouz (2×4 tuiles z19) en renvoie 97. Le tout premier appel
-Meknès a renvoyé 358 détections, les suivants 343 : les tuiles servies par Esri
-peuvent varier d'un appel à l'autre.
-
-## Vérifications ciblées et maintenance du notebook
+The [`Jenkinsfile`](Jenkinsfile) pipeline runs **134 automated unit and integration tests** across the three stacks plus Compose and `.proto` validation:
 
 ```powershell
+# 1. Frontend Node.js BFF & UI tests (16/16 passing)
+node --test tests/test_frontend.js tests/test_frontend_server.js
+
+# 2. Python AI Engine, gRPC, AMQP, OpenVINO & tiling suite (101 tests)
+#    Note: 1 gRPC wire-roundtrip test requires grpcio (installed inside Dockerfile.ai)
 python -m unittest discover -s tests -p "test_*.py"
-node --test tests\test_frontend.js tests\test_frontend_server.js
-mvn -f springboot-microservice-olive\pom.xml -Dtest=OliveDetectionServiceTest test
-python generate_reliable_colab_notebook.py
+
+# 3. Spring Boot Gateway JUnit 5 suite & JAR build (17/17 passing)
+mvn -f springboot-microservice-olive/pom.xml -B test package
+
+# 4. Docker Compose & contract validation
+docker compose -f docker-compose.yml config -q
+docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
 ```
 
-Les helpers testables sont dans `notebooks/olive_colab_pipeline.py`; le générateur
-les **embarque** dans le notebook, qui n'a donc pas besoin de cloner ce dépôt.
-Les tests utilisent des données synthétiques uniquement comme fixtures de tests,
-jamais comme résultats utilisateur. Ils ne remplacent ni un entraînement GPU
-Colab ni une évaluation indépendante sur de vraies scènes.
+| Verification Suite | Scope | Result (Commit `e840120`) |
+| :--- | :--- | :--- |
+| **Node.js BFF Tests** | SPA behavior, HTTP `206`, Gzip/ETag caching, `16 MiB` proxy limits | **16 / 16 passing** |
+| **Python AI Suite** | gRPC contract sync, AMQP topology, OpenVINO artifacts, SHA-256, `28×28` coverage | **101 tests** (`100` pass + `1` `grpcio` skip outside Docker) |
+| **Spring Boot Maven** | `OliveDetectionServiceTest` (14) + `OliveMicroservicesTransportTest` (3) | **17 / 17 passing** |
+| **Jenkins Infra Stage** | Compose configs, `olive_inference.proto`, `ngrok.yml`, `jenkins/casc.yaml` | **Passed** |
 
-Projet académique EMSI — Moad Moussaoui, Noussaire Benassou et Ibrahim Aboud, sous la
-direction du Pr. Mohamed Lachgar. Documentation technique à jour :
-[rapport architecture et latences](RAPPORT_TECHNIQUE_ARCHITECTURE_OLIVESMART.html) et
-[manuscrit SoftwareX](articles/OliveSmart_SoftwareX/olivesmart_softwarex.tex).
+---
+
+## Benchmarks & Limitations
+
+### Production Model Benchmarks
+
+| Component / Model | Evaluation Benchmark | Metrics |
+| :--- | :--- | :--- |
+| **Satellite V2 (`sat-v2-multisource`)** | 332 multi-domain val tiles (140 epochs, OpenVINO FP32) | **91.34% mAP50**, **87.71% F1**, **90.81% P**, **84.82% R** |
+| **Satellite V2 (Live Esri Tests)** | Menara Airport runway & `22×22` Z18 Haouz estate | **0 runway FP**; **2,247 trees** across 4 auto-Z18 blocks |
+| **Drone V3 (`kaggle-v3-multisite`)** | Meknes `tile1440` val (359 trees) / 572 disjoint OTD test scenes | **95.44% AP50** (**88.57% F1**) / **85.98% AP50** (**81.06% F1**, **0.0 neg FP**) |
+| **Gray-World Calibration** | Audit over 4,604 unseen crowns (Folds 4-5) | **68.57%** cross-sensor agreement (vs. `47.07%` raw RGB) |
+| **LK + RANSAC Video Tracker** | Panning UAV sequence (`1.6-8 FPS` benchmark) | **95-137 unique IDs** vs. `24-37` fragmented IDs (BoT-SORT) |
+
+<details>
+<summary>View Drone V3 Training Curves, F1/PR Curves & Confusion Matrix</summary>
+
+<br/>
+
+| Training Convergence (`results.png`) | F1 vs. Confidence (`BoxF1_curve.png`) |
+| :---: | :---: |
+| <img src="models/drone/eval/results.png" width="100%" /> | <img src="models/drone/eval/BoxF1_curve.png" width="100%" /> |
+| **Precision-Recall (`BoxPR_curve.png`)** | **Normalized Confusion Matrix** |
+| <img src="models/drone/eval/BoxPR_curve.png" width="100%" /> | <img src="models/drone/eval/confusion_matrix_normalized.png" width="100%" /> |
+
+</details>
+
+### Known Limitations
+- **Cross-Domain Boundary (`SPADE OC2`):** RGB-trained `Drone V3` does not generalize to 7-channel multispectral `SPADE OC2` TIFF tiles (`1.67% AP50`, `0% F1`).
+- **Screening Proxies Only:** Leaf disease weights are disabled (`get_health_model()=None`); `SAIN`, `STRESS`, and `SUSPECT` represent parcel-relative `ExG/GCC` RGB proxies with uncertainty flags.
+- **Direct HTTP Video Path:** Live video tracking currently streams frames via HTTP `POST /api/v1/track-video-frame` (`:8000`) while `/api/v1/parcelles/analyser-video` on Spring returns `HTTP 501` (`StreamVideoTracking` gRPC server contract is implemented for future Java proxy wiring).
+- **Single-Host Scope:** Targets single-host Docker Compose without Kubernetes autoscaling or gateway JWT/RBAC authentication in `v1.0.0`.
+
+### Additional Documentation
+- **SoftwareX Manuscript (12 pages):** [`figures/architecture/main.pdf`](figures/architecture/main.pdf)
+- **Model Benchmark Report (FR):** [`RAPPORT_MODELES_METRIQUES.tex`](RAPPORT_MODELES_METRIQUES.tex)
+- **Archived Dataset & Colab Audit Notes (FR):** [`docs/NOTES_ENTRAINEMENT_DATASETS.md`](docs/NOTES_ENTRAINEMENT_DATASETS.md)
+
+---
+
+## Repository Structure
+
+```text
+OliveSmart-Project/
+├── frontend-react/                  # Node.js 20 BFF server + HTML5/JS + Leaflet SPA (:3000)
+├── springboot-microservice-olive/   # Java 17 Spring Boot 3.2.4 API Gateway + static/index.html (:8080)
+├── proto/olive_inference.proto      # Shared HTTP/2 gRPC Protobuf contract
+├── ai_engine_server.py              # Dual REST (:8000) + gRPC (:50051) AI inference server
+├── grpc_ai_service.py               # gRPC servicer (32 MiB binary frames)
+├── rabbitmq_worker.py               # Asynchronous AMQP worker (QoS prefetch_count=1)
+├── detect_any_polygon.py            # Satellite OpenVINO inference, Esri tile cache & Ray-Casting
+├── satellite_coverage.py            # 7x7 single-block & up to 28x28 Z18 auto-subdivision planner
+├── drone_media_analyzer.py          # Drone V3 tiling (1440/640), Gray-World & LK+RANSAC video tracker
+├── model_registry.py                # SHA-256 weight verification & experimental model loader
+├── models/                          # Active Sat V2 (OpenVINO FP32) & Drone V3 weights + metrics
+├── tests/                           # 16 Node.js tests + 101 Python tests (+ 17 Spring Maven tests)
+├── jenkins/ & ngrok/                # Jenkins JCasC setup & GitHub webhook tunnel config
+├── assets/                          # Project logo & compressed HD demo video (8.9 MB)
+├── figures/architecture/            # Architecture diagrams, UI screenshots & SoftwareX PDF
+├── docs/                            # Archived French dataset & Colab training audit notes
+├── docker-compose.yml               # Production 5-container microservices stack
+├── docker-compose.cicd.yml          # Jenkins + Ngrok CI/CD stack
+└── Jenkinsfile                      # 6-stage multi-stack automated pipeline
+```
+
+---
+
+## Team & License
+
+Developed by the **ERIS Team** — *Ecole Marocaine des Sciences de l'Ingenieur (EMSI)* & *Cadi Ayyad University*, Marrakech, Morocco:
+
+- **Moad Moussaoui** — [`moussaoui9881@gmail.com`](mailto:moussaoui9881@gmail.com)
+- **Noussaire Benassou** — [`noussaire.benassou@emsi-edu.ma`](mailto:noussaire.benassou@emsi-edu.ma)
+- **Ibrahim Aboud** — [`ibrahim.aboud@emsi-edu.ma`](mailto:ibrahim.aboud@emsi-edu.ma)
+- **Academic Supervisor:** **Pr. Mohamed Lachgar** — [`m.lachgar@uca.ac.ma`](mailto:m.lachgar@uca.ac.ma)
+
+### License
+- Frontend metadata and application wrapper code: **MIT License** ([`frontend-react/package.json`](frontend-react/package.json)).
+- Deep-learning dependency notice: uses **Ultralytics YOLO11** under **AGPL-3.0** ([`models/satellite/best_openvino_model/metadata.yaml`](models/satellite/best_openvino_model/metadata.yaml)); dataset licenses apply per source (`CC BY 4.0` for OTD, OliveTreeCrownsDb v3, and SPADE OC2).
