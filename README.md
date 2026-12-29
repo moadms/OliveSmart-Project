@@ -15,7 +15,7 @@
 [![RabbitMQ 3.13](https://img.shields.io/badge/RabbitMQ-3.13_AMQP-FF6600?style=for-the-badge&logo=rabbitmq&logoColor=white)](docker-compose.yml)
 [![Docker Compose](https://img.shields.io/badge/Docker-5_Containers-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
 [![Jenkins CI/CD](https://img.shields.io/badge/Jenkins-134_Tests-D24939?style=for-the-badge&logo=jenkins&logoColor=white)](Jenkinsfile)
-[![License](https://img.shields.io/badge/License-MIT_%2F_AGPL--3.0_(Ultralytics)-blue?style=for-the-badge)](frontend-react/package.json)
+[![License](https://img.shields.io/badge/License-MIT_%2F_AGPL--3.0_(Ultralytics)-blue?style=for-the-badge)](LICENSE)
 
 <p>
   <a href="#live-demo">Live Demo</a> |
@@ -412,5 +412,5 @@ Developed by the **ERIS Team** — *Ecole Marocaine des Sciences de l'Ingenieur 
 - **Academic Supervisor:** **Pr. Mohamed Lachgar** — [`m.lachgar@uca.ac.ma`](mailto:m.lachgar@uca.ac.ma)
 
 ### License
-- Frontend metadata and application wrapper code: **MIT License** ([`frontend-react/package.json`](frontend-react/package.json)).
+- Application wrapper code and frontend metadata: **MIT License** ([`LICENSE`](LICENSE), [`frontend-react/package.json`](frontend-react/package.json)).
 - Deep-learning dependency notice: uses **Ultralytics YOLO11** under **AGPL-3.0** ([`models/satellite/best_openvino_model/metadata.yaml`](models/satellite/best_openvino_model/metadata.yaml)); dataset licenses apply per source (`CC BY 4.0` for OTD, OliveTreeCrownsDb v3, and SPADE OC2).
