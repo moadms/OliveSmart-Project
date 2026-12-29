@@ -36,8 +36,11 @@ pipeline {
                             if command -v node >/dev/null 2>&1; then
                                 node --test tests/test_frontend.js tests/test_frontend_server.js
                             else
-                                docker run --rm -v "${WORKSPACE}:/app" -w /app node:20-alpine \
-                                    node --test tests/test_frontend.js tests/test_frontend_server.js
+                                CID=$(docker create -w /app node:20-alpine node --test tests/test_frontend.js tests/test_frontend_server.js)
+                                docker cp "${WORKSPACE}/." "$CID:/app"
+                                docker start -a "$CID"; RC=$?
+                                docker rm -f "$CID" >/dev/null 2>&1 || true
+                                exit $RC
                             fi
                         '''
                     }
@@ -49,8 +52,11 @@ pipeline {
                             if command -v python3 >/dev/null 2>&1 && python3 -c "import numpy, cv2, yaml" >/dev/null 2>&1; then
                                 python3 -m unittest discover -s tests -p "test_*.py" -v
                             else
-                                docker run --rm -v "${WORKSPACE}:/app" -w /app python:3.11-slim \
-                                    python -m unittest tests/test_microservices_infra.py -v
+                                CID=$(docker create -w /app python:3.11-slim python -m unittest tests/test_microservices_infra.py -v)
+                                docker cp "${WORKSPACE}/." "$CID:/app"
+                                docker start -a "$CID"; RC=$?
+                                docker rm -f "$CID" >/dev/null 2>&1 || true
+                                exit $RC
                             fi
                         '''
                     }
@@ -93,11 +99,12 @@ pipeline {
                     steps {
                         sh '''
                             if curl -sf "${SONAR_HOST_URL}/api/system/status" >/dev/null 2>&1; then
-                                docker run --rm --network host \
-                                    -v "${WORKSPACE}:/usr/src" \
-                                    sonarsource/sonar-scanner-cli:latest \
-                                    -Dsonar.host.url="${SONAR_HOST_URL}" \
-                                    ${SONAR_TOKEN:+-Dsonar.token="$SONAR_TOKEN"}
+                                CID=$(docker create --network host -w /usr/src sonarsource/sonar-scanner-cli:latest \
+                                    -Dsonar.host.url="${SONAR_HOST_URL}" ${SONAR_TOKEN:+-Dsonar.token="$SONAR_TOKEN"})
+                                docker cp "${WORKSPACE}/." "$CID:/usr/src"
+                                docker start -a "$CID"; RC=$?
+                                docker rm -f "$CID" >/dev/null 2>&1 || true
+                                exit $RC
                             else
                                 echo "SonarQube indisponible sur ${SONAR_HOST_URL} — scan ignore (demarrer avec docker-compose.cicd.yml)."
                             fi
@@ -109,9 +116,11 @@ pipeline {
                     steps {
                         sh '''
                             mkdir -p reports
-                            docker run --rm -v "${WORKSPACE}:/repo" zricethezav/gitleaks:latest \
-                                detect --source="/repo" --no-git --redact --exit-code 0 \
-                                --report-format json --report-path /repo/reports/gitleaks-report.json || true
+                            CID=$(docker create zricethezav/gitleaks:latest detect --source=/repo --no-git --redact --exit-code 0 --report-format json --report-path /tmp/gitleaks-report.json)
+                            docker cp "${WORKSPACE}/." "$CID:/repo"
+                            docker start -a "$CID" || true
+                            docker cp "$CID:/tmp/gitleaks-report.json" reports/gitleaks-report.json 2>/dev/null || true
+                            docker rm -f "$CID" >/dev/null 2>&1 || true
                         '''
                     }
                 }
@@ -120,11 +129,11 @@ pipeline {
                     steps {
                         sh '''
                             mkdir -p reports
-                            docker run --rm -v "${WORKSPACE}:/workspace" aquasec/trivy:latest fs \
-                                --scanners vuln,misconfig,secret \
-                                --severity HIGH,CRITICAL \
-                                --format table --output /workspace/reports/trivy-fs-report.txt \
-                                /workspace || true
+                            CID=$(docker create aquasec/trivy:latest fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --format table --output /tmp/trivy-fs-report.txt /workspace)
+                            docker cp "${WORKSPACE}/." "$CID:/workspace"
+                            docker start -a "$CID" || true
+                            docker cp "$CID:/tmp/trivy-fs-report.txt" reports/trivy-fs-report.txt 2>/dev/null || true
+                            docker rm -f "$CID" >/dev/null 2>&1 || true
                             cat reports/trivy-fs-report.txt || true
                         '''
                     }
