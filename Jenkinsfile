@@ -201,7 +201,9 @@ pipeline {
 
         stage('Deploy Microservices Stack') {
             when {
-                branch 'main'
+                expression {
+                    !env.GIT_BRANCH || env.GIT_BRANCH == 'origin/main' || env.GIT_BRANCH == 'main' || env.BRANCH_NAME == 'main'
+                }
             }
             steps {
                 sh 'docker compose up -d --remove-orphans'
