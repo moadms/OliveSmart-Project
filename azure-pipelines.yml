@@ -1,5 +1,4 @@
 # Azure DevOps CI/CD Pipeline pour OliveSmart (Frontend Node + Python AI + Spring Boot + Docker + Azure VM)
-# Remplace l'ancien fichier au format GitHub Actions incompatible avec Azure Pipelines.
 
 trigger:
   branches:
@@ -11,8 +10,8 @@ pr:
     include:
       - main
 
-# Agent Microsoft-hosted Ubuntu.
-# Si votre organisation gratuite utilise un agent auto-heberge, remplacez par :
+# Agent Microsoft-hosted Ubuntu (1 slot gratuit -> execution dans un job unifie sans attente inter-jobs).
+# Pour utiliser un agent auto-heberge, remplacez par :
 # pool:
 #   name: Default
 pool:
@@ -27,11 +26,16 @@ stages:
   - stage: CI_Tests_Validation
     displayName: '1. Tests & Validation Microservices'
     jobs:
-      - job: Frontend_Node_Tests
-        displayName: 'Tests Frontend & Proxy Node.js'
+      - job: Validate_Build_And_Test
+        displayName: 'Validation Node, Python IA (gRPC), Spring Boot & Docker'
         steps:
           - checkout: self
             fetchDepth: 1
+
+          - bash: |
+              set -euo pipefail
+              df -h /
+            displayName: 'Verifier espace disque initial agent Azure'
 
           - task: NodeTool@0
             displayName: 'Installer Node.js 20.x'
@@ -44,13 +48,7 @@ stages:
               node --version
               node -e "const fs=require('fs'),vm=require('vm');const h=fs.readFileSync('frontend-react/index.html','utf8');[...h.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].forEach((m,i)=>new vm.Script(m[1],{filename:'inline-'+i}));"
               node --test tests/test_frontend.js tests/test_frontend_server.js
-            displayName: 'Valider JS inline et executer tests Node'
-
-      - job: Python_AI_Tests
-        displayName: 'Tests Moteur IA Python'
-        steps:
-          - checkout: self
-            fetchDepth: 1
+            displayName: '1/4 Tests Frontend & Proxy Node.js'
 
           - task: UsePythonVersion@0
             displayName: 'Configurer Python 3.11'
@@ -65,14 +63,10 @@ stages:
               python -m pip install --upgrade pip
               pip install --no-cache-dir -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
               pip install --no-cache-dir -q numpy requests pillow pyyaml opencv-python-headless ultralytics grpcio grpcio-tools pika
+              python -m grpc_tools.protoc -I proto --python_out=. --grpc_python_out=. proto/olive_inference.proto
               python -m unittest tests/test_reliability.py tests/test_drone_v2.py tests/test_drone_v3.py tests/test_microservices_infra.py tests/test_satellite_sim.py -v
-            displayName: 'Installer dependances CPU et executer tests Python'
-
-      - job: SpringBoot_Maven_Build
-        displayName: 'Build & Tests Spring Boot (Maven + JaCoCo)'
-        steps:
-          - checkout: self
-            fetchDepth: 1
+              rm -f olive_inference_pb2.py olive_inference_pb2_grpc.py
+            displayName: '2/4 Tests Moteur IA Python & gRPC Protobuf'
 
           - task: Cache@2
             displayName: 'Cache dependances Maven'
@@ -83,7 +77,7 @@ stages:
               path: '$(MAVEN_CACHE_FOLDER)'
 
           - task: Maven@4
-            displayName: 'Compiler et tester Spring Boot (JDK 17)'
+            displayName: '3/4 Build & Tests Spring Boot (JDK 17 + Maven)'
             inputs:
               mavenPomFile: 'springboot-microservice-olive/pom.xml'
               goals: 'clean verify'
@@ -107,15 +101,8 @@ stages:
             condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
             displayName: 'Publier artefact JAR'
 
-      - job: Docker_Compose_Validation
-        displayName: 'Validation Compose & Contrats'
-        steps:
-          - checkout: self
-            fetchDepth: 1
-
           - bash: |
               set -euo pipefail
-              df -h /
               docker compose -f docker-compose.yml config -q
               docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
               test -f proto/olive_inference.proto
@@ -124,8 +111,9 @@ stages:
               test -f springboot-microservice-olive/Dockerfile
               docker compose -f docker-compose.yml build frontend-ui springboot-gateway
               docker builder prune -af >/dev/null 2>&1 || true
+              docker image prune -f >/dev/null 2>&1 || true
               df -h /
-            displayName: 'Valider Docker Compose et construire images legeres'
+            displayName: '4/4 Validation Docker Compose, Build Images & Nettoyage Espace'
 
   - stage: Deploy_Azure_VM
     displayName: '2. Deploiement VM Azure (main)'
