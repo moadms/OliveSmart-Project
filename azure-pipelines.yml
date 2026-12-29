@@ -35,7 +35,12 @@ stages:
           - bash: |
               set -euo pipefail
               df -h /
-            displayName: 'Verifier espace disque initial agent Azure'
+              AVAIL_KB=$(df --output=avail / | tail -n 1 | tr -d ' ')
+              if [ "${AVAIL_KB:-0}" -lt 26214400 ]; then
+                sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+              fi
+              df -h /
+            displayName: 'Verifier et liberer espace disque agent Azure'
 
           - bash: |
               set -euo pipefail
@@ -108,7 +113,7 @@ stages:
                 zricethezav/gitleaks:latest detect --source=/repo --no-git --redact --exit-code 0 \
                 --report-format json --report-path /reports/gitleaks-report.json || true
               docker run --rm -v "$(pwd):/workspace:ro" -v "$(pwd)/reports:/reports" \
-                aquasec/trivy:latest fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL \
+                aquasec/trivy:latest fs --scanners vuln,misconfig,secret --offline-scan --severity HIGH,CRITICAL \
                 --format table --output /reports/trivy-fs-report.txt /workspace || true
               head -n 40 reports/trivy-fs-report.txt || true
               case "${SONAR_HOST:-}" in
@@ -145,8 +150,7 @@ stages:
               test -f monitoring/loki/loki-config.yml
               test -f terraform/main.tf
               docker compose -f docker-compose.yml build frontend-ui springboot-gateway ai-engine
-              docker builder prune -af >/dev/null 2>&1 || true
-              docker image prune -f >/dev/null 2>&1 || true
+              docker system prune -af >/dev/null 2>&1 || true
               df -h /
             displayName: '5/5 Validation Compose, Contrats & Build Docker Images'
 
