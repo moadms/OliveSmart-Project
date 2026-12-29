@@ -1,4 +1,4 @@
-# Azure DevOps CI/CD Pipeline pour OliveSmart (Frontend Node + Python AI + Spring Boot + Docker + Azure VM)
+# Azure DevOps CI/CD Pipeline pour OliveSmart (Frontend Node + Python AI + Spring Boot + DevSecOps + Docker + Azure VM)
 
 trigger:
   branches:
@@ -24,10 +24,10 @@ variables:
 
 stages:
   - stage: CI_Tests_Validation
-    displayName: '1. Tests & Validation Microservices'
+    displayName: '1. Tests, DevSecOps & Validation Microservices'
     jobs:
       - job: Validate_Build_And_Test
-        displayName: 'Validation Node, Python IA (gRPC), Spring Boot & Docker'
+        displayName: 'Validation Node, Python IA (gRPC), Spring Boot, DevSecOps & Docker'
         steps:
           - checkout: self
             fetchDepth: 1
@@ -44,9 +44,11 @@ stages:
                 sudo apt-get install -y -qq nodejs
               fi
               node --version
+              cmp -s frontend-react/index.html springboot-microservice-olive/src/main/resources/static/index.html
+              cmp -s proto/olive_inference.proto springboot-microservice-olive/src/main/proto/olive_inference.proto
               node -e "const fs=require('fs'),vm=require('vm');const h=fs.readFileSync('frontend-react/index.html','utf8');[...h.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].forEach((m,i)=>new vm.Script(m[1],{filename:'inline-'+i}));"
               node --test tests/test_frontend.js tests/test_frontend_server.js
-            displayName: '1/4 Tests Frontend & Proxy Node.js'
+            displayName: '1/5 Tests Frontend, Auth & Proxy Node.js'
 
           - task: UsePythonVersion@0
             displayName: 'Configurer Python 3.11'
@@ -64,7 +66,7 @@ stages:
               python -m grpc_tools.protoc -I proto --python_out=. --grpc_python_out=. proto/olive_inference.proto
               python -m unittest tests/test_reliability.py tests/test_drone_v2.py tests/test_drone_v3.py tests/test_microservices_infra.py tests/test_satellite_sim.py -v
               rm -f olive_inference_pb2.py olive_inference_pb2_grpc.py
-            displayName: '2/4 Tests Moteur IA Python & gRPC Protobuf'
+            displayName: '2/5 Tests Moteur IA Python & gRPC Protobuf'
 
           - task: Cache@2
             displayName: 'Cache dependances Maven'
@@ -75,7 +77,7 @@ stages:
               path: '$(MAVEN_CACHE_FOLDER)'
 
           - task: Maven@4
-            displayName: '3/4 Build & Tests Spring Boot (JDK 17 + Maven)'
+            displayName: '3/5 Build & Tests Spring Boot (JDK 17 + Maven + JaCoCo)'
             inputs:
               mavenPomFile: 'springboot-microservice-olive/pom.xml'
               goals: 'clean verify'
@@ -101,17 +103,52 @@ stages:
 
           - bash: |
               set -euo pipefail
+              mkdir -p reports
+              docker run --rm -v "$(pwd):/repo:ro" -v "$(pwd)/reports:/reports" \
+                zricethezav/gitleaks:latest detect --source=/repo --no-git --redact --exit-code 0 \
+                --report-format json --report-path /reports/gitleaks-report.json || true
+              docker run --rm -v "$(pwd):/workspace:ro" -v "$(pwd)/reports:/reports" \
+                aquasec/trivy:latest fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL \
+                --format table --output /reports/trivy-fs-report.txt /workspace || true
+              head -n 40 reports/trivy-fs-report.txt || true
+              case "${SONAR_HOST:-}" in
+                ""|\$\(*\))
+                  echo "[INFO] SONAR_HOST_URL / SONAR_TOKEN non configures — scan SonarQube ignore."
+                  ;;
+                *)
+                  docker run --rm -v "$(pwd):/usr/src" sonarsource/sonar-scanner-cli:latest \
+                    -Dsonar.host.url="${SONAR_HOST}" ${SONAR_TOK:+-Dsonar.token="$SONAR_TOK"} || true
+                  ;;
+              esac
+            displayName: '4/5 DevSecOps (Gitleaks, Trivy FS & SonarQube optionnel)'
+            env:
+              SONAR_HOST: $(SONAR_HOST_URL)
+              SONAR_TOK: $(SONAR_TOKEN)
+
+          - publish: '$(System.DefaultWorkingDirectory)/reports'
+            artifact: 'devsecops-reports'
+            condition: succeededOrFailed()
+            displayName: 'Publier rapports DevSecOps'
+
+          - bash: |
+              set -euo pipefail
               docker compose -f docker-compose.yml config -q
               docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
               test -f proto/olive_inference.proto
               test -f Dockerfile.ai
               test -f frontend-react/Dockerfile
               test -f springboot-microservice-olive/Dockerfile
-              docker compose -f docker-compose.yml build frontend-ui springboot-gateway
+              test -f sonar-project.properties
+              test -f ngrok/ngrok.yml
+              test -f jenkins/casc.yaml
+              test -f monitoring/prometheus/prometheus.yml
+              test -f monitoring/loki/loki-config.yml
+              test -f terraform/main.tf
+              docker compose -f docker-compose.yml build frontend-ui springboot-gateway ai-engine
               docker builder prune -af >/dev/null 2>&1 || true
               docker image prune -f >/dev/null 2>&1 || true
               df -h /
-            displayName: '4/4 Validation Docker Compose, Build Images & Nettoyage Espace'
+            displayName: '5/5 Validation Compose, Contrats & Build Docker Images'
 
   - stage: Deploy_Azure_VM
     displayName: '2. Deploiement VM Azure (main)'
@@ -128,14 +165,14 @@ stages:
 
               case "${DEPLOY_HOST:-}" in
                 ""|\$\(*\))
-                  echo "##vso[task.logissue type=warning]AZURE_VM_HOST non defini dans les variables du pipeline. Deploiement VM Azure ignore."
+                  echo "[INFO] AZURE_VM_HOST non defini dans les variables du pipeline — deploiement SSH ignore (CI complete)."
                   exit 0
                   ;;
               esac
 
               case "${DEPLOY_KEY:-}" in
                 ""|\$\(*\))
-                  echo "##vso[task.logissue type=warning]Variable secrete AZURE_VM_SSH_KEY non definie dans les variables du pipeline. Deploiement VM Azure ignore."
+                  echo "[INFO] AZURE_VM_SSH_KEY non definie dans les variables du pipeline — deploiement SSH ignore (CI complete)."
                   exit 0
                   ;;
               esac

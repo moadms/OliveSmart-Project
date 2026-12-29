@@ -46,6 +46,9 @@ class TestMicroservicesInfra(unittest.TestCase):
             ROOT / ".env.cicd.example",
             ROOT / "scripts" / "start_jenkins_ngrok.ps1",
             ROOT / "Jenkinsfile",
+            ROOT / "azure-pipelines.yml",
+            ROOT / "sonar-project.properties",
+            ROOT / ".github" / "workflows" / "deploy-azure.yml",
         ]
         for path in expected:
             self.assertTrue(path.exists(), f"Missing infra file: {path}")
@@ -97,6 +100,19 @@ class TestMicroservicesInfra(unittest.TestCase):
             "Build Docker Images",
         ):
             self.assertIn(stage, jenkins_text)
+
+        azure_text = (ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
+        self.assertIn("trigger:", azure_text)
+        self.assertIn("Validate_Build_And_Test", azure_text)
+        self.assertIn("Deploy_Azure_VM", azure_text)
+        self.assertIn("olive_inference.proto", azure_text)
+        self.assertNotIn("\nruns-on:", azure_text)
+
+        fe_html = (ROOT / "frontend-react" / "index.html").read_text(encoding="utf-8")
+        gw_html = (
+            ROOT / "springboot-microservice-olive" / "src" / "main" / "resources" / "static" / "index.html"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(fe_html, gw_html, "frontend-react/index.html and Spring static/index.html drifted")
 
     def test_grpc_servicer_dispatches_binary_requests(self) -> None:
         servicer = grpc_ai_service.OliveInferenceServicer()
