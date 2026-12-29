@@ -183,8 +183,37 @@ stages:
 
               KEY_FILE="$(mktemp)"
               trap 'rm -f "$KEY_FILE"' EXIT
-              printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$KEY_FILE"
+              python3 - "$KEY_FILE" << 'PY_KEY'
+              import base64, os, re, sys
+              out_path = sys.argv[1]
+              raw = (os.environ.get("DEPLOY_KEY") or "").replace("\r", "").strip()
+              if raw.startswith(("ssh-ed25519 ", "ssh-rsa ", "ecdsa-sha2-")):
+                  sys.stderr.write("[ERROR] AZURE_VM_SSH_KEY contient une cle PUBLIQUE (.pub). Utilisez la cle PRIVEE (BEGIN ... PRIVATE KEY).\n")
+                  sys.exit(2)
+              if "PuTTY-User-Key-File" in raw:
+                  sys.stderr.write("[ERROR] AZURE_VM_SSH_KEY est au format PuTTY (.ppk). Exportez la cle au format OpenSSH (-----BEGIN OPENSSH PRIVATE KEY-----).\n")
+                  sys.exit(2)
+              if "PRIVATE KEY" not in raw:
+                  try:
+                      dec = base64.b64decode(raw).decode("utf-8", "ignore").replace("\r", "").strip()
+                      if "PRIVATE KEY" in dec:
+                          raw = dec
+                  except Exception:
+                      pass
+              if "\\n" in raw and "\n" not in raw:
+                  raw = raw.replace("\\n", "\n")
+              m = re.match(r"^(-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----)\s*(.*?)\s*(-----END [A-Z0-9 ]+PRIVATE KEY-----)$", raw, re.S)
+              if m:
+                  hdr, body, ftr = m.group(1), re.sub(r"\s+", "", m.group(2)), m.group(3)
+                  width = 70 if "OPENSSH" in hdr else 64
+                  formatted = hdr + "\n" + "\n".join(body[i:i + width] for i in range(0, len(body), width)) + "\n" + ftr + "\n"
+              else:
+                  formatted = raw + ("\n" if not raw.endswith("\n") else "")
+              with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+                  fh.write(formatted)
+              PY_KEY
               chmod 600 "$KEY_FILE"
+              ssh-keygen -y -f "$KEY_FILE" >/dev/null || { echo "[ERROR] AZURE_VM_SSH_KEY invalide ou protege par passphrase — verifiez la cle privee dans Azure DevOps Variables."; exit 2; }
 
               REPO_URL="${BUILD_REPOSITORY_URI:-https://github.com/moadms/OliveSmart-Project.git}"
               ssh -i "$KEY_FILE" -o StrictHostKeyChecking=no -o BatchMode=yes "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$REPO_URL" << 'REMOTE_SCRIPT'
