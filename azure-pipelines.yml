@@ -1,28 +1,185 @@
-name: Deploy OliveSmart to Azure VM
+# Azure DevOps CI/CD Pipeline pour OliveSmart (Frontend Node + Python AI + Spring Boot + Docker + Azure VM)
+# Remplace l'ancien fichier au format GitHub Actions incompatible avec Azure Pipelines.
 
-on:
-  push:
-    branches:
+trigger:
+  branches:
+    include:
       - main
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy via SSH to Azure VM
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.AZURE_VM_HOST }}
-          username: azureuser
-          key: ${{ secrets.AZURE_VM_SSH_KEY }}
-          script: |
-            set -e
-            cd /opt/olivesmart
-            if [ ! -d .git ]; then
-              git init -b main
-              git remote add origin https://github.com/${{ github.repository }}.git
-            fi
-            git fetch origin main
-            git reset --hard origin/main
-            sudo docker compose up -d --build --remove-orphans
-            sudo docker compose ps
+pr:
+  branches:
+    include:
+      - main
+
+# Agent Microsoft-hosted Ubuntu.
+# Si votre organisation gratuite utilise un agent auto-heberge, remplacez par :
+# pool:
+#   name: Default
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  MAVEN_CACHE_FOLDER: $(Pipeline.Workspace)/.m2/repository
+  MAVEN_OPTS: '-Dmaven.repo.local=$(MAVEN_CACHE_FOLDER)'
+  AZURE_VM_USER: 'azureuser'
+
+stages:
+  - stage: CI_Tests_Validation
+    displayName: '1. Tests & Validation Microservices'
+    jobs:
+      - job: Frontend_Node_Tests
+        displayName: 'Tests Frontend & Proxy Node.js'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: NodeTool@0
+            displayName: 'Installer Node.js 20.x'
+            inputs:
+              versionSource: 'spec'
+              versionSpec: '20.x'
+
+          - bash: |
+              set -euo pipefail
+              node --version
+              node -e "const fs=require('fs'),vm=require('vm');const h=fs.readFileSync('frontend-react/index.html','utf8');[...h.matchAll(/<script(?![^>]*src=)[^>]*>([\s\S]*?)<\/script>/g)].forEach((m,i)=>new vm.Script(m[1],{filename:'inline-'+i}));"
+              node --test tests/test_frontend.js tests/test_frontend_server.js
+            displayName: 'Valider JS inline et executer tests Node'
+
+      - job: Python_AI_Tests
+        displayName: 'Tests Moteur IA Python'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: UsePythonVersion@0
+            displayName: 'Configurer Python 3.11'
+            inputs:
+              versionSpec: '3.11'
+              addToPath: true
+
+          - bash: |
+              set -euo pipefail
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq --no-install-recommends libgl1 libglib2.0-0
+              python -m pip install --upgrade pip
+              pip install --no-cache-dir -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+              pip install --no-cache-dir -q numpy requests pillow pyyaml opencv-python-headless ultralytics grpcio grpcio-tools pika
+              python -m unittest tests/test_reliability.py tests/test_drone_v2.py tests/test_drone_v3.py tests/test_microservices_infra.py tests/test_satellite_sim.py -v
+            displayName: 'Installer dependances CPU et executer tests Python'
+
+      - job: SpringBoot_Maven_Build
+        displayName: 'Build & Tests Spring Boot (Maven + JaCoCo)'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - task: Cache@2
+            displayName: 'Cache dependances Maven'
+            inputs:
+              key: 'maven | "$(Agent.OS)" | springboot-microservice-olive/pom.xml'
+              restoreKeys: |
+                maven | "$(Agent.OS)"
+              path: '$(MAVEN_CACHE_FOLDER)'
+
+          - task: Maven@4
+            displayName: 'Compiler et tester Spring Boot (JDK 17)'
+            inputs:
+              mavenPomFile: 'springboot-microservice-olive/pom.xml'
+              goals: 'clean verify'
+              options: '-B $(MAVEN_OPTS)'
+              javaHomeOption: 'JDKVersion'
+              jdkVersionOption: '1.17'
+              publishJUnitResults: true
+              testResultsFiles: '**/surefire-reports/TEST-*.xml'
+              codeCoverageToolOption: 'None'
+
+          - task: PublishCodeCoverageResults@2
+            displayName: 'Publier couverture JaCoCo'
+            condition: succeededOrFailed()
+            inputs:
+              summaryFileLocation: '$(System.DefaultWorkingDirectory)/springboot-microservice-olive/target/site/jacoco/jacoco.xml'
+              pathToSources: '$(System.DefaultWorkingDirectory)/springboot-microservice-olive/src/main/java'
+              failIfCoverageEmpty: false
+
+          - publish: '$(System.DefaultWorkingDirectory)/springboot-microservice-olive/target'
+            artifact: 'springboot-jar'
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+            displayName: 'Publier artefact JAR'
+
+      - job: Docker_Compose_Validation
+        displayName: 'Validation Compose & Contrats'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+
+          - bash: |
+              set -euo pipefail
+              df -h /
+              docker compose -f docker-compose.yml config -q
+              docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
+              test -f proto/olive_inference.proto
+              test -f Dockerfile.ai
+              test -f frontend-react/Dockerfile
+              test -f springboot-microservice-olive/Dockerfile
+              docker compose -f docker-compose.yml build frontend-ui springboot-gateway
+              docker builder prune -af >/dev/null 2>&1 || true
+              df -h /
+            displayName: 'Valider Docker Compose et construire images legeres'
+
+  - stage: Deploy_Azure_VM
+    displayName: '2. Deploiement VM Azure (main)'
+    dependsOn: CI_Tests_Validation
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: SSH_Docker_Deploy
+        displayName: 'Deploiement SSH + Docker Compose sur VM Azure'
+        steps:
+          - checkout: none
+
+          - bash: |
+              set -euo pipefail
+
+              case "${DEPLOY_HOST:-}" in
+                ""|\$\(*\))
+                  echo "##vso[task.logissue type=warning]AZURE_VM_HOST non defini dans les variables du pipeline. Deploiement VM Azure ignore."
+                  exit 0
+                  ;;
+              esac
+
+              case "${DEPLOY_KEY:-}" in
+                ""|\$\(*\))
+                  echo "##vso[task.logissue type=warning]Variable secrete AZURE_VM_SSH_KEY non definie dans les variables du pipeline. Deploiement VM Azure ignore."
+                  exit 0
+                  ;;
+              esac
+
+              KEY_FILE="$(mktemp)"
+              trap 'rm -f "$KEY_FILE"' EXIT
+              printf '%s\n' "$DEPLOY_KEY" > "$KEY_FILE"
+              chmod 600 "$KEY_FILE"
+
+              REPO_URL="${BUILD_REPOSITORY_URI:-https://github.com/moadms/OliveSmart-Project.git}"
+              ssh -i "$KEY_FILE" -o StrictHostKeyChecking=no -o BatchMode=yes "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$REPO_URL" << 'REMOTE_SCRIPT'
+              set -euo pipefail
+              REPO_URL="$1"
+              sudo mkdir -p /opt/olivesmart
+              sudo chown -R "$(id -un):$(id -gn)" /opt/olivesmart
+              cd /opt/olivesmart
+              if [ ! -d .git ]; then
+                git init -b main
+                git remote add origin "$REPO_URL"
+              fi
+              git fetch origin main
+              git reset --hard origin/main
+              sudo docker compose up -d --build --remove-orphans
+              sudo docker image prune -f >/dev/null 2>&1 || true
+              sudo docker builder prune -af --filter "until=24h" >/dev/null 2>&1 || true
+              df -h / /opt/olivesmart
+              sudo docker compose ps
+              REMOTE_SCRIPT
+            displayName: 'Deployer OliveSmart sur Azure VM via SSH'
+            env:
+              DEPLOY_HOST: $(AZURE_VM_HOST)
+              DEPLOY_USER: $(AZURE_VM_USER)
+              DEPLOY_KEY: $(AZURE_VM_SSH_KEY)
