@@ -1,10 +1,36 @@
 <div align="center">
-  <img src="assets/olivesmart_logo.png" alt="OliveSmart Logo" width="110" />
-</div>
+
+<img src="assets/olivesmart_logo.png" alt="OliveSmart Logo" width="110" />
 
 # OliveSmart
 
 *Multi-Scale GeoAI Inventory, Canopy Health Screening & Optical-Flow UAV Tracking*
+
+[![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](springboot-microservice-olive/pom.xml)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.2.4-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](springboot-microservice-olive/pom.xml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](Dockerfile.ai)
+[![Node.js 20](https://img.shields.io/badge/Node.js-20_Alpine-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](frontend-react/Dockerfile)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES6-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](frontend-react/package.json)
+[![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=for-the-badge&logo=leaflet&logoColor=white)](frontend-react/package.json)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-CDN-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](frontend-react/package.json)
+[![YOLO11s + OpenVINO](https://img.shields.io/badge/YOLO11s-OpenVINO_FP32-0068B5?style=for-the-badge&logo=intel&logoColor=white)](models/config.json)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](requirements.txt)
+[![OpenCV](https://img.shields.io/badge/OpenCV-4.8+-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](requirements.txt)
+[![gRPC HTTP/2](https://img.shields.io/badge/gRPC-HTTP%2F2_Protobuf-244C5A?style=for-the-badge&logo=grpc&logoColor=white)](proto/olive_inference.proto)
+[![RabbitMQ 3.13](https://img.shields.io/badge/RabbitMQ-3.13_AMQP-FF6600?style=for-the-badge&logo=rabbitmq&logoColor=white)](docker-compose.yml)
+[![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](docker-compose.yml)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
+[![Jenkins](https://img.shields.io/badge/Jenkins-134_Tests-D24939?style=for-the-badge&logo=jenkins&logoColor=white)](Jenkinsfile)
+[![Azure DevOps](https://img.shields.io/badge/Azure_DevOps-CI%2FCD-0078D7?style=for-the-badge&logo=azuredevops&logoColor=white)](azure-pipelines.yml)
+[![SonarQube](https://img.shields.io/badge/SonarQube-Quality_Gate-4E9BCD?style=for-the-badge&logo=sonarqube&logoColor=white)](sonar-project.properties)
+[![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C?style=for-the-badge&logo=prometheus&logoColor=white)](monitoring/prometheus)
+[![Grafana](https://img.shields.io/badge/Grafana-Dashboards-F46800?style=for-the-badge&logo=grafana&logoColor=white)](monitoring/grafana)
+[![Grafana Loki](https://img.shields.io/badge/Grafana_Loki-Logs-F46800?style=for-the-badge&logo=grafana&logoColor=white)](monitoring/loki)
+[![Apache JMeter](https://img.shields.io/badge/Apache_JMeter-Load_Testing-D22128?style=for-the-badge&logo=apachejmeter&logoColor=white)](tests/jmeter/olivesmart_load_test.jmx)
+[![Terraform](https://img.shields.io/badge/Terraform-IaC-623CE4?style=for-the-badge&logo=terraform&logoColor=white)](terraform/main.tf)
+[![License](https://img.shields.io/badge/License-MIT_%2F_AGPL--3.0_(Ultralytics)-blue?style=for-the-badge)](LICENSE)
+
+</div>
 
 ## Overview
 
@@ -41,32 +67,6 @@ Ships with **Prometheus**, **Grafana** (`olivesmart-overview`), **Grafana Loki +
 | **Live UAV Video Tracking** | `DroneVideoTrackerManager` (LK + 2D RANSAC) | `416 px` YOLO pass + optical flow + RANSAC homography deduplication + `alpha = 0.35` EMA health smoothing |
 | **Chromatic Calibration & Proxies** | Gray-World normalization + spectral indices | Sky-excluded `320 px` Gray-World normalization, parcel-relative Z-score over `ExG` & `GCC`, `ARBRE_INCERTAIN` / `SANTE_INCERTAINE` flags |
 
-## Built With
-
-[![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](springboot-microservice-olive/pom.xml)
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.2.4-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](springboot-microservice-olive/pom.xml)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](Dockerfile.ai)
-[![Node.js 20](https://img.shields.io/badge/Node.js-20_Alpine-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](frontend-react/Dockerfile)
-[![JavaScript](https://img.shields.io/badge/JavaScript-ES6-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](frontend-react/package.json)
-[![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900?style=for-the-badge&logo=leaflet&logoColor=white)](frontend-react/package.json)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-CDN-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](frontend-react/package.json)
-[![YOLO11s + OpenVINO](https://img.shields.io/badge/YOLO11s-OpenVINO_FP32-0068B5?style=for-the-badge&logo=intel&logoColor=white)](models/config.json)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](requirements.txt)
-[![OpenCV](https://img.shields.io/badge/OpenCV-4.8+-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](requirements.txt)
-[![gRPC HTTP/2](https://img.shields.io/badge/gRPC-HTTP%2F2_Protobuf-244C5A?style=for-the-badge&logo=grpc&logoColor=white)](proto/olive_inference.proto)
-[![RabbitMQ 3.13](https://img.shields.io/badge/RabbitMQ-3.13_AMQP-FF6600?style=for-the-badge&logo=rabbitmq&logoColor=white)](docker-compose.yml)
-[![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](docker-compose.yml)
-[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](docker-compose.yml)
-[![Jenkins](https://img.shields.io/badge/Jenkins-134_Tests-D24939?style=for-the-badge&logo=jenkins&logoColor=white)](Jenkinsfile)
-[![Azure DevOps](https://img.shields.io/badge/Azure_DevOps-CI%2FCD-0078D7?style=for-the-badge&logo=azuredevops&logoColor=white)](azure-pipelines.yml)
-[![SonarQube](https://img.shields.io/badge/SonarQube-Quality_Gate-4E9BCD?style=for-the-badge&logo=sonarqube&logoColor=white)](sonar-project.properties)
-[![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C?style=for-the-badge&logo=prometheus&logoColor=white)](monitoring/prometheus)
-[![Grafana](https://img.shields.io/badge/Grafana-Dashboards-F46800?style=for-the-badge&logo=grafana&logoColor=white)](monitoring/grafana)
-[![Grafana Loki](https://img.shields.io/badge/Grafana_Loki-Logs-F46800?style=for-the-badge&logo=grafana&logoColor=white)](monitoring/loki)
-[![Apache JMeter](https://img.shields.io/badge/Apache_JMeter-Load_Testing-D22128?style=for-the-badge&logo=apachejmeter&logoColor=white)](tests/jmeter/olivesmart_load_test.jmx)
-[![Terraform](https://img.shields.io/badge/Terraform-IaC-623CE4?style=for-the-badge&logo=terraform&logoColor=white)](terraform/main.tf)
-[![License](https://img.shields.io/badge/License-MIT_%2F_AGPL--3.0_(Ultralytics)-blue?style=for-the-badge)](LICENSE)
-
 ## Software Architecture
 
 OliveSmart runs on a private bridge network (`olivesmart-net`) connecting the Node.js 20 BFF proxy (`:3000`), Spring Boot 3.2.4 API Gateway (`:8080`), dual-protocol Python AI Engine (`:8000` REST / `:50051` gRPC), asynchronous RabbitMQ worker, MySQL 8.0 database, and the Prometheus/Grafana/Loki observability stack.
@@ -100,7 +100,6 @@ OliveSmart runs on a private bridge network (`olivesmart-net`) connecting the No
 
 - [Overview](#overview)
 - [Why OliveSmart?](#why-olivesmart)
-- [Built With](#built-with)
 - [Software Architecture](#software-architecture)
 - [API Documentation](#api-documentation)
   - [Example Screens](#example-screens)
