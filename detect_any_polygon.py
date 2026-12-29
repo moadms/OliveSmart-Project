@@ -503,26 +503,26 @@ def _detect_block_georeferenced(
         collected = list(raw_in)
 
     extra_conf = max(eff_conf, 0.08)
+    aux_up = max(2, factor - 1) if factor >= 3 else factor
     if allow_multi_contrast and policy["multi_contrast"]:
         roi_clahe = enhance_contrast_clahe(roi, clip_limit=1.5, grid_size=8)
         cl_in = _boxes_inside_poly(
-            detect_crowns(model, roi_clahe, gsd, conf=extra_conf, upsample=factor, iou=nms_iou, polygon=poly_loc),
+            detect_crowns(model, roi_clahe, gsd, conf=extra_conf, upsample=aux_up, iou=nms_iou, polygon=poly_loc),
             poly_loc,
         )
         _append_gated_extras(collected, cl_in, roi, policy)
 
     if allow_multi_scale and policy["multi_scale"] and factor >= 3 and max(roi.shape[:2]) <= 1850:
         lo_in = _boxes_inside_poly(
-            detect_crowns(model, roi, gsd, conf=extra_conf, upsample=max(2, factor - 1), iou=nms_iou, polygon=poly_loc),
+            detect_crowns(model, roi, gsd, conf=extra_conf, upsample=aux_up, iou=nms_iou, polygon=poly_loc),
             poly_loc,
         )
         _append_gated_extras(collected, lo_in, roi, policy)
 
     if allow_dark_recovery and allow_multi_contrast and policy["multi_contrast"] and len(collected) >= 3:
         roi_dark = _enhance_dark_canopies_clahe(roi, gamma=0.70, clip_limit=2.0, grid_size=8)
-        dark_up = max(2, factor - 1) if max(roi.shape[:2]) >= 1400 else factor
         dl_in = _boxes_inside_poly(
-            detect_crowns(model, roi_dark, gsd, conf=extra_conf, upsample=dark_up, iou=nms_iou, polygon=poly_loc),
+            detect_crowns(model, roi_dark, gsd, conf=extra_conf, upsample=aux_up, iou=nms_iou, polygon=poly_loc),
             poly_loc,
         )
         for cand in dl_in:
@@ -675,7 +675,7 @@ def analyze_satellite_polygon(vertices):
         zoom = coverage["zoom"]
         items, gsd, factor, eff_conf = _detect_block_georeferenced(
             model, mosaic, x_min, y_min, zoom, vertices, policy,
-            allow_multi_scale=True, allow_dark_recovery=is_openvino,
+            allow_multi_contrast=False, allow_multi_scale=True, allow_dark_recovery=False,
         )
         items.sort(key=lambda c: (c["cy"], c["cx"]))
     else:
