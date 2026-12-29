@@ -167,6 +167,7 @@
                 <configuration>
                     <excludes>
                         <exclude>**/grpc/v1/**</exclude>
+                        <exclude>**/OliveSmartApplication.java</exclude>
                     </excludes>
                 </configuration>
                 <executions>
