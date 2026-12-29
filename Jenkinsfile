@@ -33,12 +33,15 @@ pipeline {
                 stage('Unit Tests - Frontend Node') {
                     steps {
                         sh '''
+                            mkdir -p reports
                             if command -v node >/dev/null 2>&1; then
+                                node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=reports/node-lcov.info tests/test_frontend.js tests/test_frontend_server.js
                                 node --test tests/test_frontend.js tests/test_frontend_server.js
                             else
-                                CID=$(docker create -w /app node:20-alpine node --test tests/test_frontend.js tests/test_frontend_server.js)
+                                CID=$(docker create -w /app node:20-alpine sh -c "mkdir -p reports && node --test --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=reports/node-lcov.info tests/test_frontend.js tests/test_frontend_server.js && node --test tests/test_frontend.js tests/test_frontend_server.js")
                                 docker cp "${WORKSPACE}/." "$CID:/app"
                                 docker start -a "$CID"; RC=$?
+                                docker cp "$CID:/app/reports/node-lcov.info" reports/node-lcov.info >/dev/null 2>&1 || true
                                 docker rm -f "$CID" >/dev/null 2>&1 || true
                                 exit $RC
                             fi
@@ -169,7 +172,7 @@ pipeline {
                             mkdir -p reports
                             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
                                 -v "${WORKSPACE}/reports:/reports" \
-                                aquasec/trivy:latest image --severity HIGH,CRITICAL \
+                                aquasec/trivy:latest image --timeout 15m --severity HIGH,CRITICAL \
                                 --format table --output /reports/trivy-springboot-gateway.txt olivesmart-springboot-gateway:latest || true
                         '''
                     }
@@ -180,7 +183,7 @@ pipeline {
                             mkdir -p reports
                             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
                                 -v "${WORKSPACE}/reports:/reports" \
-                                aquasec/trivy:latest image --severity HIGH,CRITICAL \
+                                aquasec/trivy:latest image --timeout 15m --severity HIGH,CRITICAL \
                                 --format table --output /reports/trivy-frontend-ui.txt olivesmart-frontend-ui:latest || true
                         '''
                     }
@@ -191,7 +194,7 @@ pipeline {
                             mkdir -p reports
                             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
                                 -v "${WORKSPACE}/reports:/reports" \
-                                aquasec/trivy:latest image --severity HIGH,CRITICAL \
+                                aquasec/trivy:latest image --timeout 15m --severity HIGH,CRITICAL \
                                 --format table --output /reports/trivy-ai-engine.txt olivesmart-ai-engine:latest || true
                         '''
                     }
@@ -206,7 +209,35 @@ pipeline {
                 }
             }
             steps {
-                sh 'docker compose up -d --build --remove-orphans'
+                sh '''
+                    set -e
+                    for cid in $(docker ps -q --filter "publish=8080" 2>/dev/null || true); do
+                        cname=$(docker inspect -f '{{.Name}}' "$cid" | sed 's|^/||')
+                        case "$cname" in
+                            *olivesmart*gateway*|*petclinic*)
+                                docker rm -f "$cname" >/dev/null 2>&1 || true
+                                ;;
+                        esac
+                    done
+
+                    export SPRINGBOOT_HOST_PORT="${SPRINGBOOT_HOST_PORT:-8080}"
+                    if ! docker compose up -d --build --remove-orphans; then
+                        echo "[WARN] Port ${SPRINGBOOT_HOST_PORT} occupe sur l'hote — bascule automatique du port hote pour springboot-gateway..."
+                        DEPLOY_OK=0
+                        for port in 8082 8083 8084 8085 18080; do
+                            export SPRINGBOOT_HOST_PORT="$port"
+                            if docker compose up -d --remove-orphans; then
+                                echo "[INFO] olivesmart-springboot-gateway expose sur :${SPRINGBOOT_HOST_PORT}->8080 (frontend-ui sur :3000 utilise http://springboot-gateway:8080)."
+                                DEPLOY_OK=1
+                                break
+                            fi
+                        done
+                        if [ "$DEPLOY_OK" -ne 1 ]; then
+                            exit 1
+                        fi
+                    fi
+                    docker compose ps
+                '''
             }
         }
     }
