@@ -118,12 +118,13 @@ services:
       - olivesmart-net
 
   prometheus:
-    image: prom/prometheus:latest
+    build:
+      context: ./monitoring/prometheus
+      dockerfile: Dockerfile
     container_name: olivesmart-prometheus
     ports:
       - "9090:9090"
     volumes:
-      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
@@ -134,7 +135,9 @@ services:
       - olivesmart-net
 
   grafana:
-    image: grafana/grafana:latest
+    build:
+      context: ./monitoring/grafana
+      dockerfile: Dockerfile
     container_name: olivesmart-grafana
     ports:
       - "3001:3000"
@@ -143,7 +146,6 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-OliveSmartGrafana2026!}"
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana_data:/var/lib/grafana
     depends_on:
       - prometheus
@@ -153,24 +155,28 @@ services:
       - olivesmart-net
 
   loki:
-    image: grafana/loki:3.1.0
+    build:
+      context: ./monitoring/loki
+      dockerfile: Dockerfile
     container_name: olivesmart-loki
     ports:
       - "3100:3100"
     command: -config.file=/etc/loki/local-config.yaml
     volumes:
-      - ./monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
       - loki_data:/loki
     restart: unless-stopped
     networks:
       - olivesmart-net
 
   promtail:
-    image: grafana/promtail:3.1.0
+    build:
+      context: ./monitoring/promtail
+      dockerfile: Dockerfile
     container_name: olivesmart-promtail
+    ports:
+      - "9080:9080"
     command: -config.file=/etc/promtail/config.yml
     volumes:
-      - ./monitoring/promtail/promtail-config.yml:/etc/promtail/config.yml:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
     depends_on:

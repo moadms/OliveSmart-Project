@@ -33,12 +33,18 @@ import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Mono;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -319,5 +325,98 @@ class OliveSmartExtendedCoverageTest {
         mvc.perform(get("/api/v1/parcelles/metriques-modele"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ok"));
+    }
+
+    @Test
+    void parcelAnalysisControllerHandlesNullModelAndHistoryFailure() throws Exception {
+        OliveDetectionService detectionService = mock(OliveDetectionService.class);
+        AnalysisRecordRepository historyRepo = mock(AnalysisRecordRepository.class);
+        ParcelAnalysisController controller = new ParcelAnalysisController(detectionService);
+        ReflectionTestUtils.setField(controller, "historyRepository", historyRepo);
+
+        ParcelAnalysisResponse respNoModel = new ParcelAnalysisResponse(
+                2, 2, 0, 0, 0.90, 10L, 4.0, List.of()
+        );
+        when(detectionService.analyzeParcel(any())).thenReturn(respNoModel);
+        doThrow(new RuntimeException("db locked")).when(historyRepo).save(any(AnalysisRecord.class));
+
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(post("/api/v1/parcelles/analyser")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"vertices\":[{\"lat\":31.6,\"lng\":-8.0}]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalTrees").value(2));
+    }
+
+    @Test
+    void oliveDetectionServiceCoversAsyncGrpcNoFallbackAndHttpErrorMapping() {
+        AtomicReference<Mono<ClientResponse>> nextResponse = new AtomicReference<>();
+        WebClient.Builder webClientBuilder = WebClient.builder()
+                .exchangeFunction(req -> nextResponse.get());
+
+        OliveGrpcClient grpc = mock(OliveGrpcClient.class);
+        OliveMessagingService mq = mock(OliveMessagingService.class);
+
+        OliveDetectionService noMqService = new OliveDetectionService(
+                webClientBuilder, new RayCastingGeofenceService(), "http://localhost:8000", grpc, null, true, false);
+
+        ParcelAnalysisRequest req = new ParcelAnalysisRequest(null, List.of(new GpsPoint(31.6, -8.0)), 0.25, null);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+                () -> noMqService.submitAsyncParcel(req)).getStatusCode());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+                () -> noMqService.getAsyncJob("j1")).getStatusCode());
+
+        when(grpc.analyzeSatelliteParcel(any(), any()))
+                .thenThrow(new OliveGrpcClient.GrpcTransportUnavailableException("down", new RuntimeException("offline")));
+        when(grpc.getModelMetrics(any()))
+                .thenThrow(new OliveGrpcClient.GrpcTransportUnavailableException("down", new RuntimeException("offline")));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+                () -> noMqService.analyzeParcel(req)).getStatusCode());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+                () -> noMqService.modelMetrics()).getStatusCode());
+
+        OliveDetectionService fallbackService = new OliveDetectionService(
+                webClientBuilder, new RayCastingGeofenceService(), "http://localhost:8000", grpc, mq, true, true);
+
+        when(mq.getJobStatus("missing")).thenReturn(null);
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> fallbackService.getAsyncJob("missing")).getStatusCode());
+        when(mq.getJobStatus("ok")).thenReturn(Map.of("jobId", "ok", "status", "COMPLETE"));
+        assertEquals("COMPLETE", fallbackService.getAsyncJob("ok").get("status"));
+
+        nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "application/json")
+                .body("{\"satellite\":{\"version\":\"sat-v2\"}}")
+                .build()));
+        assertEquals("sat-v2", fallbackService.modelMetrics().path("satellite").path("version").asText());
+
+        for (int[] pair : new int[][]{{400, 400}, {413, 413}, {415, 415}, {422, 422}, {503, 503}, {504, 504}, {500, 502}}) {
+            nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.valueOf(pair[0]))
+                    .header("Content-Type", "application/json")
+                    .body("{\"error\":\"fail\",\"code\":\"ERR\",\"domain\":\"satellite\",\"coverage\":{\"zoom\":19}}")
+                    .build()));
+            assertEquals(pair[1], assertThrows(ResponseStatusException.class,
+                    () -> fallbackService.modelMetrics()).getStatusCode().value());
+        }
+
+        nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.BAD_GATEWAY)
+                .header("Content-Type", "application/json")
+                .body("not-json")
+                .build()));
+        assertEquals(HttpStatus.BAD_GATEWAY, assertThrows(ResponseStatusException.class,
+                () -> fallbackService.modelMetrics()).getStatusCode());
+
+        nextResponse.set(Mono.error(new WebClientRequestException(
+                new RuntimeException("refused"), org.springframework.http.HttpMethod.GET,
+                URI.create("http://localhost:8000/api/v1/model-metrics"), new org.springframework.http.HttpHeaders())));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(ResponseStatusException.class,
+                () -> fallbackService.modelMetrics()).getStatusCode());
+
+        nextResponse.set(Mono.error(new TimeoutException("slow")));
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, assertThrows(ResponseStatusException.class,
+                () -> fallbackService.modelMetrics()).getStatusCode());
+
+        nextResponse.set(Mono.error(new IllegalStateException("unexpected")));
+        assertThrows(IllegalStateException.class, () -> fallbackService.modelMetrics());
     }
 }
