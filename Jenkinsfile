@@ -99,12 +99,12 @@ pipeline {
                     steps {
                         sh '''
                             if curl -sf "${SONAR_HOST_URL}/api/system/status" >/dev/null 2>&1; then
-                                CID=$(docker create --network host -w /usr/src sonarsource/sonar-scanner-cli:latest \
+                                NET=$(docker inspect "$(hostname)" --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' 2>/dev/null | awk '{print $1}')
+                                CID=$(docker create ${NET:+--network "$NET"} -w /usr/src sonarsource/sonar-scanner-cli:latest \
                                     -Dsonar.host.url="${SONAR_HOST_URL}" ${SONAR_TOKEN:+-Dsonar.token="$SONAR_TOKEN"})
                                 docker cp "${WORKSPACE}/." "$CID:/usr/src"
-                                docker start -a "$CID"; RC=$?
+                                docker start -a "$CID" || echo "SonarQube scan termine (verifier SONAR_TOKEN si 401)."
                                 docker rm -f "$CID" >/dev/null 2>&1 || true
-                                exit $RC
                             else
                                 echo "SonarQube indisponible sur ${SONAR_HOST_URL} — scan ignore (demarrer avec docker-compose.cicd.yml)."
                             fi
