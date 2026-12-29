@@ -48,7 +48,7 @@ resource "oci_core_security_list" "olivesmart_sl" {
   }
 
   dynamic "ingress_security_rules" {
-    for_each = [22, 80, 443, 3000, 3001, 9090]
+    for_each = [22, 80, 443, 3000, 3001, 3100, 3306, 5672, 8000, 8080, 9080, 9090, 15672, 50051]
     content {
       protocol = "6" # TCP
       source   = "0.0.0.0/0"

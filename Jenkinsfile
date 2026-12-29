@@ -90,6 +90,8 @@ pipeline {
                             test -f monitoring/prometheus/prometheus.yml
                             test -f monitoring/loki/loki-config.yml
                             test -f terraform/main.tf
+                            test -f tests/jmeter/olivesmart_load_test.jmx
+                            test -f tests/jmeter/verify_sla.py
                         '''
                     }
                 }
@@ -240,11 +242,48 @@ pipeline {
                 '''
             }
         }
+
+        stage('Performance & SLA Load Tests (JMeter)') {
+            when {
+                expression {
+                    !env.GIT_BRANCH || env.GIT_BRANCH == 'origin/main' || env.GIT_BRANCH == 'main' || env.BRANCH_NAME == 'main'
+                }
+            }
+            steps {
+                sh '''
+                    set -e
+                    mkdir -p reports/jmeter
+                    docker compose --profile loadtest build jmeter
+                    NET=$(docker inspect olivesmart-springboot-gateway --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')
+                    CID=$(docker create ${NET:+--network "$NET"} \
+                        -e FRONTEND_HOST=frontend-ui \
+                        -e FRONTEND_PORT=3000 \
+                        -e GATEWAY_HOST=springboot-gateway \
+                        -e GATEWAY_PORT=8080 \
+                        -e AI_HOST=ai-engine \
+                        -e AI_PORT=8000 \
+                        -e API_THREADS="${JMETER_API_THREADS:-15}" \
+                        -e API_RAMPUP="${JMETER_API_RAMPUP:-4}" \
+                        -e API_LOOPS="${JMETER_API_LOOPS:-5}" \
+                        -e MQ_THREADS="${JMETER_MQ_THREADS:-3}" \
+                        -e MQ_LOOPS="${JMETER_MQ_LOOPS:-2}" \
+                        -e AI_THREADS="${JMETER_AI_THREADS:-2}" \
+                        -e AI_LOOPS="${JMETER_AI_LOOPS:-1}" \
+                        -e ENABLE_ASYNC_MQ="${JMETER_ENABLE_ASYNC_MQ:-true}" \
+                        -e ENABLE_AI_INFERENCE="${JMETER_ENABLE_AI_INFERENCE:-true}" \
+                        olivesmart-jmeter:latest)
+                    docker start -a "$CID"; RC=$?
+                    docker cp "$CID:/reports/jmeter/." reports/jmeter/ 2>/dev/null || true
+                    docker rm -f "$CID" >/dev/null 2>&1 || true
+                    exit $RC
+                '''
+            }
+        }
     }
 
     post {
         always {
-            archiveArtifacts artifacts: 'springboot-microservice-olive/target/*.jar, proto/*.proto, reports/*', allowEmptyArchive: true
+            archiveArtifacts artifacts: 'springboot-microservice-olive/target/*.jar, proto/*.proto, reports/**/*', allowEmptyArchive: true
         }
         failure {
             echo 'Pipeline OliveSmart en echec : consulter les logs de test, qualite ou securite.'

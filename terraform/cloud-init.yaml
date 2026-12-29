@@ -14,7 +14,15 @@ runcmd:
   - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
   - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 3000 -j ACCEPT
   - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 3001 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 3100 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 3306 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 5672 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 8000 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 8080 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 9080 -j ACCEPT
   - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 9090 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 15672 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 50051 -j ACCEPT
   - netfilter-persistent save
   - git clone ${repo_url} /opt/olivesmart
   - |

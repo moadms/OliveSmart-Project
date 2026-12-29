@@ -35,6 +35,8 @@ hs_err_pid*.log
 *.tmp
 debug_*.jpg
 debug_*.png
+reports/
+*.jtl
 
 # Node & Frontend
 node_modules/

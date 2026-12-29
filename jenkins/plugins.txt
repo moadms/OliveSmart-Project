@@ -8,3 +8,4 @@ job-dsl
 docker-workflow
 timestamper
 ws-cleanup
+performance

@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.olivesmart.detection.controller.ParcelAnalysisController;
 import com.olivesmart.detection.dto.DetectedTreeDto;
+import com.olivesmart.detection.dto.ExperimentalTreeModel;
+import com.olivesmart.detection.dto.ExperimentalTreeRequest;
+import com.olivesmart.detection.dto.ExperimentalTreeResponse;
 import com.olivesmart.detection.dto.GpsPoint;
 import com.olivesmart.detection.dto.ParcelAnalysisRequest;
 import com.olivesmart.detection.dto.ParcelAnalysisResponse;
@@ -418,5 +421,171 @@ class OliveSmartExtendedCoverageTest {
 
         nextResponse.set(Mono.error(new IllegalStateException("unexpected")));
         assertThrows(IllegalStateException.class, () -> fallbackService.modelMetrics());
+    }
+
+    @Test
+    void oliveDetectionServiceCoversExperimentalAndParcelContractBranches() throws Exception {
+        AtomicReference<Mono<ClientResponse>> nextResponse = new AtomicReference<>();
+        WebClient.Builder webClientBuilder = WebClient.builder()
+                .exchangeFunction(req -> nextResponse.get());
+        OliveDetectionService svc = new OliveDetectionService(
+                webClientBuilder, new RayCastingGeofenceService(), "http://localhost:8000", null, null, false, false);
+
+        // 1. analyzeParcel incomplete response branches
+        String[] badParcels = {
+                "{\"totalTrees\":0,\"healthyCount\":0,\"stressCount\":0,\"suspectCount\":0,\"meanConfidence\":0,\"inferenceTimeMs\":1,\"meanCrownDiameterMeters\":0,\"analysisStatus\":\"COMPLETE\",\"coverage\":{\"status\":\"COMPLETE\"},\"model\":{\"version\":\"v\"}}",
+                "{\"totalTrees\":0,\"healthyCount\":0,\"stressCount\":0,\"suspectCount\":0,\"meanConfidence\":0,\"inferenceTimeMs\":1,\"meanCrownDiameterMeters\":0,\"trees\":[],\"analysisStatus\":\"PENDING\",\"coverage\":{\"status\":\"COMPLETE\"},\"model\":{\"version\":\"v\"}}",
+                "{\"totalTrees\":0,\"healthyCount\":0,\"stressCount\":0,\"suspectCount\":0,\"meanConfidence\":0,\"inferenceTimeMs\":1,\"meanCrownDiameterMeters\":0,\"trees\":[],\"analysisStatus\":\"COMPLETE\",\"model\":{\"version\":\"v\"}}",
+                "{\"totalTrees\":0,\"healthyCount\":0,\"stressCount\":0,\"suspectCount\":0,\"meanConfidence\":0,\"inferenceTimeMs\":1,\"meanCrownDiameterMeters\":0,\"trees\":[],\"analysisStatus\":\"COMPLETE\",\"coverage\":{\"status\":\"ERROR\"},\"model\":{\"version\":\"v\"}}",
+                "{\"totalTrees\":0,\"healthyCount\":0,\"stressCount\":0,\"suspectCount\":0,\"meanConfidence\":0,\"inferenceTimeMs\":1,\"meanCrownDiameterMeters\":0,\"trees\":[],\"analysisStatus\":\"COMPLETE\",\"coverage\":{\"status\":\"COMPLETE\"}}"
+        };
+        ParcelAnalysisRequest parcelReq = new ParcelAnalysisRequest(null, List.of(new GpsPoint(31.6, -8.0)), null, null);
+        for (String body : badParcels) {
+            nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json").body(body).build()));
+            assertEquals(HttpStatus.BAD_GATEWAY, assertThrows(ResponseStatusException.class,
+                    () -> svc.analyzeParcel(parcelReq)).getStatusCode());
+        }
+
+        // 2. Experimental request validation
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> svc.detectExperimentalTrees(null)).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> svc.detectExperimentalTrees(new ExperimentalTreeRequest(null))).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> svc.detectExperimentalTrees(new ExperimentalTreeRequest("  "))).getStatusCode());
+
+        // 3. Valid DRONE_V2 model + detection
+        String validSha = "a".repeat(64);
+        String validDroneV2ModelJson = """
+                {
+                  "status":"EXPERIMENTAL",
+                  "domain":"experimental_drone_v2",
+                  "version":"v2-test",
+                  "architecture":"yolo11s",
+                  "weights_sha256":"%s",
+                  "class_name":"Olive_Tree",
+                  "class_is_verified_olive":false,
+                  "deployment_scope":"experimental_drone_image",
+                  "warning":"experimental only",
+                  "dataset":{"independent":false},
+                  "test":null,
+                  "validation":{"F1":0.85},
+                  "external_holdout":{
+                    "source":"SPADE OC2, Zenodo record 21510492, CC BY 4.0",
+                    "species_verified":false,
+                    "independent_site_count":1,
+                    "independent_flight_count":1,
+                    "tiles":19,
+                    "objects":482,
+                    "verified_negative_scenes":0,
+                    "tile1440":{"AP50":0.8,"F1":0.79}
+                  },
+                  "inference":{"imgsz":640,"confidence":0.25,"iou":0.45,"max_det":300,"mode":"tile1440","tile_size":1440,"tile_stride":1080,"prediction_floor":0.10}
+                }
+                """.formatted(validSha);
+        nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "application/json").body(validDroneV2ModelJson).build()));
+        assertEquals("v2-test", svc.experimentalDroneV2Model().version());
+
+        String validDetResp = """
+                {
+                  "analysisStatus":"EXPERIMENTAL_ONLY",
+                  "label":"Olive_Tree",
+                  "detections":[{"id":1,"class_id":0,"class_name":"Olive_Tree","confidence":0.8,"x":0.1,"y":0.1,"w":0.2,"h":0.2}],
+                  "totalDetections":1,
+                  "imageWidth":1000,
+                  "imageHeight":800,
+                  "tiles":4,
+                  "inferenceTimeMs":25,
+                  "warning":"experimental",
+                  "model":%s
+                }
+                """.formatted(validDroneV2ModelJson);
+        nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "application/json").body(validDetResp).build()));
+        assertEquals(1, svc.detectExperimentalDroneV2(new ExperimentalTreeRequest("abc")).totalDetections());
+
+        // 4. Invalid model metadata mutations (cover validateExperimentalModel, validTiling, validExternalHoldout, unitInterval)
+        String[] badModels = {
+                validDroneV2ModelJson.replace("\"EXPERIMENTAL\"", "\"READY\""),
+                validDroneV2ModelJson.replace("\"experimental_drone_v2\"", "\"wrong\""),
+                validDroneV2ModelJson.replace("\"Olive_Tree\"", "\"Pine\""),
+                validDroneV2ModelJson.replace("\"class_is_verified_olive\":false", "\"class_is_verified_olive\":true"),
+                validDroneV2ModelJson.replace("\"experimental_drone_image\"", "\"prod\""),
+                validDroneV2ModelJson.replace("\"v2-test\"", "\" \""),
+                validDroneV2ModelJson.replace("\"yolo11s\"", "\"yolov8\""),
+                validDroneV2ModelJson.replace(validSha, "short"),
+                validDroneV2ModelJson.replace("\"experimental only\"", "\" \""),
+                validDroneV2ModelJson.replace("{\"independent\":false}", "{\"independent\":true}"),
+                validDroneV2ModelJson.replace("{\"independent\":false}", "{}"),
+                validDroneV2ModelJson.replace("\"imgsz\":640", "\"imgsz\":16"),
+                validDroneV2ModelJson.replace("\"confidence\":0.25", "\"confidence\":0.0"),
+                validDroneV2ModelJson.replace("\"confidence\":0.25", "\"confidence\":1.5"),
+                validDroneV2ModelJson.replace("\"iou\":0.45", "\"iou\":0.0"),
+                validDroneV2ModelJson.replace("\"max_det\":300", "\"max_det\":0"),
+                validDroneV2ModelJson.replace("\"tile1440\"", "\"tile960\""),
+                validDroneV2ModelJson.replace("\"tile_size\":1440", "\"tile_size\":320"),
+                validDroneV2ModelJson.replace("\"tile_stride\":1080", "\"tile_stride\":0"),
+                validDroneV2ModelJson.replace("\"tile_stride\":1080", "\"tile_stride\":2000"),
+                validDroneV2ModelJson.replace("\"prediction_floor\":0.10", "\"prediction_floor\":0.90"),
+                validDroneV2ModelJson.replace("\"test\":null", "\"test\":{\"ok\":true}"),
+                validDroneV2ModelJson.replace("\"F1\":0.85", "\"F1\":\"bad\""),
+                validDroneV2ModelJson.replace("\"SPADE OC2, Zenodo record 21510492, CC BY 4.0\"", "\"other\""),
+                validDroneV2ModelJson.replace("\"species_verified\":false", "\"species_verified\":true"),
+                validDroneV2ModelJson.replace("\"independent_site_count\":1", "\"independent_site_count\":2"),
+                validDroneV2ModelJson.replace("\"independent_flight_count\":1", "\"independent_flight_count\":2"),
+                validDroneV2ModelJson.replace("\"tiles\":19", "\"tiles\":10"),
+                validDroneV2ModelJson.replace("\"objects\":482", "\"objects\":10"),
+                validDroneV2ModelJson.replace("\"verified_negative_scenes\":0", "\"verified_negative_scenes\":1"),
+                validDroneV2ModelJson.replace("\"AP50\":0.8", "\"AP50\":\"bad\""),
+                validDroneV2ModelJson.replace("\"F1\":0.79", "\"F1\":\"bad\"")
+        };
+        for (String bad : badModels) {
+            nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json").body(bad).build()));
+            assertEquals(HttpStatus.BAD_GATEWAY, assertThrows(ResponseStatusException.class,
+                    () -> svc.experimentalDroneV2Model()).getStatusCode());
+        }
+
+        // 5. Invalid detection response mutations
+        String[] badDets = {
+                validDetResp.replace("\"EXPERIMENTAL_ONLY\"", "\"PROD\""),
+                validDetResp.replace("\"label\":\"Olive_Tree\"", "\"label\":\"Pine\""),
+                validDetResp.replace("\"totalDetections\":1", "\"totalDetections\":2"),
+                validDetResp.replace("\"imageWidth\":1000", "\"imageWidth\":0"),
+                validDetResp.replace("\"imageHeight\":800", "\"imageHeight\":0"),
+                validDetResp.replace("\"tiles\":4", "\"tiles\":0"),
+                validDetResp.replace("\"inferenceTimeMs\":25", "\"inferenceTimeMs\":-1"),
+                validDetResp.replace("\"warning\":\"experimental\"", "\"warning\":\"\""),
+                validDetResp.replace("\"id\":1", "\"id\":0"),
+                validDetResp.replace("\"class_id\":0", "\"class_id\":1"),
+                validDetResp.replace("\"confidence\":0.8", "\"confidence\":0.1"),
+                validDetResp.replace("\"x\":0.1", "\"x\":-0.1"),
+                validDetResp.replace("\"y\":0.1", "\"y\":1.2"),
+                validDetResp.replace("\"w\":0.2", "\"w\":0.0"),
+                validDetResp.replace("\"h\":0.2", "\"h\":0.0"),
+                validDetResp.replace("\"w\":0.2", "\"w\":0.95"),
+                validDetResp.replace("\"h\":0.2", "\"h\":0.95")
+        };
+        for (String bad : badDets) {
+            nextResponse.set(Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json").body(bad).build()));
+            assertEquals(HttpStatus.BAD_GATEWAY, assertThrows(ResponseStatusException.class,
+                    () -> svc.detectExperimentalDroneV2(new ExperimentalTreeRequest("abc"))).getStatusCode());
+        }
+
+        // 6. Messaging pruneOldJobsIfNeeded (>50 jobs)
+        RabbitTemplate rt = mock(RabbitTemplate.class);
+        RabbitAdmin ra = mock(RabbitAdmin.class);
+        OliveMessagingService mqSvc = new OliveMessagingService(
+                rt, ra, objectMapper, "olive.analysis.exchange", "olive.satellite.parcel", "olive.analysis.completed", "localhost", 5672);
+        try {
+            for (int i = 0; i < 53; i++) {
+                assertNotNull(mqSvc.submitSatelliteParcelAsync(parcelReq).get("jobId"));
+            }
+        } finally {
+            mqSvc.shutdown();
+        }
     }
 }

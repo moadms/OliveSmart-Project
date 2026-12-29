@@ -1,0 +1,22 @@
+{
+  "id": "moadmoussaoui/olivesmart-satellite-v3-gpu",
+  "title": "OliveSmart Satellite V3 GPU",
+  "code_file": "OliveSmart_satellite_v3_kaggle.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "docker_image_pinning_type": "latest",
+  "keywords": [
+    "gpu"
+  ],
+  "dataset_sources": [],
+  "kernel_sources": [
+    "moadmoussaoui/olivesmart-meknes-source-check"
+  ],
+  "competition_sources": [],
+  "model_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}

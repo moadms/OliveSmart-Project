@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OliveSmart — Dossier Technique Complet (Histoire, Avant/Après, Architecture &amp; CI/CD)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #F4F7F5;
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAF9;
+      --border: #DCE6DF;
+      --ink: #0F2417;
+      --ink-2: #334155;
+      --muted: #64748B;
+      --brand: #15803D;
+      --brand-dark: #0A361D;
+      --brand-light: #ECFDF5;
+      --red-bg: #FEF2F2;
+      --red-bd: #FECACA;
+      --red-tx: #991B1B;
+      --blue-bg: #EFF6FF;
+      --blue-bd: #BFDBFE;
+      --blue-tx: #1E40AF;
+      --green-bg: #F0FDF4;
+      --green-bd: #BBF7D0;
+      --green-tx: #166534;
+      --amber-bg: #FFFBEB;
+      --amber-bd: #FDE68A;
+      --amber-tx: #92400E;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.52;
+      display: flex;
+      min-height: 100vh;
+    }
+    code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* ================= SIDEBAR (Web only) ================= */
+    .sidebar {
+      width: 280px;
+      background: linear-gradient(180deg, #0A361D 0%, #051F10 100%);
+      color: #ECFDF5;
+      padding: 22px 16px;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      overflow-y: auto;
+      z-index: 100;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 12px;
+      padding: 0 6px 18px 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+      margin-bottom: 14px;
+    }
+    .brand img { width: 40px; height: 40px; border-radius: 10px; background: #FFF; padding: 3px; }
+    .brand h2 { font-size: 16.5px; font-weight: 800; }
+    .brand span { font-size: 11px; color: #86EFAC; font-weight: 600; display: block; }
+
+    .nav-cat {
+      font-size: 10px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 1.1px; color: #86EFAC; margin: 16px 8px 6px 8px;
+    }
+    .nav-a {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 8px;
+      color: rgba(236,253,245,0.86); text-decoration: none;
+      font-size: 12.5px; font-weight: 600; margin-bottom: 2px;
+    }
+    .nav-a:hover { background: rgba(255,255,255,0.1); color: #FFF; }
+    .nav-badge {
+      width: 22px; height: 22px; border-radius: 6px;
+      background: rgba(34,197,94,0.22); color: #86EFAC;
+      font-size: 11px; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+
+    /* ================= MAIN ================= */
+    .main {
+      margin-left: 280px;
+      flex: 1;
+      padding: 30px 42px 70px 42px;
+      max-width: 1280px;
+    }
+
+    /* HERO / COVER */
+    .hero {
+      background: linear-gradient(135deg, #0A361D 0%, #125B31 58%, #16A34A 100%);
+      color: #FFF;
+      border-radius: 16px;
+      padding: 26px 30px;
+      margin-bottom: 16px;
+      box-shadow: 0 10px 28px rgba(10, 54, 29, 0.15);
+    }
+    .hero-top {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; margin-bottom: 12px;
+    }
+    .hero-brand { display: flex; align-items: center; gap: 12px; }
+    .hero-brand img { width: 44px; height: 44px; background: #FFF; padding: 4px; border-radius: 10px; }
+    .hero-pill {
+      display: inline-block; background: rgba(255,255,255,0.16);
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .hero h1 { font-size: 23.5px; font-weight: 800; line-height: 1.22; margin-bottom: 7px; }
+    .hero p { font-size: 12.8px; color: rgba(255,255,255,0.93); max-width: 920px; line-height: 1.5; }
+    .hero-meta { margin-top: 10px; font-size: 11.5px; color: #BBF7D0; font-weight: 600; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 16px; }
+    .kpi-card {
+      background: rgba(255,255,255,0.13); border: 1px solid rgba(255,255,255,0.24);
+      border-radius: 10px; padding: 10px 13px;
+    }
+    .kpi-card .v { font-size: 19px; font-weight: 800; }
+    .kpi-card .l { font-size: 10.8px; color: #DCFCE7; margin-top: 1px; }
+
+    /* STORY CALLOUT */
+    .story-lead {
+      background: linear-gradient(90deg, #ECFDF5 0%, #F8FAFC 100%);
+      border: 1px solid #A7F3D0;
+      border-left: 5px solid var(--brand);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      font-size: 12.6px;
+      color: var(--ink-2);
+    }
+    .story-lead h3 { font-size: 14px; font-weight: 800; color: var(--brand-dark); margin-bottom: 5px; }
+
+    /* ROADMAP */
+    .roadmap {
+      background: var(--surface); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 14px 18px; margin-bottom: 16px;
+    }
+    .roadmap-title {
+      font-size: 11px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.6px; color: var(--brand); margin-bottom: 10px;
+    }
+    .roadmap-flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+    .rm-item {
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-top: 3px solid var(--brand); border-radius: 8px;
+      padding: 8px 9px; text-decoration: none; color: var(--ink);
+    }
+    .rm-item span { font-size: 9.8px; font-weight: 800; color: var(--brand); display: block; }
+    .rm-item strong { font-size: 11.3px; font-weight: 800; display: block; margin-top: 2px; line-height: 1.25; }
+
+    /* PHASE SECTION */
+    .phase-sec {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px 22px; margin-bottom: 20px;
+      box-shadow: 0 3px 12px rgba(15,36,23,0.03);
+    }
+    .phase-header {
+      display: flex; align-items: center; gap: 10px;
+      padding-bottom: 9px; margin-bottom: 12px;
+      border-bottom: 2px solid var(--bg);
+    }
+    .phase-tag {
+      background: var(--brand-dark); color: #86EFAC;
+      font-size: 10.8px; font-weight: 800;
+      padding: 4px 10px; border-radius: 7px;
+      letter-spacing: 0.4px; text-transform: uppercase; flex-shrink: 0;
+    }
+    .phase-header h2 { font-size: 17.5px; font-weight: 800; color: var(--ink); }
+    .phase-intro { font-size: 12.6px; color: var(--ink-2); margin-bottom: 12px; }
+
+    /* STEP CARD */
+    .step-card {
+      border: 1.5px solid #CBD5E1; border-radius: 11px;
+      overflow: hidden; background: #FFF; margin-bottom: 6px;
+    }
+    .step-top {
+      background: #0F2417; color: #FFF;
+      padding: 8px 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .step-top-left { display: flex; align-items: center; gap: 8px; }
+    .step-num {
+      background: #22C55E; color: #052E16;
+      font-size: 10.5px; font-weight: 800;
+      padding: 2px 8px; border-radius: 5px; flex-shrink: 0;
+    }
+    .step-title { font-size: 13px; font-weight: 800; }
+    .step-tech {
+      background: rgba(255,255,255,0.13); color: #A7F3D0;
+      font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600;
+      padding: 2px 8px; border-radius: 5px; flex-shrink: 0;
+    }
+
+    .step-def {
+      background: #F8FAFC; border-bottom: 1px solid #E2E8F0;
+      padding: 7px 13px; font-size: 11.6px; color: var(--ink-2);
+    }
+    .step-def strong { color: var(--ink); }
+
+    .step-cols { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .s-col { padding: 9px 12px; font-size: 11.4px; color: var(--ink-2); }
+    .s-col.before { background: var(--red-bg); border-right: 1px solid var(--red-bd); }
+    .s-col.sol    { background: var(--blue-bg); border-right: 1px solid var(--blue-bd); }
+    .s-col.after  { background: var(--green-bg); }
+
+    .s-col-head {
+      font-size: 10px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.4px; margin-bottom: 5px; display: block;
+    }
+    .s-col.before .s-col-head { color: var(--red-tx); }
+    .s-col.sol    .s-col-head { color: var(--blue-tx); }
+    .s-col.after  .s-col-head { color: var(--green-tx); }
+
+    .s-col ul { padding-left: 14px; margin: 0; }
+    .s-col li { margin-bottom: 3.5px; line-height: 1.36; }
+    .s-col li:last-child { margin-bottom: 0; }
+
+    /* CONNECTOR */
+    .connector {
+      display: flex; align-items: center; justify-content: center;
+      margin: 5px 0 7px 0;
+    }
+    .connector-box {
+      background: var(--amber-bg); border: 1.2px solid var(--amber-bd);
+      color: var(--amber-tx); padding: 4px 13px; border-radius: 999px;
+      font-size: 10.8px; font-weight: 700; text-align: center;
+    }
+
+    /* TABLES & SUBHEADINGS */
+    h3.sub { font-size: 14px; font-weight: 800; color: var(--ink); margin: 13px 0 7px 0; }
+    table { width: 100%; border-collapse: collapse; margin: 7px 0; font-size: 11.3px; }
+    th {
+      background: #EDF3EF; color: var(--ink);
+      text-align: left; padding: 6.5px 9px; font-weight: 800;
+      border-bottom: 2px solid #CBD5E1;
+    }
+    td { padding: 6px 9px; border-bottom: 1px solid #E2E8F0; color: var(--ink-2); vertical-align: top; line-height: 1.35; }
+
+    .pill-port {
+      display: inline-block; background: #0F2417; color: #86EFAC;
+      font-family: 'JetBrains Mono', monospace; font-size: 10.2px; font-weight: 700;
+      padding: 1.5px 7px; border-radius: 5px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 11px; margin: 9px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 9px 0; }
+
+    .info-card {
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-size: 11.4px; color: var(--ink-2);
+    }
+    .info-card h4 { font-size: 12.5px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+
+    .figure {
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px; background: #FFF; margin: 8px 0; text-align: center;
+    }
+    .figure img { max-width: 100%; max-height: 290px; width: auto; height: auto; border-radius: 6px; display: block; margin: 0 auto; object-fit: contain; }
+    .figure.wide img { max-height: 330px; width: 100%; }
+    .figure.graph img { max-height: 205px; }
+    .figure.ui-shot img { max-height: 250px; }
+    .figure figcaption { font-size: 10.8px; color: var(--muted); margin-top: 5px; font-weight: 600; line-height: 1.32; }
+
+    pre {
+      background: #0F172A; color: #E2E8F0; padding: 9px 12px;
+      border-radius: 8px; font-size: 10.4px;
+      white-space: pre-wrap; word-break: break-word;
+      margin: 7px 0; line-height: 1.42;
+    }
+
+    /* STRUCTURED UI PREVIEW */
+    .ui-preview {
+      border: 1px solid #CBD5E1; border-radius: 10px; overflow: hidden;
+      background: #0F172A; color: #F8FAFC; margin: 8px 0;
+    }
+    .ui-preview-bar {
+      background: #1E293B; padding: 6px 12px; font-size: 10.5px; font-weight: 700;
+      display: flex; justify-content: space-between; border-bottom: 1px solid #334155; color: #CBD5E1;
+    }
+    .ui-preview-grid { padding: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .ui-tile { background: #1E293B; border: 1px solid #334155; border-radius: 7px; padding: 8px 9px; }
+    .ui-tile .t { font-size: 9.5px; color: #94A3B8; font-weight: 600; }
+    .ui-tile .v { font-size: 11px; font-weight: 800; color: #4ADE80; margin-top: 3px; font-family: 'JetBrains Mono', monospace; }
+    .ui-tile .s { font-size: 9.3px; color: #94A3B8; margin-top: 2px; }
+
+    /* PIPELINE STAGE BOXES */
+    .pipe-box { padding: 9px 11px; background: var(--surface-soft); }
+    .pipe-box h4 { font-size: 12.2px; font-weight: 800; color: var(--ink); margin-bottom: 6px; }
+    .pipe-step {
+      background: #FFF; border: 1px solid #CBD5E1; border-left: 3.5px solid var(--brand);
+      border-radius: 6px; padding: 5.5px 9px; margin-bottom: 5px; font-size: 11px; line-height: 1.32;
+    }
+    .pipe-step:last-child { margin-bottom: 0; }
+    .pipe-step strong { color: var(--ink); display: block; margin-bottom: 1px; }
+
+    /* ================= PRINT / PDF RULES ================= */
+    @page {
+      size: A4 portrait;
+      margin: 10mm 11mm 12mm 11mm;
+      @bottom-left {
+        content: "OliveSmart GeoAI — Dossier Technique & Architecture (EMSI / UCA)";
+        font-family: 'Plus Jakarta Sans', Arial, sans-serif;
+        font-size: 8.5pt;
+        color: #64748B;
+      }
+      @bottom-right {
+        content: "Page " counter(page) " / " counter(pages);
+        font-family: 'Plus Jakarta Sans', Arial, sans-serif;
+        font-size: 8.5pt;
+        font-weight: 700;
+        color: #0F2417;
+      }
+    }
+    @media print {
+      body { background: #FFFFFF !important; display: block !important; }
+      .sidebar { display: none !important; }
+      .main { margin-left: 0 !important; padding: 0 !important; max-width: 100% !important; width: 100% !important; }
+      .hero {
+        padding: 18px 22px !important;
+        margin-bottom: 10px !important;
+      }
+      .story-lead {
+        padding: 10px 14px !important;
+        margin-bottom: 10px !important;
+      }
+      .roadmap {
+        padding: 10px 14px !important;
+        margin-bottom: 10px !important;
+      }
+      .phase-sec {
+        box-shadow: none !important;
+        border: 1px solid #CBD5E1 !important;
+        padding: 12px 15px !important;
+        margin-bottom: 11px !important;
+      }
+      .page-break {
+        break-before: page !important;
+        page-break-before: always !important;
+      }
+      .step-card, .connector, .figure, .ui-preview, .roadmap, .hero, .info-card, .pipe-step, .story-lead, tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      .phase-header, h2, h3.sub {
+        break-after: avoid !important;
+        page-break-after: avoid !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= SIDEBAR (Web) ================= -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="assets/olivesmart_logo.png" alt="OliveSmart" />
+      <div>
+        <h2>OliveSmart</h2>
+        <span>Dossier Organisé de Soutenance</span>
+      </div>
+    </div>
+
+    <div class="nav-cat">Vue Globale</div>
+    <a class="nav-a" href="#roadmap"><span class="nav-badge">★</span> Couverture &amp; Fil Rouge</a>
+    <a class="nav-a" href="#recap-global"><span class="nav-badge">∑</span> Tableau Maître (15 Étapes)</a>
+
+    <div class="nav-cat">L'Histoire Enchaînée</div>
+    <a class="nav-a" href="#phase1"><span class="nav-badge">1</span> Phase 1 • Datasets &amp; Modèles IA</a>
+    <a class="nav-a" href="#phase2"><span class="nav-badge">2</span> Phase 2 • CPU, Vidéo &amp; Santé</a>
+    <a class="nav-a" href="#phase3"><span class="nav-badge">3</span> Phase 3 • Microservices &amp; gRPC</a>
+    <a class="nav-a" href="#phase4"><span class="nav-badge">4</span> Phase 4 • Asynchrone RabbitMQ</a>
+    <a class="nav-a" href="#phase5"><span class="nav-badge">5</span> Phase 5 • Observabilité (Grafana)</a>
+    <a class="nav-a" href="#phase6"><span class="nav-badge">6</span> Phase 6 • Cloud VM &amp; Pipelines</a>
+
+    <div class="nav-cat">Annexes</div>
+    <a class="nav-a" href="#annexe-ports"><span class="nav-badge">P</span> Table de Tous les Ports</a>
+    <a class="nav-a" href="#annexe-ui"><span class="nav-badge">UI</span> Galerie des 4 Modes UI</a>
+  </aside>
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main class="main">
+
+    <!-- ================================================================ -->
+    <!-- PAGE 1 : COUVERTURE + FIL ROUGE + MODELES EN PRODUCTION -->
+    <!-- ================================================================ -->
+    <header class="hero">
+      <div class="hero-top">
+        <div class="hero-brand">
+          <img src="assets/olivesmart_logo.png" alt="Logo OliveSmart" />
+          <div>
+            <div style="font-size:13px;font-weight:800;letter-spacing:0.3px;">OLIVESMART GEOAI PLATFORM</div>
+            <div style="font-size:11px;color:#BBF7D0;">EMSI Marrakech &amp; Université Cadi Ayyad</div>
+          </div>
+        </div>
+        <span class="hero-pill">Dossier Technique &amp; Soutenance • v1.0</span>
+      </div>
+      <h1>L'Histoire Technique Complète d'OliveSmart (Avant → Solution → Après)</h1>
+      <p>
+        Ce rapport retrace de manière structurée et enchaînée les <strong>6 Phases (15 étapes)</strong> du projet <strong>OliveSmart</strong> : chaque choix technologique est expliqué par sa définition, le problème concret rencontré <strong>AVANT</strong>, la solution d'ingénierie adoptée, le gain mesuré <strong>APRÈS</strong> et le nouveau défi menant à l'étape suivante.
+      </p>
+      <div class="hero-meta">
+        Équipe ERIS : Moad Moussaoui, Noussaire Benassou, Ibrahim Aboud • Encadrement : Pr. Mohamed Lachgar
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="v">91.34% mAP50</div><div class="l">Satellite V2 (OpenVINO FP32 • 87.71% F1)</div></div>
+        <div class="kpi-card"><div class="v">95.44% AP50</div><div class="l">Drone V3 (Meknès tile1440 • 88.57% F1)</div></div>
+        <div class="kpi-card"><div class="v">91.19%</div><div class="l">Couverture JaCoCo (3 238 / 3 551 instr.)</div></div>
+        <div class="kpi-card"><div class="v">142 Tests</div><div class="l">25 JUnit 5 + 16 Node.js + 101 Python</div></div>
+      </div>
+    </header>
+
+    <div class="story-lead">
+      <h3>Le Fil Rouge de l'Histoire : Du Verger Marocain à l'Architecture Cloud Industrielle</h3>
+      Dans les plaines agricoles du Haouz (Marrakech) et de Meknès, compter à la main des milliers d'oliviers et repérer les zones de stress végétatif est lent, coûteux et imprécis. Avec <strong>OliveSmart</strong>, l'agronome trace simplement un polygone sur une carte web : la requête traverse un proxy <strong>Node.js 20 (:3000)</strong>, est validée par une passerelle <strong>Spring Boot 3.2 (:8080)</strong>, puis est exécutée soit en temps réel via <strong>gRPC binaire (:50051)</strong>, soit en file asynchrone <strong>RabbitMQ (:5672)</strong> par un moteur <strong>Python 3.11 (YOLO11s + OpenVINO FP32)</strong> — le tout supervisé par <strong>Prometheus, Loki et Grafana</strong>, provisionné sur VM Cloud via <strong>Terraform OCI</strong> et audité par deux pipelines <strong>DevSecOps (Jenkins &amp; Azure DevOps)</strong>.
+    </div>
+
+    <div class="roadmap" id="roadmap">
+      <div class="roadmap-title">Plan de Lecture en 6 Phases Enchaînées</div>
+      <div class="roadmap-flow">
+        <a class="rm-item" href="#phase1"><span>PHASE 1 • Étapes 1–3</span><strong>Datasets &amp; Modèles YOLO11s</strong></a>
+        <a class="rm-item" href="#phase2"><span>PHASE 2 • Étapes 4–6</span><strong>OpenVINO, Vidéo &amp; Santé</strong></a>
+        <a class="rm-item" href="#phase3"><span>PHASE 3 • Étapes 7–9</span><strong>BFF, Spring Boot &amp; gRPC</strong></a>
+        <a class="rm-item" href="#phase4"><span>PHASE 4 • Étape 10</span><strong>RabbitMQ, QoS &amp; DLQ</strong></a>
+        <a class="rm-item" href="#phase5"><span>PHASE 5 • Étape 11</span><strong>Prometheus, Loki, Grafana</strong></a>
+        <a class="rm-item" href="#phase6"><span>PHASE 6 • Étapes 12–15</span><strong>Terraform, Jenkins &amp; Azure</strong></a>
+      </div>
+    </div>
+
+    <section class="phase-sec" style="margin-bottom:0;">
+      <div class="phase-header">
+        <span class="phase-tag">Production IA</span>
+        <h2>Fiche d'Identité des 2 Modèles Actifs en Production (Vérifiés par SHA-256)</h2>
+      </div>
+      <div class="grid-2" style="margin:0;">
+        <div class="info-card">
+          <h4>1. Modèle Drone &amp; Vidéo : <code>kaggle-v3-multisite</code></h4>
+          <strong>Architecture :</strong> <code>YOLO11s</code> (9.4M params, 21.4 GFLOPs) • Poids PyTorch<br/>
+          <strong>SHA-256 :</strong> <code>9df614be028739c5...b2963589ee</code><br/>
+          <strong>Entraînement :</strong> 46/60 époques (early stopping) sur 4 734 tuiles (Meknès + OTD + aug.)<br/>
+          <strong>Performances :</strong> <strong>95.44% AP50</strong> (Meknès <code>tile1440</code>) • <strong>85.98% AP50</strong> (572 scènes OTD Test, 0.0 FP nég.) • <strong>95.98% AP50</strong> (Vidéo).
+        </div>
+        <div class="info-card">
+          <h4>2. Modèle Satellite Esri : <code>sat-v2-multisource</code></h4>
+          <strong>Architecture :</strong> <code>YOLO11s</code> compilé en <strong>OpenVINO FP32</strong> (CPU)<br/>
+          <strong>SHA-256 :</strong> <code>7b2ceac0490bf3c2...e1e7af98f</code><br/>
+          <strong>Entraînement :</strong> 140/140 époques (best epoch 131) sur 4 209 tuiles + 343 négatifs difficiles<br/>
+          <strong>Performances :</strong> <strong>91.34% mAP50</strong> • <strong>87.71% F1</strong> • <strong>90.81% Précision</strong> • <strong>0 FP</strong> sur piste d'aéroport Ménara.
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PAGE 2 : TABLEAU MAITRE COMPLET SUR 1 SEULE PAGE -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="recap-global">
+      <div class="phase-header">
+        <span class="phase-tag">Synthèse Express</span>
+        <h2>Tableau Maître des 15 Étapes (Problème Avant → Solution → Résultat Après)</h2>
+      </div>
+      <p class="phase-intro">Ce tableau réunit sur une seule page toute la logique d'enchaînement du projet pour une révision rapide.</p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:28px;">#</th>
+            <th style="width:155px;">Technologie / Étape</th>
+            <th>🔴 Problème AVANT</th>
+            <th>🛠️ Solution Choisie</th>
+            <th>🟢 Résultat APRÈS</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>1</strong></td><td><strong>YOLO11s</strong></td><td>Seuillage HSV (2.1% F1) &amp; Faster R-CNN lent (62.6% Rappel)</td><td>Détecteur 1-passe YOLO11s (9.4M params)</td><td><strong>84.78% F1</strong> global, 8.4× plus léger</td></tr>
+          <tr><td><strong>2</strong></td><td><strong>Drone V3 + Tile 1440</strong></td><td>Modèle OTD s'effondre à Meknès (<strong>3.49% F1</strong>)</td><td>Tuilage 1440×1440 (25% overlap) + train multi-site</td><td><strong>95.44% AP50</strong> Meknès &amp; <strong>0.0 FP</strong> OTD</td></tr>
+          <tr><td><strong>3</strong></td><td><strong>Satellite V2 + Ray-Cast</strong></td><td>Faux positifs hors parcelle (42 FP/ha) &amp; zones sans Z19</td><td>4 209 tuiles + négatifs Ménara + Ray-Casting + Z18</td><td><strong>91.34% mAP50</strong>, <strong>0 FP</strong> piste aéroport</td></tr>
+          <tr><td><strong>4</strong></td><td><strong>ONNX &amp; OpenVINO FP32</strong></td><td>GPU Cloud coûteux &amp; PyTorch <code>.pt</code> lent sur CPU</td><td>Export ONNX + compilation Intel OpenVINO FP32</td><td>Inférence CPU rapide, 0 perte de précision</td></tr>
+          <tr><td><strong>5</strong></td><td><strong>Lucas-Kanade + RANSAC</strong></td><td>Arbres comptés 30× en vidéo &amp; BoT-SORT fragmenté</td><td>Flux optique LK + homographie caméra RANSAC 2D</td><td><strong>75.7–93%</strong> doublons supprimés (~10 FPS)</td></tr>
+          <tr><td><strong>6</strong></td><td><strong>Gray-World &amp; SHA-256</strong></td><td>Biais soleil RGB (47% accord) &amp; risque faux diagnostic</td><td>Calibration Gray-World ExG/GCC + hash SHA-256</td><td><strong>68.57%</strong> d'accord (+21.5 pts), flags sûrs</td></tr>
+          <tr><td><strong>7</strong></td><td><strong>Leaflet + Node.js BFF</strong></td><td>Script Python inutilisable par un agronome</td><td>SPA Leaflet + Proxy Node 20 (<code>:3000</code>, HTTP 206)</td><td>Carte fluide, cache ETag 304 &amp; vidéo fluide</td></tr>
+          <tr><td><strong>8</strong></td><td><strong>Spring Boot + MySQL 8</strong></td><td>Pas de validation stricte ni d'historique SQL</td><td>Gateway Java 17 (<code>:8080</code>, RFC 7807) + JPA MySQL</td><td>Entrées sécurisées &amp; persistance durable</td></tr>
+          <tr><td><strong>9</strong></td><td><strong>gRPC HTTP/2 + Fallback</strong></td><td>JSON + Base64 gonfle les images de +33%</td><td>Protobuf binaire (<code>:50051</code>) + repli REST (<code>:8000</code>)</td><td>Transfert 32 MiB ultra-rapide &amp; résilient</td></tr>
+          <tr><td><strong>10</strong></td><td><strong>RabbitMQ + DLQ</strong></td><td>Timeouts HTTP &amp; saturation RAM sur gros domaines</td><td>Exchange AMQP + Worker <code>prefetch=1</code> + <code>dlq.errors</code></td><td>Réponse <code>202</code> immédiate &amp; pannes isolées</td></tr>
+          <tr><td><strong>11</strong></td><td><strong>Prometheus/Loki/Grafana</strong></td><td>6 conteneurs en "boîte noire" sans logs centralisés</td><td>Scrape 15s + Promtail Docker socket + Grafana</td><td>Dashboard temps réel unifié sur <code>:3001</code></td></tr>
+          <tr><td><strong>12</strong></td><td><strong>Docker + Terraform OCI</strong></td><td>Installation serveur manuelle longue &amp; fragile</td><td>Compose (healthchecks) + Terraform VM ARM64 + cloud-init</td><td>VM Cloud créée et déployée en 1 commande</td></tr>
+          <tr><td><strong>13</strong></td><td><strong>JaCoCo + DevSecOps</strong></td><td>Risque de régressions, secrets fuités &amp; failles CVE</td><td>142 tests + JaCoCo + SonarQube + Gitleaks + Trivy</td><td><strong>91.19%</strong> couverture Java &amp; images auditées</td></tr>
+          <tr><td><strong>14</strong></td><td><strong>Jenkins JCasC + Ngrok</strong></td><td>Jenkins local derrière routeur NAT (pas de webhook)</td><td>Jenkins <code>:8081</code> par code YAML + tunnel Ngrok <code>:4040</code></td><td>6 stages CI/CD auto-déclenchés à chaque push</td></tr>
+          <tr><td><strong>15</strong></td><td><strong>Azure DevOps + SSH CD</strong></td><td>PC local éteint + agent Azure gratuit (1 slot, petit disque)</td><td>Job unifié (PyTorch CPU) + déploiement SSH Azure VM</td><td>CI/CD Cloud 24h/24 &amp; mise en prod auto</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PAGE 3 & 4 & 5 : PHASE 1 (DATASETS, ETAPES 1-3, GRAPHES) -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="phase1">
+      <div class="phase-header">
+        <span class="phase-tag">Phase 1</span>
+        <h2>Les Datasets, la Construction des Modèles IA &amp; les Métriques (Étapes 1 à 3)</h2>
+      </div>
+
+      <h3 class="sub" style="margin-top:0;">A. Les Datasets mobilisés pour l'entraînement et la validation</h3>
+      <table>
+        <thead>
+          <tr><th>Dataset / Corpus</th><th>Volumétrie exacte</th><th>Rôle dans l'histoire scientifique</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Meknès RTK (OliveTreeCrownsDb v3)</strong></td><td><code>2 055</code> tuiles train • <code>45</code> tuiles val (359 arbres)</td><td>Orthophotos marocaines haute définition (<code>5472×3648 px</code>) permettant l'adaptation au terroir local.</td></tr>
+          <tr><td><strong>OTD (Olive Tree Dataset — Zenodo)</strong></td><td><code>924</code> train • <code>429</code> val • <code>572</code> scènes test disjointes</td><td>Référence externe européenne séparée par vols pour mesurer la généralisation hors-ferme.</td></tr>
+          <tr><td><strong>Augmentations &amp; Corpus Satellite V2</strong></td><td><code>1 754</code> tuiles aug. drone • <code>4 209</code> train / <code>332</code> val sat.</td><td>Inclut <code>343</code> tuiles négatives difficiles (OAM-TCD, sols nus, pistes de l'aéroport Ménara) contre les faux positifs.</td></tr>
+          <tr><td><strong>SPADE OC2 (Multispectral 7 canaux)</strong></td><td><code>19</code> tuiles TIFF externes (audit hors-domaine)</td><td>Documente honnêtement la frontière du détecteur RGB (<code>1.67% AP50</code> sur capteurs multispectraux non-RGB).</td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="sub">B. Enchaînement des 3 Étapes de Modélisation</h3>
+
+      <!-- ETAPE 1 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 1</span><span class="step-title">Choix du détecteur neuronal : YOLO11s</span></div>
+          <span class="step-tech">YOLO11s • 9.4M params • 21.4 GFLOPs</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition :</strong> <em>YOLO11s</em> est un réseau neuronal à une seule passe (<em>One-Stage Detector</em>) qui prédit simultanément toutes les boîtes englobantes et leurs scores de confiance sur l'image entière.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Seuillage couleur <code>HSV/ExG</code> : <strong>2.10% F1</strong> (confond herbe et ombres).</li>
+              <li><code>DeepForest</code> pré-entraîné : <strong>1.98% F1</strong> (forêts tempérées ≠ vergers arides).</li>
+              <li><code>Faster R-CNN</code> : très lourd (<code>180.2 GFLOPs</code>) et faible rappel (<strong>62.61%</strong>, MAE 24.78).</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li>Entraînement sur GPU T4 (Google Colab / Kaggle).</li>
+              <li>Benchmark spatial à <strong>5 folds disjoints</strong> (140 scènes, 10 924 couronnes).</li>
+              <li>Adoption de l'architecture <strong>YOLO11s</strong>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li><strong>84.78% F1</strong> global (+10.7 pts vs Faster R-CNN).</li>
+              <li>Erreur MAE divisée par 2.4 (<code>10.26</code> vs <code>24.78</code>).</li>
+              <li><strong>8.4× moins de GFLOPs</strong> que Faster R-CNN.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector"><div class="connector-box">⬇ Défi suivant : Un poids unique tombe à 56.83% F1 sur satellite, et un modèle entraîné uniquement sur OTD s'effondre à 3.49% F1 à Meknès !</div></div>
+
+      <!-- ETAPE 2 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 2</span><span class="step-title">Spécialisation Drone &amp; Orthophotos RTK : Drone V3 + Tuilage 1440×1440</span></div>
+          <span class="step-tech">kaggle-v3-multisite • 46/60 époques</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition (Tuilage / Tiling) :</strong> Découpage d'une orthophoto géante (<code>5472×3648 px</code>) en tuiles de <code>1440×1440 px</code> avec un pas de <code>1080 px</code> (<code>25%</code> de recouvrement) fusionnées par NMS pour préserver les petits arbres.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Transfert direct OTD → Meknès : effondrement à <strong>3.49% F1 (1.83% Rappel)</strong>.</li>
+              <li>Redimensionner <code>5472×3648</code> en <code>640×640</code> écrase complètement les jeunes houppiers.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li>Séparation stricte des registres Drone et Satellite.</li>
+              <li>Tuilage natif <code>1440×1440</code> (25% overlap).</li>
+              <li>Entraînement multi-site <strong>Drone V3</strong> sur <code>4 734</code> tuiles (Meknès + OTD + flou/oblique).</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Meknès <code>tile1440</code> : <strong>95.44% AP50</strong> | <strong>88.57% F1</strong> (Rappel 94.99%).</li>
+              <li>OTD Test (572 scènes) : <strong>85.98% AP50</strong> | <strong>0.0 FP négatif</strong>.</li>
+              <li>Frames vidéo : <strong>95.98% AP50</strong> | <strong>92.61% F1</strong>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector"><div class="connector-box">⬇ Défi suivant : Comment inventorier un grand domaine gratuitement par satellite Esri sans détecter les routes, pistes ou arbres voisins ?</div></div>
+
+      <!-- ETAPE 3 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 3</span><span class="step-title">Inventaire Cadastral : Satellite V2 + Ray-Casting + Repli Z19 → Z18</span></div>
+          <span class="step-tech">sat-v2-multisource • 140 époques</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition (Ray-Casting) :</strong> Test géométrique exact (<code>cv2.pointPolygonTest</code>) garantissant que seuls les arbres situés à l'intérieur des sommets GPS tracés par l'utilisateur sont comptabilisés.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Filtre <code>DoG Blob</code> : <strong>42.13 faux positifs/ha</strong> hors parcelle.</li>
+              <li><code>Satellite V1</code> : sous-comptage en test (Rappel 61.29%).</li>
+              <li>Absence fréquente de tuiles Esri Zoom 19 en campagne.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li><strong>Satellite V2</strong> (140 époques, best 131) avec négatifs difficiles (aéroport Ménara).</li>
+              <li>Porte spectrale (<code>ExG &ge; 8.0</code>, <code>GCC &ge; 0.34</code>) + <strong>Ray-Casting</strong>.</li>
+              <li>Repli auto <strong>Z19 → Z18</strong> + cache disque <code>tile_cache/</code>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li><strong>91.34% mAP50</strong> | <strong>87.71% F1</strong> | <strong>90.81% Précision</strong>.</li>
+              <li><strong>0 faux positif</strong> sur piste d'aéroport Ménara.</li>
+              <li><strong>2 247 oliviers</strong> détectés sur grand domaine Haouz Z18.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub">C. Benchmark Comparatif des Architectures Explorées (5-Fold Spatial, 140 Scènes)</h3>
+      <table>
+        <thead>
+          <tr><th>Architecture Évaluée</th><th>Paramètres / Calcul</th><th>Précision</th><th>Rappel</th><th>F1-Score</th><th>AP50</th><th>MAE (Erreur arbres)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>HSV / ExG Threshold (Heuristique)</td><td>0 M / 0.1 GFLOPs</td><td>8.54%</td><td>1.19%</td><td>2.10%</td><td>1.50%</td><td>68.00</td></tr>
+          <tr><td>DeepForest (RetinaNet ResNet-50)</td><td>34.0 M / 146.0 GFLOPs</td><td>15.96%</td><td>1.05%</td><td>1.98%</td><td>1.40%</td><td>73.83</td></tr>
+          <tr><td>Faster R-CNN (ResNet-50 FPN)</td><td>41.5 M / 180.2 GFLOPs</td><td>90.64%</td><td>62.61%</td><td>74.06%</td><td>69.80%</td><td>24.78</td></tr>
+          <tr><td>YOLOv8n fine-tuned (30 époques)</td><td>3.0 M / 8.1 GFLOPs</td><td>92.25%</td><td>77.89%</td><td>84.46%</td><td>83.41%</td><td>13.99</td></tr>
+          <tr><td><strong>YOLO11s Spécialisé UAV (5-Fold)</strong></td><td><strong>9.4 M / 21.4 GFLOPs</strong></td><td><strong>94.70%</strong></td><td><strong>90.44%</strong></td><td><strong>92.52%</strong></td><td><strong>93.01%</strong></td><td><strong>5.76</strong></td></tr>
+        </tbody>
+      </table>
+
+      <!-- PAGE DES GRAPHES -->
+      <div class="page-break"></div>
+      <h3 class="sub" style="margin-top:0;">D. Définition des Métriques &amp; Analyse des 4 Graphes Officiels (Drone V3)</h3>
+      <div class="grid-3">
+        <div class="info-card">
+          <h4>Précision &amp; Rappel</h4>
+          <strong>Précision</strong> = <code>TP/(TP+FP)</code> : fiabilité des boîtes prédites (90.81% Sat V2).<br/>
+          <strong>Rappel</strong> = <code>TP/(TP+FN)</code> : proportion de vrais arbres trouvés (94.99% Meknès).
+        </div>
+        <div class="info-card">
+          <h4>F1-Score &amp; AP50 / mAP50</h4>
+          <strong>F1</strong> = moyenne harmonique P/R.<br/>
+          <strong>AP50 / mAP50</strong> = aire sous la courbe Précision-Rappel pour un chevauchement boîte <code>IoU &ge; 50%</code>.
+        </div>
+        <div class="info-card">
+          <h4>MAE (Erreur de Comptage)</h4>
+          <strong>MAE</strong> = écart moyen absolu d'arbres par scène (<code>1.45</code> sur 572 scènes OTD Test ; <code>0.79</code> sur frames vidéo).
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <figure class="figure graph">
+          <img src="models/drone/eval/results.png" alt="Convergence YOLO11s" />
+          <figcaption><strong>1. Convergence (results.png) :</strong> Diminution régulière des pertes train/val sur 46 époques (early stopping) sans divergence ; mAP50 dépasse 93%.</figcaption>
+        </figure>
+        <figure class="figure graph">
+          <img src="models/drone/eval/BoxF1_curve.png" alt="Courbe F1" />
+          <figcaption><strong>2. Courbe F1 vs Confiance :</strong> Montre un large plateau stable (F1 max 0.86 autour de conf 0.28–0.60), facilitant le réglage opérationnel.</figcaption>
+        </figure>
+        <figure class="figure graph">
+          <img src="models/drone/eval/BoxPR_curve.png" alt="Courbe PR" />
+          <figcaption><strong>3. Courbe Précision-Rappel :</strong> Sa courbure collée au coin supérieur droit (mAP@0.5 = 0.932 sur val) confirme une haute précision même à fort rappel.</figcaption>
+        </figure>
+        <figure class="figure graph">
+          <img src="models/drone/eval/confusion_matrix_normalized.png" alt="Matrice de confusion" />
+          <figcaption><strong>4. Matrice de Confusion Normalisée :</strong> 88% des oliviers de validation sont capturés sur la diagonale malgré les ombres portées et sols pierreux.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PAGE SUIVANTE : PHASE 2 COMPLETE SUR 1 SEULE PAGE -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="phase2">
+      <div class="phase-header">
+        <span class="phase-tag">Phase 2</span>
+        <h2>Accélération CPU (ONNX / OpenVINO), Vidéo UAV &amp; Gouvernance Santé (Étapes 4 à 6)</h2>
+      </div>
+
+      <!-- ETAPE 4 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 4</span><span class="step-title">Inférence Rapide sans GPU : Export ONNX &amp; Compilation OpenVINO FP32</span></div>
+          <span class="step-tech">OpenVINO 2026.5 • ONNX Runtime 1.17</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition :</strong> <em>ONNX</em> est un format ouvert qui découple le réseau neuronal de PyTorch (exécutable en Python et en Java). <em>OpenVINO</em> fusionne les couches du réseau et les vectorise pour les processeurs CPU.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Une VM Cloud équipée d'un GPU dédié est trop coûteuse en production 24h/24.</li>
+              <li>Inférer des dizaines de tuiles satellite avec PyTorch <code>.pt</code> brut sur CPU est lent.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li>Export <strong>ONNX</strong> (intégré aussi dans Spring Boot via <code>onnxruntime</code>).</li>
+              <li>Compilation de Satellite V2 en <strong>OpenVINO FP32</strong> (<code>best_openvino_model/</code>) + <em>warmup</em> au boot.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Exécution rapide sur VM CPU standard économique.</li>
+              <li>Précision mathématique <code>FP32</code> préservée à 100% (91.34% mAP50).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector"><div class="connector-box">⬇ Défi suivant : Sur un flux vidéo de drone en mouvement, détecter frame par frame compte le même olivier 30 fois !</div></div>
+
+      <!-- ETAPE 5 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 5</span><span class="step-title">Suivi &amp; Déduplication Vidéo UAV : Flux Optique Lucas-Kanade + RANSAC 2D</span></div>
+          <span class="step-tech">DroneVideoTrackerManager • 416 px</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition :</strong> <em>Lucas-Kanade</em> suit le déplacement des points du sol entre deux frames ; <em>RANSAC 2D</em> calcule l'homographie du mouvement caméra pour maintenir un identifiant unique par arbre.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Sans suivi temporel, le comptage vidéo accumule des centaines de doublons.</li>
+              <li><code>BoT-SORT</code> perd la trace lors des panoramiques (seulement <strong>24 à 37 IDs</strong> maintenus).</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li>Détection YOLO rapide en <code>416 px</code> (<code>conf=0.35</code>).</li>
+              <li>Recalage global par <strong>Lucas-Kanade pyramidal + RANSAC 2D</strong> + filtre IoU/Kalman.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li><strong>75.7% à 93.0%</strong> des doublons éliminés (<strong>95 à 137 arbres uniques</strong>).</li>
+              <li>Traitement temps réel fluide à <strong>~9.3–10.5 FPS</strong> (<code>95 ms/frame</code>).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector"><div class="connector-box">⬇ Défi suivant : Les changements d'ensoleillement faussent les couleurs RGB (47% d'accord) et un diagnostic maladie non certifié serait trompeur !</div></div>
+
+      <!-- ETAPE 6 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 6</span><span class="step-title">Calibration Chromatique Gray-World &amp; Gouvernance Cryptographique SHA-256</span></div>
+          <span class="step-tech">model_registry.py • ExG / GCC</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition :</strong> <em>Gray-World</em> corrige la dominante lumineuse du capteur avant de mesurer la vigueur chlorophyllienne (<code>ExG</code>, <code>GCC</code>). Le registre <em>SHA-256</em> vérifie l'intégrité binaire de chaque modèle chargé.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Faible cohérence inter-capteurs en RGB brut (<strong>47.07%</strong> sur 4 604 couronnes).</li>
+              <li>Confusion résiduelle <em>Sain / Stress</em> sur le classifieur expérimental <code>YOLO11s-cls</code>.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li>Désactivation stricte du classifieur pathologique (<code>get_health_model()=None</code>).</li>
+              <li>Normalisation <strong>Gray-World</strong> + Z-score + drapeaux <code>ARBRE_INCERTAIN</code> / <code>SANTE_INCERTAINE</code> + hash <strong>SHA-256</strong>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Accord inter-capteurs porté à <strong>68.57% (+21.5 pts)</strong>.</li>
+              <li>Information agronomique fiable et poids protégés contre toute corruption.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PHASE 3 : MICROSERVICES & GRPC -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="phase3">
+      <div class="phase-header">
+        <span class="phase-tag">Phase 3</span>
+        <h2>L'Architecture Microservices : BFF Node.js, Spring Boot &amp; gRPC (Étapes 7 à 9)</h2>
+      </div>
+
+      <figure class="figure wide">
+        <img src="figures/architecture/olivesmart_ieee_drawio.png" alt="Architecture Globale OliveSmart" />
+        <figcaption>Architecture globale d'OliveSmart (norme académique IEEE / draw.io) déployée sur le réseau privé Docker <code>olivesmart-net</code>.</figcaption>
+      </figure>
+
+      <!-- ETAPE 7 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 7</span><span class="step-title">Interface Cartographique &amp; Serveur Frontal : Leaflet + Node.js 20 BFF</span></div>
+          <span class="step-tech">olivesmart-frontend-ui • :3000</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition (BFF — Backend For Frontend) :</strong> Microservice frontal dédié à l'expérience web (livraison SPA, cache HTTP, streaming vidéo et reverse-proxy sécurisé).
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Un serveur Python IA ne gère pas optimalement le streaming vidéo partiel, la compression web et le cache navigateur.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li>Carte <strong>Leaflet 1.9.4 + Tailwind CSS</strong> (Esri Z18/Z19, ROI).</li>
+              <li><strong>Node.js 20 Alpine (:3000)</strong> : streaming vidéo <strong>HTTP 206</strong>, Gzip, cache ETag/<code>304</code>, Keep-Alive (32 sockets).</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Dessin cadastral réactif, lecture vidéo instantanée et protection de la passerelle.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="page-break"></div>
+
+      <!-- ETAPE 8 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 8</span><span class="step-title">Passerelle Métier &amp; Base Relationnelle : Spring Boot 3.2.4 + MySQL 8.0</span></div>
+          <span class="step-tech">springboot-gateway (:8080) • MySQL (:3306)</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition (API Gateway) :</strong> Chef d'orchestre backend qui valide les contrats DTO, persiste les résultats via Spring Data JPA et route les appels vers les moteurs de calcul.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Exposer Python directement laisse passer des payloads invalides, sans historique SQL ni gestion de timeouts.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li><strong>Spring Boot 3.2.4 / Java 17 (:8080)</strong>, erreurs standardisées <strong>RFC 7807</strong>, timeouts bornés (<code>180s/110s/10s</code>).</li>
+              <li>Persistance relationnelle <strong>MySQL 8.0 (:3306)</strong>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Point d'entrée typé, robuste, traçable et isolé des pannes d'inférence.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector"><div class="connector-box">⬇ Défi suivant : Transmettre une photo drone en JSON + Base64 entre Spring Boot et Python alourdit le payload de +33% !</div></div>
+
+      <!-- ETAPE 9 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 9</span><span class="step-title">Canal Binaire Haute Performance : gRPC HTTP/2 Protobuf + Fallback REST</span></div>
+          <span class="step-tech">gRPC :50051 • REST Fallback :8000</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition (gRPC) :</strong> Protocole RPC binaire sur <strong>HTTP/2</strong> basé sur le contrat typé <code>proto/olive_inference.proto</code>, éliminant toute sérialisation texte JSON/Base64.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Surcoût réseau et CPU de <strong>+33%</strong> en REST Base64.</li>
+              <li>Mais dépendre uniquement de gRPC bloque le mode local si <code>grpcio</code> n'est pas installé.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li>Client <strong>gRPC Netty (:50051)</strong> transportant des octets bruts jusqu'à <code>32 MiB</code>.</li>
+              <li><strong>Fallback automatique</strong> vers Netty <code>WebClient</code> <strong>REST (:8000)</strong> en cas d'échec gRPC.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Débit maximal entre conteneurs et résilience totale en environnement local.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub">Contrats Principaux Exposés par Spring Boot Gateway (:8080) &amp; Protobuf (:50051)</h3>
+      <table>
+        <thead>
+          <tr><th>Route / Méthode</th><th>Transport Interne</th><th>Timeout / Statut</th><th>Description Fonctionnelle</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>POST /api/v1/parcelles/analyser</code></td><td>gRPC <code>:50051</code> → REST <code>:8000</code></td><td><code>180 s</code> • 200 OK</td><td>Analyse synchrone d'un polygone cadastral satellite Esri Z19/Z18.</td></tr>
+          <tr><td><code>POST /api/v1/parcelles/analyser-async</code></td><td>RabbitMQ AMQP <code>:5672</code></td><td><code>202 Accepted</code></td><td>Mise en file asynchrone immédiate avec retour d'un <code>jobId</code>.</td></tr>
+          <tr><td><code>GET /api/v1/parcelles/jobs/{jobId}</code></td><td><code>OliveMessagingService</code></td><td>200 OK</td><td>Suivi d'avancement du job asynchrone (<code>PENDING</code>, <code>COMPLETE</code>, <code>FAILED</code>).</td></tr>
+          <tr><td><code>GET /api/v1/parcelles/metriques-modele</code></td><td>gRPC <code>GetModelMetrics</code></td><td><code>10 s</code> • 200 OK</td><td>Retourne les model cards vérifiées et l'état SHA-256 des poids.</td></tr>
+          <tr><td><code>GET /api/v1/parcelles/transport-status</code></td><td>Sondes parallèles Java</td><td>200 OK</td><td>Diagnostic temps réel de la disponibilité gRPC, RabbitMQ et REST IA.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PHASE 4 : RABBITMQ SUR SA PAGE DEDIEE -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="phase4">
+      <div class="phase-header">
+        <span class="phase-tag">Phase 4</span>
+        <h2>Messagerie Asynchrone : RabbitMQ, QoS &amp; Dead-Letter Queue (Étape 10)</h2>
+      </div>
+
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 10</span><span class="step-title">Traitement Batch Asynchrone : RabbitMQ 3.13 + Worker QoS 1 + DLQ</span></div>
+          <span class="step-tech">AMQP :5672 • UI Management :15672</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition :</strong> Courtier <em>AMQP</em> qui découple la réception HTTP de l'exécution IA. Le worker consomme 1 tâche lourde à la fois (<code>prefetch_count=1</code>) et les échecs vont en <em>Dead-Letter Queue</em> (<code>dlq.errors</code>).
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Timeouts navigateur lors de l'analyse de très grands domaines satellites.</li>
+              <li>Explosion de la RAM CPU si 5 analyses lourdes démarrent simultanément.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li><code>POST /api/v1/parcelles/analyser-async</code> retourne <code>202 Accepted</code> + <code>jobId</code> instantanément.</li>
+              <li>Exchange <code>olive.analysis.exchange</code> → <code>olivesmart-ai-worker</code> (<code>prefetch=1</code>) + <code>olive.dlx → dlq.errors</code>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Zéro blocage utilisateur, lissage strict de la RAM (back-pressure) et isolation des pannes.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="ui-preview">
+        <div class="ui-preview-bar">
+          <span>Console Web RabbitMQ — http://localhost:15672 (Identifiants : olivesmart / olivesmart)</span>
+          <span>Protocole AMQP 0-9-1 (:5672)</span>
+        </div>
+        <div class="ui-preview-grid">
+          <div class="ui-tile"><div class="t">1. Direct Exchange</div><div class="v" style="color:#FBBF24;">olive.analysis.exchange</div><div class="s">Durable • Routage par clé</div></div>
+          <div class="ui-tile"><div class="t">2. Files Métier</div><div class="v">satellite.parcel.q</div><div class="s">+ drone.image.q / video.q</div></div>
+          <div class="ui-tile"><div class="t">3. Audit Événements</div><div class="v" style="color:#38BDF8;">analysis.events.q</div><div class="s">olive.analysis.completed</div></div>
+          <div class="ui-tile"><div class="t">4. Dead-Letter Queue</div><div class="v" style="color:#F87171;">dlq.errors</div><div class="s">Via exchange olive.dlx</div></div>
+        </div>
+      </div>
+
+      <pre># Comment tester et observer RabbitMQ en direct :
+curl -X POST http://localhost:8080/api/v1/parcelles/analyser-async -H "Content-Type: application/json" \
+  -d '{"parcelleId":"haouz-1","vertices":[{"lat":31.600,"lng":-8.000},{"lat":31.601,"lng":-8.000},{"lat":31.601,"lng":-7.999}]}'
+curl http://localhost:8080/api/v1/parcelles/jobs/&lt;jobId&gt;</pre>
+
+      <figure class="figure wide">
+        <img src="figures/architecture/olivesmart_sequence_diagram.png" alt="Séquences d'exécution" />
+        <figcaption>Diagramme de séquence complet : flux synchrone gRPC/REST (haut), batch asynchrone RabbitMQ avec DLQ (milieu) et tracking vidéo (bas).</figcaption>
+      </figure>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PHASE 5 : OBSERVABILITE SUR SA PAGE DEDIEE -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="phase5">
+      <div class="phase-header">
+        <span class="phase-tag">Phase 5</span>
+        <h2>Observabilité Complète : Prometheus, Promtail, Loki &amp; Grafana (Étape 11)</h2>
+      </div>
+      <p class="phase-intro">
+        <strong>Problème résolu :</strong> Une architecture de 6 conteneurs applicatifs qui tournent en arrière-plan est une « boîte noire ». Sans télémétrie centralisée, impossible de repérer une saturation mémoire JVM ou une erreur Python sans ouvrir 6 sessions SSH.
+      </p>
+
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 11</span><span class="step-title">Supervision Métriques &amp; Journaux : Prometheus + Promtail / Loki + Grafana</span></div>
+          <span class="step-tech">Grafana :3001 • Prometheus :9090 • Loki :3100</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition des 4 briques :</strong>
+          <em>Prometheus</em> collecte les séries temporelles chiffrées ;
+          <em>Promtail</em> aspire les journaux sur le socket Docker ;
+          <em>Loki</em> indexe ces journaux ;
+          <em>Grafana</em> affiche courbes PromQL et logs LogQL sur un tableau de bord unique.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Aucune visibilité sur l'état UP/DOWN des microservices, la mémoire JVM Heap ou le volume d'inférences IA.</li>
+              <li>Logs dispersés dans chaque conteneur.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li><strong>Prometheus (:9090)</strong> scrape toutes les <code>15 s</code> Spring Boot (<code>/actuator/prometheus</code>) et Python (<code>/metrics</code>).</li>
+              <li><strong>Promtail (:9080) → Loki (:3100)</strong> collecte tous les logs via <code>/var/run/docker.sock</code>.</li>
+              <li><strong>Grafana (:3001)</strong> provisionne automatiquement <code>olivesmart-overview.json</code>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Tableau de bord opérationnel dès le démarrage sur <code>http://localhost:3001</code> sans aucune saisie manuelle.</li>
+              <li>Corrélation immédiate entre un pic de latence et la ligne de log exacte.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="ui-preview">
+        <div class="ui-preview-bar">
+          <span>Aperçu du Dashboard Auto-Provisionné Grafana — http://localhost:3001 (admin / OliveSmartGrafana2026!)</span>
+          <span>olivesmart-overview.json</span>
+        </div>
+        <div class="ui-preview-grid">
+          <div class="ui-tile"><div class="t">Stat 1 • API Gateway</div><div class="v">1 (UP)</div><div class="s">up{job="springboot-gateway"}</div></div>
+          <div class="ui-tile"><div class="t">Stat 2 • Moteur IA Python</div><div class="v">1 (UP)</div><div class="s">up{job="ai-engine"}</div></div>
+          <div class="ui-tile"><div class="t">Stat 3 • Compteur IA</div><div class="v" style="color:#38BDF8;">Inferences</div><div class="s">olivesmart_ai_inferences_total</div></div>
+          <div class="ui-tile"><div class="t">Timeseries • Mémoire Java</div><div class="v" style="color:#A78BFA;">JVM Heap</div><div class="s">jvm_memory_used_bytes</div></div>
+        </div>
+      </div>
+
+      <h3 class="sub">Guide Pratique : Comment utiliser Prometheus, Grafana et Loki lors de la Démonstration</h3>
+      <table>
+        <thead>
+          <tr><th>Outil &amp; URL</th><th>À quoi il sert concrètement</th><th>Requête de démonstration à taper (PromQL / LogQL)</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Prometheus</strong><br/><code>http://localhost:9090</code></td>
+            <td>Vérifier dans <em>Status → Targets</em> que <code>springboot-gateway</code> et <code>ai-engine</code> sont à l'état <strong>UP</strong> (scrape 15s, rétention 7 jours).</td>
+            <td><code>olivesmart_ai_inferences_total</code><br/><code>olivesmart_ai_uptime_seconds</code></td>
+          </tr>
+          <tr>
+            <td><strong>Grafana Dashboards</strong><br/><code>http://localhost:3001</code></td>
+            <td>Visualiser en direct les jauges de disponibilité, la courbe mémoire JVM Heap et le débit de requêtes HTTP/gRPC.</td>
+            <td>Ouvrir directement le dashboard pré-installé <strong>OliveSmart Overview</strong>.</td>
+          </tr>
+          <tr>
+            <td><strong>Loki (via Grafana Explore)</strong><br/><code>Port interne :3100</code></td>
+            <td>Fouiller instantanément les journaux centralisés par <strong>Promtail</strong> sur tous les conteneurs Docker sans SSH.</td>
+            <td><code>{service="ai-engine"}</code><br/><code>{service="springboot-gateway"} |= "ERROR"</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PHASE 6A : TERRAFORM OCI + DEVSECOPS + JACOCO -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="phase6">
+      <div class="phase-header">
+        <span class="phase-tag">Phase 6 (1/2)</span>
+        <h2>Cloud IaC (Terraform OCI) &amp; Bouclier Qualité DevSecOps (Étapes 12 &amp; 13)</h2>
+      </div>
+
+      <!-- ETAPE 12 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 12</span><span class="step-title">Création Automatique de la VM Cloud : Docker Compose + Terraform OCI</span></div>
+          <span class="step-tech">terraform/main.tf • cloud-init.yaml</span>
+        </div>
+        <div class="step-def">
+          <strong>Définition (IaC) :</strong> Provisionnement par code du réseau virtuel, du pare-feu et de la VM Cloud via <em>Terraform</em>, suivi de l'installation logicielle automatique au premier boot par <em>cloud-init</em>.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Installer manuellement Java 17, Node 20, Python 3.11, OpenVINO, MySQL et régler <code>iptables</code> sur un serveur vierge prend des heures et génère des oublis.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li><strong>Docker Compose</strong> (10 conteneurs + <code>healthchecks</code>).</li>
+              <li><strong>Terraform OCI</strong> : VCN <code>10.0.0.0/16</code>, Internet Gateway, Security List + VM <strong>Ubuntu 22.04 ARM64 (<code>VM.Standard.A1.Flex</code>)</strong>.</li>
+              <li><strong><code>cloud-init.yaml</code></strong> : installe Docker, ouvre les ports, clone <code>/opt/olivesmart</code> et lance <code>docker compose up -d --build</code>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>En 1 seule commande <code>terraform apply</code>, la VM Cloud naît et met toute la plateforme en ligne automatiquement.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector"><div class="connector-box">⬇ Défi suivant : Comment empêcher automatiquement tout commit contenant un bug, une rupture .proto, un secret ou une faille CVE d'arriver en production ?</div></div>
+
+      <!-- ETAPE 13 -->
+      <div class="step-card">
+        <div class="step-top">
+          <div class="step-top-left"><span class="step-num">Étape 13</span><span class="step-title">Qualité &amp; Sécurité DevSecOps : 142 Tests, JaCoCo, SonarQube, Gitleaks &amp; Trivy</span></div>
+          <span class="step-tech">JaCoCo 91.19% • SonarQube :9000</span>
+        </div>
+        <div class="step-def">
+          <strong>Outils :</strong> <em>JaCoCo</em> calcule la couverture Java ; <em>SonarQube</em> audite la dette technique ; <em>Gitleaks</em> traque les secrets dans Git ; <em>Trivy</em> détecte les failles CVE des librairies, Dockerfiles et images.
+        </div>
+        <div class="step-cols">
+          <div class="s-col before">
+            <span class="s-col-head">🔴 Problème AVANT</span>
+            <ul>
+              <li>Risque de désynchroniser <code>olive_inference.proto</code> entre Java et Python, ou de déployer une dépendance vulnérable.</li>
+            </ul>
+          </div>
+          <div class="s-col sol">
+            <span class="s-col-head">🛠️ Solution Mise en Place</span>
+            <ul>
+              <li><strong>142 tests</strong> : <code>25</code> JUnit 5 Surefire + <code>16</code> Node.js + <code>101</code> Python <code>unittest</code>.</li>
+              <li>Audit <strong>SonarQube</strong> + rapport XML <strong>JaCoCo</strong> + scans <strong>Gitleaks</strong> &amp; <strong>Trivy</strong>.</li>
+            </ul>
+          </div>
+          <div class="s-col after">
+            <span class="s-col-head">🟢 Résultat APRÈS</span>
+            <ul>
+              <li>Zéro échec de test, synchronisation garantie des contrats et audit sécurité systématique à chaque build.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub">Tableau Officiel de la Couverture de Tests JaCoCo (<code>springboot-microservice-olive</code>)</h3>
+      <table>
+        <thead>
+          <tr><th>Indicateur JaCoCo (<code>jacoco.xml</code>)</th><th>Éléments Couverts / Total</th><th>Éléments Manqués</th><th>Score Vérifié</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Instructions Bytecode</strong></td><td><code>3 238 / 3 551</code></td><td><code>313</code></td><td><strong>91.19%</strong></td></tr>
+          <tr><td><strong>Lignes de Code (Lines)</strong></td><td><code>554 / 615</code></td><td><code>61</code></td><td><strong>90.08%</strong></td></tr>
+          <tr><td><strong>Méthodes</strong></td><td><code>124 / 135</code></td><td><code>11</code></td><td><strong>91.85%</strong></td></tr>
+          <tr><td><strong>Classes</strong></td><td><code>20 / 21</code></td><td><code>1</code></td><td><strong>95.24%</strong></td></tr>
+          <tr><td><strong>Branches Conditionnelles</strong></td><td><code>245 / 371</code></td><td><code>126</code></td><td><strong>66.04%</strong></td></tr>
+          <tr><td><strong>Complexité Cyclomatique</strong></td><td><code>194 / 323</code></td><td><code>129</code></td><td><strong>60.06%</strong></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- PHASE 6B : LES 2 PIPELINES CI/CD COTE A COTE -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break">
+      <div class="phase-header">
+        <span class="phase-tag">Phase 6 (2/2)</span>
+        <h2>Automatisation CI/CD : Jenkins + Ngrok vs Azure DevOps + VM Azure (Étapes 14 &amp; 15)</h2>
+      </div>
+
+      <div class="grid-2">
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-top-left"><span class="step-num">Étape 14</span><span class="step-title">Jenkins JCasC + Tunnel Ngrok</span></div>
+            <span class="step-tech">:8081 &amp; :4040</span>
+          </div>
+          <div class="step-def">
+            <strong>Avant :</strong> Port <code>:8080</code> pris par Spring Boot, configuration manuelle non reproductible, webhook GitHub bloqué par le routeur NAT.<br/>
+            <strong>Après :</strong> Jenkins sur <code>:8081</code> configuré par code YAML (<code>casc.yaml</code>) + tunnel HTTPS <strong>Ngrok (:4040)</strong> déclenchant le build à chaque push !
+          </div>
+          <div class="pipe-box">
+            <h4>Les 6 Stages du <code>Jenkinsfile</code> :</h4>
+            <div class="pipe-step"><strong>1. Checkout SCM</strong>Récupération Git et traçabilité du commit.</div>
+            <div class="pipe-step"><strong>2. Tests Parallèles (4 branches)</strong>Node (16) • Python IA (101) • Maven/JaCoCo (25) • Contrats Compose/Proto/Terraform.</div>
+            <div class="pipe-step"><strong>3. Scans Parallèles Qualité &amp; Sécurité</strong>SonarQube (<code>:9000</code>) • Gitleaks (secrets) • Trivy FS.</div>
+            <div class="pipe-step"><strong>4. Build Parallèle des Images Docker</strong><code>ai-engine</code>, <code>ai-worker</code>, <code>springboot-gateway</code>, <code>frontend-ui</code>.</div>
+            <div class="pipe-step"><strong>5. Scan Trivy des 3 Images Compilées</strong>Contrôle des vulnérabilités <code>HIGH / CRITICAL</code>.</div>
+            <div class="pipe-step"><strong>6. Deploy Stack (sur <code>main</code>)</strong><code>docker compose up -d --build --remove-orphans</code>.</div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-top-left"><span class="step-num">Étape 15</span><span class="step-title">Pipeline Cloud Azure DevOps</span></div>
+            <span class="step-tech">azure-pipelines.yml</span>
+          </div>
+          <div class="step-def">
+            <strong>Avant :</strong> Jenkins local éteint hors horaires ; agent gratuit Azure limité à 1 slot parallèle et petit disque saturé par PyTorch CUDA.<br/>
+            <strong>Après :</strong> Job CI unifié sobre en disque (PyTorch CPU + purge) + livraison SSH auto sur VM Azure (et GitHub Actions <code>deploy-azure.yml</code>).
+          </div>
+          <div class="pipe-box">
+            <h4>Les Étapes d'<code>azure-pipelines.yml</code> :</h4>
+            <div class="pipe-step"><strong>Stage 1 (1/5) — Contrats &amp; Node.js 20</strong>Vérifie <code>cmp -s</code> (<code>index.html</code> &amp; <code>.proto</code>) + 16 tests Node.</div>
+            <div class="pipe-step"><strong>Stage 1 (2/5) — Python 3.11 IA &amp; gRPC</strong>Wheel PyTorch CPU léger + compilation <code>protoc</code> + <code>unittest</code>.</div>
+            <div class="pipe-step"><strong>Stage 1 (3/5) — Maven JDK 17 &amp; JaCoCo</strong>Cache Maven + <code>mvn verify</code> + onglet Coverage Azure &amp; JAR.</div>
+            <div class="pipe-step"><strong>Stage 1 (4/5) — Audits DevSecOps</strong>Gitleaks, Trivy FS, SonarQube → artefact <code>devsecops-reports</code>.</div>
+            <div class="pipe-step"><strong>Stage 1 (5/5) — Infra &amp; Build Docker</strong>Validation Compose/Terraform, build images + <code>docker system prune</code>.</div>
+            <div class="pipe-step"><strong>Stage 2 — Deploy_Azure_VM (SSH sur <code>main</code>)</strong>Clé SSH (<code>chmod 600</code>) → <code>/opt/olivesmart</code> → <code>docker compose up -d --build</code>.</div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub">Mémento des Commandes de Lancement &amp; Déploiement</h3>
+      <pre># A) Lancer toute la stack applicative + observabilité (10 conteneurs) :
+docker compose up -d --build
+
+# B) Lancer l'environnement CI/CD local (Jenkins :8081 + Ngrok :4040 + SonarQube :9000) :
+docker compose -f docker-compose.cicd.yml --env-file .env.cicd up -d --build
+
+# C) Provisionner automatiquement la VM Cloud Ubuntu 22.04 ARM64 sur Oracle Cloud (OCI) :
+cd terraform && terraform init && terraform apply</pre>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- ANNEXE A : PORTS -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="annexe-ports">
+      <div class="phase-header">
+        <span class="phase-tag">Annexe A</span>
+        <h2>Cartographie Complète des Ports Réseau &amp; Vérifications Rapides</h2>
+      </div>
+      <table>
+        <thead>
+          <tr><th style="width:145px;">Port</th><th style="width:215px;">Conteneur / Service</th><th style="width:120px;">Protocole</th><th>Rôle exact dans l'architecture OliveSmart</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="pill-port">:3000</span></td><td><code>olivesmart-frontend-ui</code></td><td>HTTP</td><td>Interface Web SPA Leaflet &amp; Reverse Proxy BFF Node.js 20 Alpine</td></tr>
+          <tr><td><span class="pill-port">:8080</span></td><td><code>springboot-gateway</code></td><td>HTTP / REST</td><td>API Gateway Java 17 Spring Boot 3.2.4 + <code>/actuator/prometheus</code></td></tr>
+          <tr><td><span class="pill-port">:50051</span></td><td><code>olivesmart-ai-engine</code></td><td>gRPC HTTP/2</td><td>Serveur d'inférence binaire Protobuf (trames jusqu'à 32 MiB)</td></tr>
+          <tr><td><span class="pill-port">:8000</span></td><td><code>olivesmart-ai-engine</code></td><td>HTTP / REST</td><td>API IA Python (fallback REST, tracking vidéo, <code>/health</code>, <code>/metrics</code>)</td></tr>
+          <tr><td><span class="pill-port">:5672</span></td><td><code>olivesmart-rabbitmq</code></td><td>AMQP 0-9-1</td><td>Bus de messages asynchrone entre Spring Boot et AI Worker</td></tr>
+          <tr><td><span class="pill-port">:15672</span></td><td><code>olivesmart-rabbitmq</code></td><td>HTTP (UI)</td><td>Console d'administration Web RabbitMQ (<code>olivesmart / olivesmart</code>)</td></tr>
+          <tr><td><span class="pill-port">:3306</span></td><td><code>olivesmart-mysql</code></td><td>JDBC / TCP</td><td>Base de données relationnelle MySQL 8.0 (schéma <code>olivesmart</code>)</td></tr>
+          <tr><td><span class="pill-port">:9090</span></td><td><code>olivesmart-prometheus</code></td><td>HTTP</td><td>Collecteur de métriques TSDB (scrape toutes les 15 s, rétention 7 j)</td></tr>
+          <tr><td><span class="pill-port">:3001</span></td><td><code>olivesmart-grafana</code></td><td>HTTP (UI)</td><td>Tableaux de bord unifiés Grafana (Prometheus + Loki)</td></tr>
+          <tr><td><span class="pill-port">:3100</span> / <span class="pill-port">:9080</span></td><td><code>loki</code> / <code>promtail</code></td><td>HTTP</td><td>Stockage des logs Loki (<code>:3100</code>) &amp; agent Docker Promtail (<code>:9080</code>)</td></tr>
+          <tr><td><span class="pill-port">:8081</span></td><td><code>olivesmart-jenkins</code></td><td>HTTP (UI)</td><td>Contrôleur CI/CD Jenkins JCasC (décalé de <code>:8080</code>)</td></tr>
+          <tr><td><span class="pill-port">:9000</span></td><td><code>olivesmart-sonarqube</code></td><td>HTTP (UI)</td><td>Serveur d'analyse qualité &amp; couverture SonarQube LTS</td></tr>
+          <tr><td><span class="pill-port">:4040</span></td><td><code>olivesmart-ngrok-webhook</code></td><td>HTTP (UI)</td><td>Inspecteur de tunnel HTTPS Ngrok pour les webhooks GitHub</td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="sub">Exécution Locale des 3 Suites de Tests Automatisés (142 Tests)</h3>
+      <pre># 1) 16 Tests Frontend &amp; Serveur BFF Node.js :
+node --test tests/test_frontend.js tests/test_frontend_server.js
+
+# 2) 101 Tests Moteur IA Python (contrats gRPC, topologie AMQP, OpenVINO, SHA-256, couverture 28x28) :
+python -m unittest discover -s tests -p "test_*.py" -v
+
+# 3) 25 Tests JUnit 5 Spring Boot + Génération du rapport JaCoCo XML :
+mvn -f springboot-microservice-olive/pom.xml clean verify</pre>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- ANNEXE B : GALERIE DES 4 MODES UI SUR 1 SEULE PAGE -->
+    <!-- ================================================================ -->
+    <section class="phase-sec page-break" id="annexe-ui">
+      <div class="phase-header">
+        <span class="phase-tag">Annexe B</span>
+        <h2>Galerie Visuelle des 4 Modes Interactifs d'OliveSmart</h2>
+      </div>
+      <p class="phase-intro">Captures réelles de l'application web illustrant les quatre flux opérationnels décrits dans ce rapport.</p>
+      <div class="grid-2">
+        <figure class="figure ui-shot">
+          <img src="figures/architecture/ui_portal_new.jpg" alt="Portail OliveSmart" />
+          <figcaption><strong>(a) Portail Interactif :</strong> Vue d'accueil présentant la parcelle de démonstration Haouz Z19 (97 couronnes) et les métriques certifiées.</figcaption>
+        </figure>
+        <figure class="figure ui-shot">
+          <img src="figures/architecture/ui_satellite_new.jpg" alt="Mode Satellite" />
+          <figcaption><strong>(b) Mode Satellite Cadastral :</strong> Tracé d'un polygone GPS sur le Haouz, découpage Esri Z19, inférence OpenVINO et filtrage Ray-Casting.</figcaption>
+        </figure>
+        <figure class="figure ui-shot">
+          <img src="figures/architecture/ui_drone_new.jpg" alt="Mode Drone" />
+          <figcaption><strong>(c) Studio Orthophoto Drone V3 :</strong> Sélection d'une zone ROI S1-S4, tuilage 1440×1440 et évaluation chromatique Gray-World.</figcaption>
+        </figure>
+        <figure class="figure ui-shot">
+          <img src="figures/architecture/ui_video_new.jpg" alt="Mode Vidéo" />
+          <figcaption><strong>(d) Suivi Vidéo UAV Temps Réel :</strong> Maintien des identifiants uniques et comptage dédupliqué (~10.5 FPS) par flux optique Lucas-Kanade + RANSAC.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>

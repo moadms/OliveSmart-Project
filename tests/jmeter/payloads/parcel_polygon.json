@@ -1,0 +1,11 @@
+{
+  "imageBase64": "",
+  "vertices": [
+    { "lat": 33.89352, "lng": -5.54721 },
+    { "lat": 33.89352, "lng": -5.54635 },
+    { "lat": 33.89288, "lng": -5.54635 },
+    { "lat": 33.89288, "lng": -5.54721 }
+  ],
+  "gsdMetersPerPixel": 0.05,
+  "modelType": "YOLOv8m_CA"
+}

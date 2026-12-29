@@ -149,10 +149,81 @@ stages:
               test -f monitoring/prometheus/prometheus.yml
               test -f monitoring/loki/loki-config.yml
               test -f terraform/main.tf
+              test -f tests/jmeter/olivesmart_load_test.jmx
+              test -f tests/jmeter/verify_sla.py
               docker compose -f docker-compose.yml build frontend-ui springboot-gateway ai-engine
+              docker compose -f docker-compose.yml --profile loadtest build jmeter
+            displayName: '5/6 Validation Compose, Contrats & Build Docker Images'
+
+          - bash: |
+              set -euo pipefail
+              mkdir -p reports/jmeter
+              python -m grpc_tools.protoc -I proto --python_out=. --grpc_python_out=. proto/olive_inference.proto
+
+              AI_PID=""
+              GW_PID=""
+              FE_PID=""
+              cleanup_stack() {
+                for pid in "$FE_PID" "$GW_PID" "$AI_PID"; do
+                  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+                    kill "$pid" 2>/dev/null || true
+                  fi
+                done
+                rm -f olive_inference_pb2.py olive_inference_pb2_grpc.py
+              }
+              trap cleanup_stack EXIT
+
+              python ai_engine_server.py >/tmp/olivesmart-ai.log 2>&1 &
+              AI_PID=$!
+
+              JAVA_BIN="${JAVA_HOME_17_X64:+$JAVA_HOME_17_X64/bin/java}"
+              JAVA_BIN="${JAVA_BIN:-java}"
+              JAR_FILE="$(ls springboot-microservice-olive/target/olivesmart-detection-microservice-*.jar | head -n 1)"
+              AI_SERVICE_HTTP_URL="http://127.0.0.1:8000" AI_GRPC_ENABLED="true" AI_SERVICE_GRPC_HOST="127.0.0.1" \
+                "$JAVA_BIN" -jar "$JAR_FILE" --server.port=8080 >/tmp/olivesmart-gw.log 2>&1 &
+              GW_PID=$!
+
+              OLIVESMART_AUTH_ENABLED="true" OLIVESMART_GATEWAY_URL="http://127.0.0.1:8080" OLIVESMART_AI_URL="http://127.0.0.1:8000" \
+                node frontend-react/server.js >/tmp/olivesmart-fe.log 2>&1 &
+              FE_PID=$!
+
+              if [ -s models/drone/best.pt ] && [ "$(wc -c < models/drone/best.pt)" -gt 10000 ]; then
+                AI_INF="true"
+              else
+                AI_INF="false"
+              fi
+
+              docker run --rm --network host \
+                -v "$(pwd)/tests/jmeter:/tests/jmeter:ro" \
+                -v "$(pwd)/reports/jmeter:/reports/jmeter" \
+                -e FRONTEND_HOST=127.0.0.1 \
+                -e FRONTEND_PORT=3000 \
+                -e GATEWAY_HOST=127.0.0.1 \
+                -e GATEWAY_PORT=8080 \
+                -e AI_HOST=127.0.0.1 \
+                -e AI_PORT=8000 \
+                -e API_THREADS=10 \
+                -e API_RAMPUP=2 \
+                -e API_LOOPS=4 \
+                -e AI_THREADS=1 \
+                -e AI_LOOPS=1 \
+                -e ENABLE_ASYNC_MQ=false \
+                -e ENABLE_AI_INFERENCE="$AI_INF" \
+                olivesmart-jmeter:latest || {
+                  echo "=== AI Log ==="; tail -n 30 /tmp/olivesmart-ai.log || true
+                  echo "=== GW Log ==="; tail -n 30 /tmp/olivesmart-gw.log || true
+                  echo "=== FE Log ==="; tail -n 30 /tmp/olivesmart-fe.log || true
+                  exit 1
+                }
+
               docker system prune -af >/dev/null 2>&1 || true
               df -h /
-            displayName: '5/5 Validation Compose, Contrats & Build Docker Images'
+            displayName: '6/6 Tests de Charge & Quality Gate SLA Apache JMeter'
+
+          - publish: '$(System.DefaultWorkingDirectory)/reports/jmeter'
+            artifact: 'jmeter-performance-report'
+            condition: succeededOrFailed()
+            displayName: 'Publier Dashboard HTML & Rapport SLA JMeter'
 
   - stage: Deploy_Azure_VM
     displayName: '2. Deploiement VM Azure (main)'

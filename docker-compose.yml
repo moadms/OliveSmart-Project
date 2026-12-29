@@ -185,6 +185,47 @@ services:
     networks:
       - olivesmart-net
 
+  jmeter:
+    image: olivesmart-jmeter:latest
+    build:
+      context: ./tests/jmeter
+      dockerfile: Dockerfile
+    container_name: olivesmart-jmeter
+    profiles:
+      - loadtest
+    environment:
+      FRONTEND_HOST: frontend-ui
+      FRONTEND_PORT: "3000"
+      GATEWAY_HOST: springboot-gateway
+      GATEWAY_PORT: "8080"
+      AI_HOST: ai-engine
+      AI_PORT: "8000"
+      AUTH_USER: "${OLIVESMART_AUTH_USER:-admin}"
+      AUTH_PASSWORD: "${OLIVESMART_AUTH_PASSWORD:-OliveSmart2026!}"
+      API_THREADS: "${JMETER_API_THREADS:-20}"
+      API_RAMPUP: "${JMETER_API_RAMPUP:-5}"
+      API_LOOPS: "${JMETER_API_LOOPS:-6}"
+      MQ_THREADS: "${JMETER_MQ_THREADS:-4}"
+      MQ_RAMPUP: "${JMETER_MQ_RAMPUP:-2}"
+      MQ_LOOPS: "${JMETER_MQ_LOOPS:-3}"
+      AI_THREADS: "${JMETER_AI_THREADS:-2}"
+      AI_RAMPUP: "${JMETER_AI_RAMPUP:-2}"
+      AI_LOOPS: "${JMETER_AI_LOOPS:-2}"
+      ENABLE_ASYNC_MQ: "${JMETER_ENABLE_ASYNC_MQ:-true}"
+      ENABLE_AI_INFERENCE: "${JMETER_ENABLE_AI_INFERENCE:-true}"
+      MAX_ERROR_PCT: "${JMETER_MAX_ERROR_PCT:-2.0}"
+      MAX_API_P95_MS: "${JMETER_MAX_API_P95_MS:-2500.0}"
+      MAX_AI_P95_MS: "${JMETER_MAX_AI_P95_MS:-30000.0}"
+    volumes:
+      - ./tests/jmeter:/tests/jmeter:ro
+      - ./reports/jmeter:/reports/jmeter
+    depends_on:
+      - frontend-ui
+      - springboot-gateway
+      - ai-engine
+    networks:
+      - olivesmart-net
+
 volumes:
   mysql_data:
   prometheus_data:

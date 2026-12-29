@@ -1,0 +1,10 @@
+{
+  "analysisType": "DRONE_IMAGE",
+  "totalTrees": 42,
+  "healthyCount": 36,
+  "stressCount": 4,
+  "suspectCount": 1,
+  "uncertainCount": 1,
+  "modelVersion": "YOLOv8-JMeterLoadTest",
+  "transportMode": "HTTP"
+}
