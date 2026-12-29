@@ -436,8 +436,9 @@ class SatelliteInferenceAndEvalTests(unittest.TestCase):
         calls = []
 
         def fake_block_det(model, mosaic, ox, oy, z, verts, pol,
-                           allow_multi_contrast=True, allow_multi_scale=True, max_upsample=None):
-            calls.append((allow_multi_contrast, allow_multi_scale))
+                           allow_multi_contrast=True, allow_multi_scale=True,
+                           max_upsample=None, allow_dark_recovery=False):
+            calls.append((allow_multi_contrast, allow_multi_scale, allow_dark_recovery))
             return [], 0.25, 2, 0.07
 
         large_poly = [
@@ -464,9 +465,9 @@ class SatelliteInferenceAndEvalTests(unittest.TestCase):
             four_block_calls = list(calls)
 
         self.assertEqual(len(two_block_calls), 2)
-        self.assertTrue(all(mc and ms for mc, ms in two_block_calls))
+        self.assertTrue(all(mc and ms and dl for mc, ms, dl in two_block_calls))
         self.assertEqual(len(four_block_calls), 4)
-        self.assertTrue(all(mc and not ms for mc, ms in four_block_calls))
+        self.assertTrue(all(mc and not ms and not dl for mc, ms, dl in four_block_calls))
 
         # Spatial blend keeps healthy dry-soil sector (~23.5 ExG) healthy next to lush green irrigated plot (~36 ExG)
         items = []
@@ -494,6 +495,34 @@ class SatelliteInferenceAndEvalTests(unittest.TestCase):
         self.assertEqual(right_dry_healthy["health"], "SAIN")
         self.assertEqual(right_dry_healthy["healthBasis"], "PROXY_EXG_RELATIVE_TO_PARCEL")
         self.assertIn(right_dry_stressed["health"], ("STRESS", "SUSPECT"))
+
+    def test_grouped_canopy_splitter_splits_twin_peaks_and_preserves_single_centenary_crown(self):
+        import detect_any_polygon as dap
+
+        roi = np.full((120, 140, 3), (95, 130, 155), np.uint8)
+        # Confirmed orchard context: 3 existing normal trees + 1 wide merged twin-tree box + 1 uniform centenary box
+        cv2.circle(roi, (20, 20), 6, (25, 65, 30), -1)
+        cv2.circle(roi, (120, 20), 6, (25, 65, 30), -1)
+        cv2.circle(roi, (20, 100), 6, (25, 65, 30), -1)
+
+        # Twin fused trees spaced 14 px (~3.5m at gsd=0.25) with lighter sunlit gap between them
+        cv2.circle(roi, (48, 60), 7, (22, 68, 28), -1)
+        cv2.circle(roi, (64, 60), 7, (22, 68, 28), -1)
+        # Single uniform centenary crown (14 px radius -> ~7m diameter, no internal valley)
+        cv2.circle(roi, (105, 85), 13, (22, 68, 28), -1)
+
+        boxes = [
+            [14, 14, 26, 26, 0.85],
+            [114, 14, 126, 26, 0.85],
+            [14, 94, 26, 106, 0.85],
+            [40, 51, 72, 69, 0.78],   # 8.0m x 4.5m twin fused box -> must split to 2
+            [91, 71, 119, 99, 0.82],  # 7.0m x 7.0m single dome -> must stay 1
+        ]
+        out = dap._split_grouped_canopies(roi, boxes, gsd=0.25)
+        self.assertEqual(len(out), 6)
+        twin_centers = sorted(round((b[0] + b[2]) / 2.0, 1) for b in out if 50 < (b[1] + b[3]) / 2.0 < 70)
+        self.assertEqual(len(twin_centers), 2)
+        self.assertGreater(twin_centers[1] - twin_centers[0], 9.0)
 
 
 if __name__ == "__main__":

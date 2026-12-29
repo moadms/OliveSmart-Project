@@ -136,3 +136,49 @@ test('payloads above 16 MiB are rejected before reaching Spring', async t => {
     assert.equal(result.body.analysisStatus, 'NOT_ANALYZED');
     assert.equal(forwarded, false);
 });
+
+test('auth gate protects /api/v1 routes when enabled and issues signed session cookie on login', async t => {
+    const gatewayUrl = await listen(t, http.createServer((_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end('{"class_name":"Olive_Tree"}');
+    }));
+    const origin = await listen(t, createServer({
+        gatewayUrl,
+        authEnabled: true,
+        authUser: 'olive-admin',
+        authPassword: 'SecretPassword123!',
+        sessionSecret: 'test-secret-key'
+    }));
+
+    const statusBefore = await (await fetch(origin + '/api/auth/status')).json();
+    assert.deepEqual(statusBefore, { authEnabled: true, authenticated: false, user: null });
+
+    const unauth = await fetch(origin + '/api/v1/experimental/olive-model');
+    assert.equal(unauth.status, 401);
+
+    const badLogin = await fetch(origin + '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'olive-admin', password: 'wrong' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await fetch(origin + '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'olive-admin', password: 'SecretPassword123!' })
+    });
+    assert.equal(goodLogin.status, 200);
+    const cookie = goodLogin.headers.get('set-cookie').split(';')[0];
+    assert.match(cookie, /^olivesmart_session=/);
+
+    const authedApi = await fetch(origin + '/api/v1/experimental/olive-model', {
+        headers: { Cookie: cookie }
+    });
+    assert.equal(authedApi.status, 200);
+    assert.equal((await authedApi.json()).class_name, 'Olive_Tree');
+
+    const logout = await fetch(origin + '/api/auth/logout', { method: 'POST', headers: { Cookie: cookie } });
+    assert.equal(logout.status, 200);
+    assert.equal((await logout.json()).authenticated, false);
+});

@@ -208,9 +208,9 @@ def _satellite_policy(metadata):
     }
 
 
-MIN_CROWN_DIM_M = 1.6
+MIN_CROWN_DIM_M = 1.05
 MAX_CROWN_DIM_M = 12.0
-MAX_CROWN_ASPECT = 2.2
+MAX_CROWN_ASPECT = 3.8
 Z19_CONF_FLOOR = 0.16
 
 
@@ -349,9 +349,112 @@ def _boxes_inside_poly(raw_boxes, poly_loc):
     return out
 
 
+def _enhance_dark_canopies_clahe(image, gamma=0.70, clip_limit=2.0, grid_size=8):
+    """Brighten dark shaded olive crowns over undergrowth while applying local CLAHE contrast."""
+    lut = np.array([((i / 255.0) ** gamma) * 255.0 for i in range(256)], dtype=np.uint8)
+    return enhance_contrast_clahe(cv2.LUT(image, lut), clip_limit=clip_limit, grid_size=grid_size)
+
+
+def _passes_dark_recovery_gate(mosaic, box):
+    """Strict chlorophyll + darkness check for faint shaded crowns found under gamma/CLAHE lifting."""
+    if _is_bare_nonvegetated_surface(mosaic, box):
+        return False
+    exg, _, gcc, g_minus_b, g_minus_r, dark_diff = _compute_crown_patch_details(
+        mosaic, box[0], box[1], box[2], box[3]
+    )
+    return (
+        g_minus_b >= 5.0
+        and exg >= 11.0
+        and g_minus_r >= 0.0
+        and dark_diff >= 4.0
+        and gcc >= 0.355
+    )
+
+
+def _split_grouped_canopies(roi, boxes, gsd):
+    """Split merged multi-crown boxes (>=6.0m) in confirmed orchards only when deep saddle valleys separate >=2 crowns."""
+    if len(boxes) < 4 or gsd > 0.35 or roi is None or not roi.size:
+        return boxes
+    h, w = roi.shape[:2]
+    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    b_f, g_f, r_f = roi[:, :, 0].astype(np.float32), roi[:, :, 1].astype(np.float32), roi[:, :, 2].astype(np.float32)
+    exg_map = 2.0 * g_f - r_f - b_f
+    canopy_score = np.maximum(0.0, 235.0 - gray) * np.clip(0.35 + 0.65 * (exg_map / 28.0), 0.15, 1.4)
+    smooth = cv2.GaussianBlur(canopy_score, (0, 0), sigmaX=1.25)
+
+    min_sep_px = max(8.5, 2.5 / max(0.1, gsd))
+    crown_half_px = max(6.0, min(9.5, 1.85 / max(0.1, gsd)))
+    kept = []
+
+    for box in boxes:
+        bx1, by1, bx2, by2, det_c = (float(v) for v in box)
+        wm, hm = (bx2 - bx1) * gsd, (by2 - by1) * gsd
+        hi_m, lo_m = max(wm, hm), max(0.1, min(wm, hm))
+        if not (hi_m >= 6.0 or (hi_m >= 5.4 and hi_m / lo_m >= 1.25)):
+            kept.append([bx1, by1, bx2, by2, det_c])
+            continue
+
+        ix1, iy1 = max(0, int(math.floor(bx1))), max(0, int(math.floor(by1)))
+        ix2, iy2 = min(w, int(math.ceil(bx2))), min(h, int(math.ceil(by2)))
+        patch = smooth[iy1:iy2, ix1:ix2]
+        if patch.shape[0] < 14 or patch.shape[1] < 14:
+            kept.append([bx1, by1, bx2, by2, det_c])
+            continue
+
+        dil = cv2.dilate(patch, np.ones((5, 5), np.float32))
+        ys, xs = np.where((patch >= dil - 1e-5) & (patch >= float(patch.max()) * 0.45))
+        cand_peaks = sorted(
+            [(float(patch[y, x]), ix1 + float(x), iy1 + float(y)) for y, x in zip(ys, xs)],
+            reverse=True,
+        )
+
+        chosen = []
+        for val, px, py in cand_peaks:
+            if px - bx1 < 3.0 or bx2 - px < 3.0 or py - by1 < 3.0 or by2 - py < 3.0:
+                continue
+            ok = True
+            for pval, cx, cy in chosen:
+                if math.hypot(px - cx, py - cy) < min_sep_px:
+                    ok = False
+                    break
+                steps = max(5, int(math.hypot(px - cx, py - cy)))
+                ls_x = np.clip(np.round(np.linspace(cx, px, steps)).astype(int) - ix1, 0, patch.shape[1] - 1)
+                ls_y = np.clip(np.round(np.linspace(cy, py, steps)).astype(int) - iy1, 0, patch.shape[0] - 1)
+                if float(patch[ls_y, ls_x].min()) > 0.80 * min(val, pval):
+                    ok = False
+                    break
+            if ok:
+                sb = [
+                    max(0.0, px - crown_half_px),
+                    max(0.0, py - crown_half_px),
+                    min(float(w), px + crown_half_px),
+                    min(float(h), py + crown_half_px),
+                    det_c,
+                ]
+                _, top50_c, gcc_c, gb_c, gr_c, dark_c = _compute_crown_patch_details(roi, sb[0], sb[1], sb[2], sb[3])
+                if top50_c >= 12.5 and gb_c >= 5.0 and gr_c >= 0.0 and gcc_c >= 0.352 and dark_c >= 3.5:
+                    chosen.append((val, px, py))
+            if len(chosen) >= 4:
+                break
+
+        if len(chosen) >= 2:
+            for _, px, py in chosen:
+                kept.append([
+                    max(0.0, px - crown_half_px),
+                    max(0.0, py - crown_half_px),
+                    min(float(w), px + crown_half_px),
+                    min(float(h), py + crown_half_px),
+                    max(0.16, det_c * 0.90),
+                ])
+        else:
+            kept.append([bx1, by1, bx2, by2, det_c])
+    return kept
+
+
 def _append_gated_extras(collected, candidates, roi, policy):
     for cand in candidates:
-        if _max_iou(cand, collected) < 0.35 and (
+        iou_thr = 0.42 if _compute_crown_patch_details(roi, cand[0], cand[1], cand[2], cand[3])[0] >= 11.0 else 0.35
+        if _max_iou(cand, collected) < iou_thr and (
             not policy["spectral_gate"]
             or (not _is_bare_nonvegetated_surface(roi, cand) and _passes_chlorophyll_dark_gate(roi, cand, policy))
         ):
@@ -360,7 +463,7 @@ def _append_gated_extras(collected, candidates, roi, policy):
 
 def _detect_block_georeferenced(
     model, mosaic, x_min, y_min, zoom, vertices, policy,
-    allow_multi_contrast=True, allow_multi_scale=True, max_upsample=None,
+    allow_multi_contrast=True, allow_multi_scale=True, max_upsample=None, allow_dark_recovery=False,
 ):
     """Detect olive crowns in one fetched tile mosaic and project strictly inside vertices."""
     centroid_lat = sum(v["lat"] for v in vertices) / len(vertices)
@@ -415,7 +518,18 @@ def _detect_block_georeferenced(
         )
         _append_gated_extras(collected, lo_in, roi, policy)
 
-    merged = _nms(np.asarray(collected, dtype=np.float32), min(0.48, nms_iou)).tolist() if collected else []
+    if allow_dark_recovery and allow_multi_contrast and policy["multi_contrast"] and len(collected) >= 3:
+        roi_dark = _enhance_dark_canopies_clahe(roi, gamma=0.70, clip_limit=2.0, grid_size=8)
+        dark_up = max(2, factor - 1) if max(roi.shape[:2]) >= 1400 else factor
+        dl_in = _boxes_inside_poly(
+            detect_crowns(model, roi_dark, gsd, conf=extra_conf, upsample=dark_up, iou=nms_iou, polygon=poly_loc),
+            poly_loc,
+        )
+        for cand in dl_in:
+            if _max_iou(cand, collected) < 0.42 and _passes_dark_recovery_gate(roi, cand):
+                collected.append(cand)
+
+    merged = _nms(np.asarray(collected, dtype=np.float32), min(0.50, nms_iou)).tolist() if collected else []
     filtered = _filter_satellite_boxes(merged, gsd)
     if not filtered:
         return [], gsd, factor, eff_conf
@@ -555,11 +669,13 @@ def analyze_satellite_polygon(vertices):
     metadata = model_metadata("satellite")
     policy = _satellite_policy(metadata)
 
+    is_openvino = getattr(model, "_olivesmart_runtime", None) == "openvino"
     if not plan_cov.get("subdivided"):
         mosaic, (x_min, y_min), coverage = _load_satellite_imagery(vertices)
         zoom = coverage["zoom"]
         items, gsd, factor, eff_conf = _detect_block_georeferenced(
-            model, mosaic, x_min, y_min, zoom, vertices, policy, allow_multi_scale=True
+            model, mosaic, x_min, y_min, zoom, vertices, policy,
+            allow_multi_scale=True, allow_dark_recovery=is_openvino,
         )
         items.sort(key=lambda c: (c["cy"], c["cx"]))
     else:
@@ -573,16 +689,17 @@ def analyze_satellite_polygon(vertices):
         all_items = []
         blocks_processed = 0
         # OpenVINO runtime enables multi-contrast & coarse multi-scale passes on subdivided estates without gateway timeouts.
-        is_openvino = getattr(model, "_olivesmart_runtime", None) == "openvino"
         subdiv_mc = is_openvino and len(blocks) <= 6
         subdiv_ms = is_openvino and len(blocks) <= 2
+        subdiv_dark = is_openvino and len(blocks) <= 2
         block_max_up = 3 if len(blocks) >= 3 else None
 
         for bx0, by0, bx1, by1 in blocks:
             mosaic, (ox, oy), blk_zoom, blk_fb = _load_box_imagery(bx0, by0, bx1, by1, zoom=block_zoom)
             blk_items, gsd, factor, eff_conf = _detect_block_georeferenced(
                 model, mosaic, ox, oy, blk_zoom, vertices, policy,
-                allow_multi_contrast=subdiv_mc, allow_multi_scale=subdiv_ms, max_upsample=block_max_up,
+                allow_multi_contrast=subdiv_mc, allow_multi_scale=subdiv_ms,
+                max_upsample=block_max_up, allow_dark_recovery=subdiv_dark,
             )
             all_items.extend(blk_items)
             used_zoom = blk_zoom

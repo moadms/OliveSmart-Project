@@ -20,7 +20,7 @@ def upsample_factor(gsd_m, target_gsd_m=CANONICAL_GSD_M):
         raise ValueError("ground sampling distance must be a positive finite number")
     if not isinstance(target_gsd_m, (int, float)) or isinstance(target_gsd_m, bool) or not math.isfinite(target_gsd_m) or target_gsd_m <= 0:
         raise ValueError("target ground sampling distance must be a positive finite number")
-    return int(min(6, max(1, round(gsd_m / target_gsd_m))))
+    return int(min(6, max(1, math.floor(gsd_m / target_gsd_m + 0.60))))
 
 
 def web_mercator_gsd(lat, zoom):

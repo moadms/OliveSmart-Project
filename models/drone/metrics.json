@@ -4,6 +4,22 @@
   "architecture": "yolo11s",
   "source": "Kaggle GPU kernel moadmoussaoui/olivesmart-drone-v3-gpu (OTD + OliveTreeCrownsDb v3 Meknès + oblique/video augmentations)",
   "weights_sha256": "9df614be028739c51a2b4fbb200898a80b504e659070a2c35787e5b2963589ee",
+  "runtime_variants": {
+    "video_416": {
+      "format": "openvino",
+      "path": "best_openvino_model_416",
+      "batch": 1,
+      "imgsz": 416,
+      "precision": "fp32",
+      "optional": true,
+      "source_weights_sha256": "9df614be028739c51a2b4fbb200898a80b504e659070a2c35787e5b2963589ee",
+      "artifacts_sha256": {
+        "best.bin": "149adab74f2dc5fd4ab0df7884960e9df34e0c2b86b7f0b5ab5701c379de9754",
+        "best.xml": "52cf7738c09c081b394a5ed01c8f6ed5d73b572fce4c50f3aa8df021959f1f57",
+        "metadata.yaml": "a3a4122d1831ef9836ce4b16ac79ec82dba790392bec2c8daf7f17927d83496b"
+      }
+    }
+  },
   "partition": "otd_heldout_test",
   "AP50": 0.8598004877158262,
   "mAP50-95": 0.5730456037800706,

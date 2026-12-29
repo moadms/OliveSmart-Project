@@ -11,6 +11,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:olivesmart}
     password: ${RABBITMQ_PASS:olivesmart}
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:mysql}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:olivesmart}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${MYSQL_USER:olivesmart}
+    password: ${MYSQL_PASSWORD:olivesmart}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
 
 olivesmart:
   ai:
@@ -35,3 +44,15 @@ olivesmart:
       drone-image: drone.image.q
       drone-video: drone.video.q
       events: analysis.events.q
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: olivesmart-gateway

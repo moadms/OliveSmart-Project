@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: olivesmart-springboot-gateway
+    runtime: docker
+    plan: free
+    dockerfilePath: ./springboot-microservice-olive/Dockerfile
+    dockerContext: ./springboot-microservice-olive
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SERVER_PORT
+        value: "8080"
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xmx350m -Xms128m"
+      - key: AI_SERVICE_HTTP_URL
+        sync: false # Coller l'URL du Hugging Face Space (ex: https://ton-user-olivesmart-ai.hf.space)
+      - key: AI_GRPC_ENABLED
+        value: "false"
+      - key: OLIVESMART_MESSAGING_ENABLED
+        value: "false"
+
+  - type: web
+    name: olivesmart-frontend-ui
+    runtime: docker
+    plan: free
+    dockerfilePath: ./frontend-react/Dockerfile
+    dockerContext: ./frontend-react
+    healthCheckPath: /api/auth/status
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: OLIVESMART_GATEWAY_URL
+        sync: false # Coller l'URL Render du service Spring Boot (ex: https://olivesmart-springboot-gateway.onrender.com)
+      - key: OLIVESMART_AUTH_ENABLED
+        value: "true"
+      - key: OLIVESMART_AUTH_USER
+        value: "admin"
+      - key: OLIVESMART_AUTH_PASSWORD
+        sync: false # Choisir votre mot de passe de connexion OliveSmart
+      - key: OLIVESMART_AUTH_SECRET
+        generateValue: true

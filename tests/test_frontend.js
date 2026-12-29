@@ -231,10 +231,11 @@ test('dashboard layout separates clean sidebar navigation from unobstructed work
     const workspaceMarkup = html.slice(shellStart, scriptStart);
     const imageViewerMarkup = html.slice(imgStart, imgEnd);
 
-    for (const navId of ['navBtnDashboard', 'navBtnOsm', 'navBtnParcelles',
+    for (const navId of ['navBtnDashboard', 'navBtnParcelles',
         'navBtnDrone', 'navBtnVideo', 'navBtnAnalyse', 'navBtnRapports', 'navBtnParametres', 'navBtnAide']) {
         assert.ok(sidebarMarkup.includes(`id="${navId}"`), `Missing ${navId} in dashboardSidebar`);
     }
+    assert.equal(sidebarMarkup.includes('navBtnOsm'), false, 'Plans OSM button should be removed from sidebar');
     assert.equal(sidebarMarkup.includes('navBtnGoogleSat'), false, 'Duplicate Google Satellite button removed from sidebar');
     for (const id of ['btnAnalyzeYolo', 'dockedPanelAnalyse', 'dockedPanelParcelles', 'dockedPanelDrone',
         'mapParcelQuickTools', 'btnMapQuickTrace', 'btnMapQuickClear', 'btnFullscreenAnalyze',
@@ -243,7 +244,8 @@ test('dashboard layout separates clean sidebar navigation from unobstructed work
         'meknesSampleSelect', 'otdSampleSelect', 'btnLoadOtdSample',
         'leafletMap', 'imageUploadContainer', 'videoUploadContainer', 'yoloHdContainer',
         'resultsCard', 'treeDetailContainer', 'alertsNotificationsCard',
-        'fullPageRapports', 'fullPageParametres', 'fullPageAide']) {
+        'fullPageRapports', 'fullPageParametres', 'fullPageAide',
+        'aideModelMetricsSection', 'aideModelMetricsGrid', 'aideModelsStatusBadge']) {
         assert.ok(workspaceMarkup.includes(`id="${id}"`), `Missing ${id} in mainWorkspaceShell`);
     }
 
@@ -359,7 +361,7 @@ test('every sidebar menu item switches cleanly to unobstructed docked panels or 
     assert.equal(element('videoPlayControls').classList.contains('hidden'), false);
     assert.equal(element('navBtnVideo').classList.contains('sidebar-nav-active'), true);
 
-    context.handleSidebarNav('OSM');
+    context.switchTab('MAP_OSM');
     assert.equal(context.currentActiveTab, 'MAP_OSM');
     assert.equal(element('workspaceSplitView').classList.contains('hidden'), false);
     assert.equal(element('miniMapContainer').classList.contains('map-overlay-hidden'), false);
@@ -378,6 +380,7 @@ test('every sidebar menu item switches cleanly to unobstructed docked panels or 
     context.handleSidebarNav('AIDE');
     assert.equal(element('workspaceSplitView').classList.contains('hidden'), true);
     assert.equal(element('fullPageAide').classList.contains('hidden'), false);
+    assert.equal(element('navBtnAide').classList.contains('sidebar-nav-active'), true);
 
     context.handleSidebarNav('DASHBOARD');
     assert.equal(context.currentActiveTab, 'MAP_SAT');
@@ -447,4 +450,47 @@ test('expanded map takes full viewport page and parcel vertices support tracing,
 
     context.resetParcelPolygon();
     assert.equal(context.currentVertices.length, 6);
+});
+
+test('Aide view renders verified satellite and drone model metrics and reports unavailable domains honestly', async () => {
+    const sampleModels = {
+        satellite: {
+            version: 'sat-v2-multisource-yolo11s-test',
+            architecture: 'yolo11s',
+            weights_sha256: '7b2ceac0490bf3c2484a5ee61e7deaab319ed4ce18d606e103bb466e1e7af98f',
+            inference: { conf: 0.07, target_gsd_m: 0.1, nms_iou: 0.5 },
+            training: {
+                multi_domain_validation: {
+                    best_epoch: 131, epochs_completed: 140,
+                    best_map50: 0.9134, best_map50_95: 0.6009,
+                    best_precision: 0.9081, best_recall: 0.8482, best_f1: 0.8771
+                }
+            }
+        },
+        drone: {
+            version: 'kaggle-v3-multisite-yolo11s-test',
+            architecture: 'yolo11s',
+            weights_sha256: '9df614be028739c51a2b4fbb200898a80b504e659070a2c35787e5b2963589ee',
+            AP50: 0.8598, 'mAP50-95': 0.573, precision: 0.8473, recall: 0.777, F1: 0.8106,
+            count_MAE_per_scene: 1.45, negative_FP_per_scene: 0.0, scenes: 572, objects: 4641,
+            meknes_val_tile1440: { AP50: 0.9544, F1: 0.8857, scenes: 3 },
+            meknes_sim_video_frames: { AP50: 0.9598, F1: 0.9261, scenes: 183 },
+            warning: 'Santé = proxy RGB.'
+        }
+    };
+    const { context, element } = app(async () => response(200, sampleModels));
+    vm.runInContext(source('renderAideModelMetrics'), context);
+
+    await context.loadVerifiedModelMetrics(true);
+    const gridHtml = element('aideModelMetricsGrid').innerHTML;
+    assert.match(gridHtml, /sat-v2-multisource-yolo11s-test/);
+    assert.match(gridHtml, /91\.3%/);
+    assert.match(gridHtml, /kaggle-v3-multisite-yolo11s-test/);
+    assert.match(gridHtml, /86\.0%/);
+    assert.match(gridHtml, /95\.4%/);
+    assert.match(element('aideModelsStatusBadge').textContent, /Satellite: Vérifié · Drone: Vérifié/);
+
+    context.renderAideModelMetrics({ satellite: { status: 'MODEL_UNAVAILABLE', error: 'Missing weights' }, drone: sampleModels.drone });
+    assert.match(element('aideModelMetricsGrid').innerHTML, /Missing weights/);
+    assert.match(element('aideModelsStatusBadge').textContent, /Satellite: Indisp\./);
 });

@@ -71,3 +71,13 @@ colab_results_extracted/
 .DS_Store
 Thumbs.db
 kernel.errors.txt
+
+# Terraform local cache & secrets
+terraform/.terraform/
+terraform/*.tfstate*
+terraform/terraform.tfvars
+
+# Terraform local cache & secrets
+terraform/.terraform/
+terraform/*.tfstate*
+terraform/terraform.tfvars

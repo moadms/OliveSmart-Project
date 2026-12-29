@@ -524,6 +524,90 @@ class CheckpointTests(unittest.TestCase):
                         load_detector("satellite")
                 _MODELS.clear()
 
+    def test_drone_video_416_runtime_uses_fast_openvino_and_falls_back_cleanly(self):
+        import importlib.util
+        import numpy as np
+        from model_registry import load_drone_video_detector
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            weights = root / "drone_best.pt"
+            weights.write_bytes(b"fixture drone weights")
+            w_sha = sha256(weights)
+            ov_dir = root / "best_openvino_model_416"
+            ov_dir.mkdir()
+            (ov_dir / "best.xml").write_bytes(b"<net/>")
+            (ov_dir / "best.bin").write_bytes(b"ov416")
+            (ov_dir / "metadata.yaml").write_bytes(b"names: {0: Olive_Tree}")
+            metrics = {
+                "domain": "drone",
+                "version": "kaggle-v3-fixture",
+                "weights_sha256": w_sha,
+                "runtime_variants": {
+                    "video_416": {
+                        "format": "openvino", "path": "best_openvino_model_416",
+                        "batch": 1, "imgsz": 416, "optional": True,
+                        "source_weights_sha256": w_sha,
+                        "artifacts_sha256": {
+                            "best.bin": sha256(ov_dir / "best.bin"),
+                            "best.xml": sha256(ov_dir / "best.xml"),
+                            "metadata.yaml": sha256(ov_dir / "metadata.yaml"),
+                        },
+                    }
+                },
+            }
+            metrics_path = root / "drone_metrics.json"
+            metrics_path.write_text(json.dumps(metrics), encoding="utf-8")
+            config = root / "config.json"
+            config.write_text(json.dumps({
+                "drone": {
+                    "domain": "drone", "version": "kaggle-v3-fixture",
+                    "architecture": "yolo11s", "classes": ["Olive_Tree"],
+                    "weights": str(weights), "metrics": str(metrics_path),
+                }
+            }), encoding="utf-8")
+
+            raw_out = np.zeros((1, 5, 2), dtype=np.float32)
+            raw_out[0, :, 0] = [208.0, 208.0, 40.0, 40.0, 0.85]
+            raw_out[0, :, 1] = [100.0, 100.0, 30.0, 30.0, 0.10]
+
+            class FakeInferReq:
+                def infer(self, _):
+                    return {"out": raw_out}
+
+            class FakeCompiled:
+                def output(self, _):
+                    return "out"
+                def create_infer_request(self):
+                    return FakeInferReq()
+
+            class FakeCore:
+                def compile_model(self, *_args, **_kwargs):
+                    return FakeCompiled()
+
+            fake_ov = SimpleNamespace(Core=FakeCore)
+            fake_ultra = SimpleNamespace(YOLO=lambda p: SimpleNamespace(task="detect", names={0: "Olive_Tree"}), RTDETR=lambda _: None)
+            with patch.dict(os.environ, {"OLIVESMART_MODEL_CONFIG": str(config)}):
+                with patch.dict(sys.modules, {"openvino": fake_ov, "ultralytics": fake_ultra}):
+                    _MODELS.clear()
+                    with patch.object(importlib.util, "find_spec", return_value=object()):
+                        fast_m = load_drone_video_detector()
+                    self.assertEqual(getattr(fast_m, "_olivesmart_runtime"), "openvino-direct")
+                    preds = fast_m.predict(np.zeros((320, 480, 3), dtype=np.uint8), imgsz=416, conf=0.35, iou=0.50)
+                    self.assertEqual(len(preds[0].boxes), 1)
+                    self.assertGreater(float(preds[0].boxes.conf.numpy()[0]), 0.80)
+                    iterated = list(preds[0].boxes)
+                    self.assertEqual(len(iterated), 1)
+                    self.assertEqual(len(iterated[0].xyxy[0].tolist()), 4)
+                    self.assertGreater(float(iterated[0].conf[0]), 0.80)
+
+                    # Missing openvino falls back transparently to load_detector("drone")
+                    _MODELS.clear()
+                    with patch.object(importlib.util, "find_spec", return_value=None):
+                        fallback_m = load_drone_video_detector()
+                    self.assertIsNone(getattr(fallback_m, "_olivesmart_runtime", None))
+                _MODELS.clear()
+
 
 class EvaluationTests(unittest.TestCase):
     def test_groups_are_global_across_sensors_before_tiling(self):

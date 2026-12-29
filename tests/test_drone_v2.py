@@ -242,6 +242,44 @@ class DroneV2Tests(unittest.TestCase):
             det = _detect_uav_trees(img, img, imgsz=640, conf=0.30, allow_sahi=True)
         self.assertEqual(len(det), 2)
 
+    def test_video_tracker_uses_optical_flow_between_yolo_keyframes(self):
+        import cv2
+        rng = np.random.default_rng(11)
+        scene = rng.integers(35, 160, size=(200, 260, 3), dtype=np.uint8)
+        for cx, cy in ((80, 90), (160, 95)):
+            cv2.circle(scene, (cx, cy), 14, (28, 82, 32), -1)
+
+        # Pan camera right by 6 px per frame across 5 textured frames
+        frames = [scene[:, 0:220], scene[:, 6:226], scene[:, 12:232], scene[:, 18:238], scene[:, 24:244]]
+        det_calls = []
+
+        def fake_detect(bgr, *_a, **_kw):
+            idx = len(det_calls)
+            det_calls.append(idx)
+            shift = idx * 6
+            return [(66.0 - shift, 76.0, 94.0 - shift, 104.0, 0.85),
+                    (146.0 - shift, 81.0, 174.0 - shift, 109.0, 0.83)]
+
+        health = [("SAIN", .85, .4, .85, .85, .10, .05, 15., 0.),
+                  ("SAIN", .85, .4, .85, .85, .10, .05, 15., 0.)]
+        mgr = DroneVideoTrackerManager()
+        with patch("drone_media_analyzer._decode_base64_image", side_effect=frames), \
+             patch("drone_media_analyzer._detect_uav_trees", side_effect=fake_detect), \
+             patch("drone_media_analyzer._classify_crops_hybrid", return_value=health):
+            r1 = mgr.track_frame("flow-test", "f1", reset=True)
+            r2 = mgr.track_frame("flow-test", "f2")
+            r3 = mgr.track_frame("flow-test", "f3")
+            r4 = mgr.track_frame("flow-test", "f4")
+            r5 = mgr.track_frame("flow-test", "f5")
+
+        # Frame 1 & Frame 5 invoke YOLO keyframe; Frames 2..4 propagate via optical flow only!
+        self.assertEqual(len(det_calls), 2)
+        self.assertEqual((r1["inFrameCount"], r2["inFrameCount"], r3["inFrameCount"],
+                          r4["inFrameCount"], r5["inFrameCount"]), (2, 2, 2, 2, 2))
+        self.assertLess(r2["tracks"][0]["cx"], r1["tracks"][0]["cx"])
+        self.assertLess(r3["tracks"][0]["cx"], r2["tracks"][0]["cx"])
+        self.assertLess(r4["tracks"][0]["cx"], r3["tracks"][0]["cx"])
+
 
 
 if __name__ == "__main__":

@@ -29,6 +29,8 @@ PORT = int(os.environ.get("PORT", "8000"))
 GRPC_PORT = int(os.environ.get("OLIVESMART_GRPC_PORT", "50051"))
 GRPC_ENABLED = os.environ.get("OLIVESMART_GRPC_ENABLED", "true").lower() not in ("0", "false", "no")
 _ACTIVE_GRPC_SERVER = None
+_METRICS_START_TIME = time.time()
+_METRICS_COUNTS = {"requests_total": 0, "inferences_total": 0, "errors_total": 0}
 
 # Lambdas resolve module globals at call time so each lane stays independently replaceable.
 EXPERIMENTAL_MODELS = {
@@ -85,7 +87,34 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self._req_t0 = time.perf_counter()
-        if self.path == "/health":
+        _METRICS_COUNTS["requests_total"] += 1
+        if self.path == "/metrics":
+            uptime = max(0.0, time.time() - _METRICS_START_TIME)
+            lines = [
+                "# HELP olivesmart_ai_uptime_seconds AI Engine process uptime in seconds",
+                "# TYPE olivesmart_ai_uptime_seconds gauge",
+                f"olivesmart_ai_uptime_seconds {uptime:.2f}",
+                "# HELP olivesmart_ai_requests_total Total HTTP requests handled by AI Engine",
+                "# TYPE olivesmart_ai_requests_total counter",
+                f"olivesmart_ai_requests_total {_METRICS_COUNTS['requests_total']}",
+                "# HELP olivesmart_ai_inferences_total Total inference POST requests handled",
+                "# TYPE olivesmart_ai_inferences_total counter",
+                f"olivesmart_ai_inferences_total {_METRICS_COUNTS['inferences_total']}",
+                "# HELP olivesmart_ai_errors_total Total inference errors",
+                "# TYPE olivesmart_ai_errors_total counter",
+                f"olivesmart_ai_errors_total {_METRICS_COUNTS['errors_total']}",
+                "# HELP olivesmart_ai_grpc_enabled Whether gRPC server is active (1=yes, 0=no)",
+                "# TYPE olivesmart_ai_grpc_enabled gauge",
+                f"olivesmart_ai_grpc_enabled {1 if _ACTIVE_GRPC_SERVER is not None else 0}",
+            ]
+            body = ("\n".join(lines) + "\n").encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/health":
             self._send_json(200, {
                 "status": "UP",
                 "modelStatus": "See /api/v1/model-metrics; server UP does not imply model readiness",
@@ -117,6 +146,8 @@ class OliveDetectionHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self._req_t0 = time.perf_counter()
+        _METRICS_COUNTS["requests_total"] += 1
+        _METRICS_COUNTS["inferences_total"] += 1
         content_length = int(self.headers.get("content-length", self.headers.get("Content-Length", 0)))
         raw_body = self.rfile.read(content_length) if content_length > 0 else b"{}"
 
@@ -274,6 +305,12 @@ def _configure_cpu_and_warmup_async():
                 sat_m.predict(dummy, imgsz=640, conf=0.25, verbose=False)
                 warmed.append("satellite")
             try:
+                from model_registry import load_drone_video_detector
+
+                video_m = load_drone_video_detector()
+                if video_m is not None:
+                    video_m.predict(np.zeros((416, 416, 3), dtype=np.uint8), imgsz=416, conf=0.35, verbose=False)
+                    warmed.append("drone-video")
                 drone_m = get_drone_model()
                 if drone_m is not None:
                     drone_m.predict(dummy, imgsz=640, conf=0.30, verbose=False)

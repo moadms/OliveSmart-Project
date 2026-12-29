@@ -9,7 +9,9 @@ import numpy as np
 import torch
 
 from detect_any_polygon import get_drone_model, get_health_model
-from model_registry import HEALTH_WARNING
+from model_registry import HEALTH_WARNING, load_drone_video_detector
+
+_DEFAULT_GET_DRONE_MODEL = get_drone_model
 
 
 def _decode_base64_image(image_b64: str):
@@ -281,7 +283,10 @@ def _detect_uav_trees(
     - Filtrage texture/ExG anti-sol nu + découpage strict ROI
     """
     H, W = bgr.shape[:2]
-    drone_model = get_drone_model()
+    if not allow_sahi and imgsz <= 416 and get_drone_model is _DEFAULT_GET_DRONE_MODEL:
+        drone_model = load_drone_video_detector()
+    else:
+        drone_model = get_drone_model()
     gray_full = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     if float(np.std(gray_full)) <= 3.5:
         return []
@@ -518,6 +523,7 @@ class _VideoTrackerSession:
         self.seen_roi_ids: dict[int, int] = {}
         self.health_records: dict[int, dict] = {}
         self.detector = None
+        self.roi_sig = None
 
     def clear_state(self):
         self.frame_idx = 0
@@ -528,6 +534,7 @@ class _VideoTrackerSession:
         self.seen_roi_ids.clear()
         self.health_records.clear()
         self.detector = None
+        self.roi_sig = None
         self.last_used = time.time()
 
 
@@ -593,47 +600,45 @@ class DroneVideoTrackerManager:
             bgr = raw_bgr
             proc_h, proc_w = orig_h, orig_w
 
-        bgr_gw = _gray_world(bgr)
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         roi_poly = _build_roi_poly_px(roi_points, proc_w, proc_h)
-
-        if detector == "experimental_v2":
-            dets = _detect_video_v2(bgr, roi_poly)
-        else:
-            dets = _detect_uav_trees(
-                bgr, bgr_gw, roi_poly=roi_poly, imgsz=416, conf=0.35, allow_sahi=False
-            )
+        roi_sig = tuple(tuple(pt.tolist()) for pt in roi_poly) if roi_poly is not None else None
 
         sess = self._get_session(session_id)
         with sess.lock:
             if reset or (sess.detector is not None and sess.detector != detector):
                 sess.clear_state()
+            roi_changed = sess.roi_sig != roi_sig
             sess.detector = detector
+            sess.roi_sig = roi_sig
             sess.frame_idx += 1
             f_idx = sess.frame_idx
             sess.last_used = time.time()
 
             # Estimation affine globale du mouvement caméra (masquant ciel / surimpressions bleues sur la frame précédente)
             m_aff = None
+            inliers_count = 0
             non_sky_mask = (~((bgr[:, :, 0] > 175) & (bgr[:, :, 0].astype(np.int16) - bgr[:, :, 1].astype(np.int16) > 15))).astype(np.uint8) * 255
             if float(np.mean(non_sky_mask > 0)) < 0.15:
                 non_sky_mask = None
             if sess.prev_gray is not None and sess.prev_gray.shape == gray.shape and sess.active_tracks:
                 prev_mask = sess.prev_non_sky if (sess.prev_non_sky is not None and sess.prev_non_sky.shape == sess.prev_gray.shape) else None
                 pts0 = cv2.goodFeaturesToTrack(
-                    sess.prev_gray, maxCorners=200, qualityLevel=0.01, minDistance=10, mask=prev_mask
+                    sess.prev_gray, maxCorners=120, qualityLevel=0.015, minDistance=12, mask=prev_mask
                 )
                 if pts0 is not None and len(pts0) >= 8:
                     pts1, st, _ = cv2.calcOpticalFlowPyrLK(
-                        sess.prev_gray, gray, pts0, None, winSize=(31, 31), maxLevel=4
+                        sess.prev_gray, gray, pts0, None, winSize=(21, 21), maxLevel=3
                     )
                     if pts1 is not None and st is not None:
                         good0 = pts0[st.ravel() == 1]
                         good1 = pts1[st.ravel() == 1]
                         if len(good0) >= 6:
-                            m_aff, _ = cv2.estimateAffinePartial2D(
+                            m_aff, inliers = cv2.estimateAffinePartial2D(
                                 good0, good1, method=cv2.RANSAC, ransacReprojThreshold=5.0
                             )
+                            if inliers is not None:
+                                inliers_count = int(np.sum(inliers))
 
             # Prédire les positions (et l'échelle zoom) compensées des pistes actives (jusqu'à 12 itérations sans vue)
             warped_tracks = {}
@@ -655,53 +660,102 @@ class DroneVideoTrackerManager:
                 tr["box"] = (nx - bw / 2.0, ny - bh / 2.0, nx + bw / 2.0, ny + bh / 2.0)
                 warped_tracks[tid] = (tr["box"], nx, ny, bw, bh)
 
-            # Association gloutonne IoU + distance compensée par flux optique
-            pairs = []
-            for di, (dx1, dy1, dx2, dy2, det_c) in enumerate(dets):
-                dcx, dcy = (dx1 + dx2) / 2.0, (dy1 + dy2) / 2.0
-                dbw, dbh = dx2 - dx1, dy2 - dy1
-                d_area = max(1.0, dbw * dbh)
-                for tid, ((wx1, wy1, wx2, wy2), wcx, wcy, wbw, wbh) in warped_tracks.items():
-                    dist = math.hypot(dcx - wcx, dcy - wcy)
-                    ix1, iy1 = max(dx1, wx1), max(dy1, wy1)
-                    ix2, iy2 = min(dx2, wx2), min(dy2, wy2)
-                    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
-                    iou = inter / max(1.0, d_area + max(1.0, wbw * wbh) - inter)
-                    max_rad = max(28.0, 0.90 * max(dbw, dbh, wbw, wbh))
-                    if iou >= 0.10 or dist <= max_rad:
-                        pairs.append((dist - 45.0 * iou, di, tid))
+            use_flow_only = (
+                detector == "standard"
+                and not reset
+                and not roi_changed
+                and len(warped_tracks) >= 2
+                and m_aff is not None
+                and inliers_count >= 10
+                and (f_idx % 4) != 1
+            )
 
-            pairs.sort(key=lambda item: item[0])
-            matched_d, matched_t = set(), set()
             active_items = []
+            bgr_gw = None
+            if use_flow_only:
+                for tid, ((wx1, wy1, wx2, wy2), wcx, wcy, _, _) in warped_tracks.items():
+                    if wcx < 0 or wcx >= proc_w or wcy < 0 or wcy >= proc_h:
+                        continue
+                    if roi_poly is not None and cv2.pointPolygonTest(roi_poly, (wcx, wcy), False) < 0:
+                        continue
+                    cx1, cy1 = max(0.0, min(float(proc_w), wx1)), max(0.0, min(float(proc_h), wy1))
+                    cx2, cy2 = max(0.0, min(float(proc_w), wx2)), max(0.0, min(float(proc_h), wy2))
+                    if cx2 - cx1 < 6.0 or cy2 - cy1 < 6.0:
+                        continue
+                    # Ignore tracks that drifted into black letterbox borders
+                    if float(gray[int(wcy), int(wcx)]) < 14.0:
+                        continue
+                    crop_gray = gray[int(cy1):int(cy2), int(cx1):int(cx2)]
+                    if crop_gray.size == 0 or float(crop_gray.mean()) < 14.0:
+                        continue
+                    tr = sess.active_tracks[tid]
+                    tr["box"] = (cx1, cy1, cx2, cy2)
+                    tr["hits"] += 1
+                    tr["last_step"] = f_idx
+                    det_c = float(tr.get("conf", 0.55))
+                    if tid not in sess.seen_roi_ids and (det_c >= 0.24 or tr["hits"] >= 2):
+                        sess.seen_roi_ids[tid] = len(sess.seen_roi_ids) + 1
+                    disp_id = sess.seen_roi_ids.get(tid, len(sess.seen_roi_ids) + tid)
+                    is_confirmed = tid in sess.seen_roi_ids
+                    active_items.append((tid, disp_id, cx1, cy1, cx2, cy2, det_c, is_confirmed))
+            else:
+                bgr_gw = _gray_world(bgr)
+                if detector == "experimental_v2":
+                    dets = _detect_video_v2(bgr, roi_poly)
+                else:
+                    dets = _detect_uav_trees(
+                        bgr, bgr_gw, roi_poly=roi_poly, imgsz=416, conf=0.35, allow_sahi=False
+                    )
 
-            for _, di, tid in pairs:
-                if di in matched_d or tid in matched_t:
-                    continue
-                matched_d.add(di)
-                matched_t.add(tid)
-                dx1, dy1, dx2, dy2, det_c = dets[di]
-                tr = sess.active_tracks[tid]
-                tr["box"] = (dx1, dy1, dx2, dy2)
-                tr["hits"] += 1
-                tr["last_step"] = f_idx
-                if tid not in sess.seen_roi_ids and (det_c >= 0.24 or tr["hits"] >= 2):
-                    sess.seen_roi_ids[tid] = len(sess.seen_roi_ids) + 1
-                disp_id = sess.seen_roi_ids.get(tid, len(sess.seen_roi_ids) + tid)
-                is_confirmed = tid in sess.seen_roi_ids
-                active_items.append((tid, disp_id, dx1, dy1, dx2, dy2, float(det_c), is_confirmed))
+                # Association gloutonne IoU + distance compensée par flux optique
+                pairs = []
+                for di, (dx1, dy1, dx2, dy2, det_c) in enumerate(dets):
+                    dcx, dcy = (dx1 + dx2) / 2.0, (dy1 + dy2) / 2.0
+                    dbw, dbh = dx2 - dx1, dy2 - dy1
+                    d_area = max(1.0, dbw * dbh)
+                    for tid, ((wx1, wy1, wx2, wy2), wcx, wcy, wbw, wbh) in warped_tracks.items():
+                        dist = math.hypot(dcx - wcx, dcy - wcy)
+                        ix1, iy1 = max(dx1, wx1), max(dy1, wy1)
+                        ix2, iy2 = min(dx2, wx2), min(dy2, wy2)
+                        inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+                        iou = inter / max(1.0, d_area + max(1.0, wbw * wbh) - inter)
+                        max_rad = max(28.0, 0.90 * max(dbw, dbh, wbw, wbh))
+                        if iou >= 0.10 or dist <= max_rad:
+                            pairs.append((dist - 45.0 * iou, di, tid))
 
-            for di, (dx1, dy1, dx2, dy2, det_c) in enumerate(dets):
-                if di in matched_d:
-                    continue
-                tid = sess.next_tid
-                sess.next_tid += 1
-                sess.active_tracks[tid] = {"box": (dx1, dy1, dx2, dy2), "hits": 1, "last_step": f_idx}
-                if det_c >= 0.24:
-                    sess.seen_roi_ids[tid] = len(sess.seen_roi_ids) + 1
-                disp_id = sess.seen_roi_ids.get(tid, len(sess.seen_roi_ids) + tid)
-                is_confirmed = tid in sess.seen_roi_ids
-                active_items.append((tid, disp_id, dx1, dy1, dx2, dy2, float(det_c), is_confirmed))
+                pairs.sort(key=lambda item: item[0])
+                matched_d, matched_t = set(), set()
+
+                for _, di, tid in pairs:
+                    if di in matched_d or tid in matched_t:
+                        continue
+                    matched_d.add(di)
+                    matched_t.add(tid)
+                    dx1, dy1, dx2, dy2, det_c = dets[di]
+                    tr = sess.active_tracks[tid]
+                    tr["box"] = (dx1, dy1, dx2, dy2)
+                    tr["conf"] = float(det_c)
+                    tr["hits"] += 1
+                    tr["last_step"] = f_idx
+                    if tid not in sess.seen_roi_ids and (det_c >= 0.24 or tr["hits"] >= 2):
+                        sess.seen_roi_ids[tid] = len(sess.seen_roi_ids) + 1
+                    disp_id = sess.seen_roi_ids.get(tid, len(sess.seen_roi_ids) + tid)
+                    is_confirmed = tid in sess.seen_roi_ids
+                    active_items.append((tid, disp_id, dx1, dy1, dx2, dy2, float(det_c), is_confirmed))
+
+                for di, (dx1, dy1, dx2, dy2, det_c) in enumerate(dets):
+                    if di in matched_d:
+                        continue
+                    tid = sess.next_tid
+                    sess.next_tid += 1
+                    sess.active_tracks[tid] = {
+                        "box": (dx1, dy1, dx2, dy2), "conf": float(det_c), "hits": 1, "last_step": f_idx
+                    }
+                    if det_c >= 0.24:
+                        sess.seen_roi_ids[tid] = len(sess.seen_roi_ids) + 1
+                    disp_id = sess.seen_roi_ids.get(tid, len(sess.seen_roi_ids) + tid)
+                    is_confirmed = tid in sess.seen_roi_ids
+                    active_items.append((tid, disp_id, dx1, dy1, dx2, dy2, float(det_c), is_confirmed))
 
             sess.prev_gray = gray
             sess.prev_non_sky = non_sky_mask
@@ -710,11 +764,13 @@ class DroneVideoTrackerManager:
             to_eval_boxes = []
             for idx_item, (tid_int, _, x1, y1, x2, y2, _, _) in enumerate(active_items):
                 rec = sess.health_records.get(tid_int)
-                if rec is None or (f_idx - rec["last_frame"]) >= 15:
+                if rec is None or (not use_flow_only and (f_idx - rec["last_frame"]) >= 15):
                     to_eval_indices.append(idx_item)
                     to_eval_boxes.append((x1, y1, x2, y2))
 
             if to_eval_boxes:
+                if bgr_gw is None:
+                    bgr_gw = _gray_world(bgr)
                 eval_out = _classify_crops_hybrid(bgr, bgr_gw, to_eval_boxes)
                 for idx_item, h_info in zip(to_eval_indices, eval_out):
                     tid_int, _, x1, y1, x2, y2, det_c, _ = active_items[idx_item]

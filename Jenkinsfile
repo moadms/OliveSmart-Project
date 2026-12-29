@@ -15,6 +15,7 @@ pipeline {
     environment {
         COMPOSE_PROJECT_NAME = 'olivesmart'
         PYTHON_BIN = 'python3'
+        SONAR_HOST_URL = "${env.SONAR_HOST_URL ?: 'http://sonarqube:9000'}"
     }
 
     stages {
@@ -27,44 +28,154 @@ pipeline {
             }
         }
 
-        stage('Unit Tests - Frontend Node') {
-            steps {
-                sh 'node --test tests/test_frontend.js tests/test_frontend_server.js'
-            }
-        }
+        stage('Parallel Microservices Tests & Validation') {
+            parallel {
+                stage('Unit Tests - Frontend Node') {
+                    steps {
+                        sh 'node --test tests/test_frontend.js tests/test_frontend_server.js'
+                    }
+                }
 
-        stage('Unit Tests - Python AI Engine') {
-            steps {
-                sh '''
-                    PY=$(command -v ${PYTHON_BIN} || command -v python)
-                    "$PY" -m unittest discover -s tests -p "test_*.py" -v
-                '''
-            }
-        }
+                stage('Unit Tests - Python AI Engine') {
+                    steps {
+                        sh '''
+                            PY=$(command -v ${PYTHON_BIN} || command -v python)
+                            "$PY" -m unittest discover -s tests -p "test_*.py" -v
+                        '''
+                    }
+                }
 
-        stage('Build & Test - Spring Boot Maven') {
-            steps {
-                dir('springboot-microservice-olive') {
-                    sh 'mvn -B test package'
+                stage('Build & Test - Spring Boot Maven') {
+                    steps {
+                        dir('springboot-microservice-olive') {
+                            sh 'mvn -B clean verify package'
+                        }
+                    }
+                    post {
+                        always {
+                            junit allowEmptyResults: true, testResults: 'springboot-microservice-olive/target/surefire-reports/*.xml'
+                            archiveArtifacts artifacts: 'springboot-microservice-olive/target/site/jacoco/**/*', allowEmptyArchive: true
+                        }
+                    }
+                }
+
+                stage('Contract & Infra Validation') {
+                    steps {
+                        sh '''
+                            docker compose -f docker-compose.yml config -q
+                            docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
+                            test -f proto/olive_inference.proto
+                            test -f ngrok/ngrok.yml
+                            test -f jenkins/casc.yaml
+                            test -f monitoring/prometheus/prometheus.yml
+                            test -f monitoring/loki/loki-config.yml
+                            test -f terraform/main.tf
+                        '''
+                    }
                 }
             }
         }
 
-        stage('Contract & Infra Validation') {
-            steps {
-                sh '''
-                    docker compose -f docker-compose.yml config -q
-                    docker compose -f docker-compose.cicd.yml --env-file .env.cicd.example config -q
-                    test -f proto/olive_inference.proto
-                    test -f ngrok/ngrok.yml
-                    test -f jenkins/casc.yaml
-                '''
+        stage('Parallel Quality & DevSecOps Scans') {
+            parallel {
+                stage('SonarQube Quality & Coverage Analysis') {
+                    steps {
+                        sh '''
+                            if curl -sf "${SONAR_HOST_URL}/api/system/status" >/dev/null 2>&1; then
+                                docker run --rm --network host \
+                                    -v "${WORKSPACE}:/usr/src" \
+                                    sonarsource/sonar-scanner-cli:latest \
+                                    -Dsonar.host.url="${SONAR_HOST_URL}" \
+                                    ${SONAR_TOKEN:+-Dsonar.token="$SONAR_TOKEN"}
+                            else
+                                echo "SonarQube indisponible sur ${SONAR_HOST_URL} — scan ignore (demarrer avec docker-compose.cicd.yml)."
+                            fi
+                        '''
+                    }
+                }
+
+                stage('DevSecOps - Secret Detection (Gitleaks)') {
+                    steps {
+                        sh '''
+                            mkdir -p reports
+                            docker run --rm -v "${WORKSPACE}:/repo" zricethezav/gitleaks:latest \
+                                detect --source="/repo" --no-git --redact --exit-code 0 \
+                                --report-format json --report-path /repo/reports/gitleaks-report.json || true
+                        '''
+                    }
+                }
+
+                stage('DevSecOps - Dependency & IaC Scan (Trivy)') {
+                    steps {
+                        sh '''
+                            mkdir -p reports
+                            docker run --rm -v "${WORKSPACE}:/workspace" aquasec/trivy:latest fs \
+                                --scanners vuln,misconfig,secret \
+                                --severity HIGH,CRITICAL \
+                                --format table --output /workspace/reports/trivy-fs-report.txt \
+                                /workspace || true
+                            cat reports/trivy-fs-report.txt || true
+                        '''
+                    }
+                }
             }
         }
 
         stage('Build Docker Images') {
-            steps {
-                sh 'docker compose build'
+            parallel {
+                stage('Build - AI Engine & Worker') {
+                    steps {
+                        sh 'docker compose build ai-engine ai-worker'
+                    }
+                }
+                stage('Build - Spring Boot Gateway') {
+                    steps {
+                        sh 'docker compose build springboot-gateway'
+                    }
+                }
+                stage('Build - Frontend UI') {
+                    steps {
+                        sh 'docker compose build frontend-ui'
+                    }
+                }
+            }
+        }
+
+        stage('Parallel DevSecOps Container Scans (Trivy)') {
+            parallel {
+                stage('Trivy - Spring Boot Gateway') {
+                    steps {
+                        sh '''
+                            mkdir -p reports
+                            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                                -v "${WORKSPACE}/reports:/reports" \
+                                aquasec/trivy:latest image --severity HIGH,CRITICAL \
+                                --format table --output /reports/trivy-springboot-gateway.txt olivesmart-springboot-gateway:latest || true
+                        '''
+                    }
+                }
+                stage('Trivy - Frontend UI') {
+                    steps {
+                        sh '''
+                            mkdir -p reports
+                            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                                -v "${WORKSPACE}/reports:/reports" \
+                                aquasec/trivy:latest image --severity HIGH,CRITICAL \
+                                --format table --output /reports/trivy-frontend-ui.txt olivesmart-frontend-ui:latest || true
+                        '''
+                    }
+                }
+                stage('Trivy - AI Engine') {
+                    steps {
+                        sh '''
+                            mkdir -p reports
+                            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                                -v "${WORKSPACE}/reports:/reports" \
+                                aquasec/trivy:latest image --severity HIGH,CRITICAL \
+                                --format table --output /reports/trivy-ai-engine.txt olivesmart-ai-engine:latest || true
+                        '''
+                    }
+                }
             }
         }
 
@@ -80,10 +191,10 @@ pipeline {
 
     post {
         always {
-            archiveArtifacts artifacts: 'springboot-microservice-olive/target/*.jar, proto/*.proto', allowEmptyArchive: true
+            archiveArtifacts artifacts: 'springboot-microservice-olive/target/*.jar, proto/*.proto, reports/*', allowEmptyArchive: true
         }
         failure {
-            echo 'Pipeline OliveSmart en echec : consulter les logs de test ou de build.'
+            echo 'Pipeline OliveSmart en echec : consulter les logs de test, qualite ou securite.'
         }
     }
 }

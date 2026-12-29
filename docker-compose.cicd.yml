@@ -39,8 +39,26 @@ services:
     networks:
       - olivesmart-cicd-net
 
+  sonarqube:
+    image: sonarqube:lts-community
+    container_name: olivesmart-sonarqube
+    ports:
+      - "9000:9000"
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+    restart: unless-stopped
+    networks:
+      - olivesmart-cicd-net
+
 volumes:
   jenkins_home:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
 
 networks:
   olivesmart-cicd-net:

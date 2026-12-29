@@ -1,0 +1,27 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+packages:
+  - ca-certificates
+  - curl
+  - git
+  - iptables-persistent
+
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - usermod -aG docker ubuntu
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 3000 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 3001 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 9090 -j ACCEPT
+  - netfilter-persistent save
+  - git clone ${repo_url} /opt/olivesmart
+  - |
+    cat << 'EOF' > /opt/olivesmart/.env
+    OLIVESMART_AUTH_ENABLED=true
+    OLIVESMART_AUTH_USER=${auth_user}
+    OLIVESMART_AUTH_PASSWORD=${auth_password}
+    EOF
+  - chown -R ubuntu:ubuntu /opt/olivesmart
+  - cd /opt/olivesmart && docker compose up -d --build

@@ -5,6 +5,7 @@ import math
 import os
 from functools import lru_cache
 from pathlib import Path
+import numpy as np
 
 
 class ModelUnavailableError(RuntimeError):
@@ -69,9 +70,13 @@ def model_metadata(domain):
     return _metadata(domain, model_config(domain))[1]
 
 
-def _resolve_runtime_target(domain, entry, metrics):
+def _resolve_runtime_target(domain, entry, metrics, runtime_key=None):
     """Verify and select optional accelerated runtime artifacts (OpenVINO) paired with best.pt."""
-    runtime = metrics.get("runtime")
+    if runtime_key:
+        variants = metrics.get("runtime_variants")
+        runtime = variants.get(runtime_key) if isinstance(variants, dict) else None
+    else:
+        runtime = metrics.get("runtime")
     if not isinstance(runtime, dict):
         return entry["weights"], None, None, None
     fmt = runtime.get("format")
@@ -108,6 +113,138 @@ def _resolve_runtime_target(domain, entry, metrics):
     except (TypeError, ValueError) as exc:
         raise ModelUnavailableError(f"{domain}: invalid runtime batch") from exc
     return resolved, tuple(artifact_versions), fmt, max(1, batch)
+
+
+class _OpenVinoArray:
+    def __init__(self, arr):
+        self._arr = np.asarray(arr, dtype=np.float32)
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self._arr
+
+    def tolist(self):
+        return self._arr.tolist()
+
+    def __float__(self):
+        return float(self._arr.reshape(-1)[0])
+
+    def __getitem__(self, idx):
+        val = self._arr[idx]
+        return _OpenVinoArray(val) if isinstance(val, np.ndarray) else float(val)
+
+
+class _OpenVinoBoxes:
+    def __init__(self, xyxy, conf):
+        self.xyxy = _OpenVinoArray(xyxy)
+        self.conf = _OpenVinoArray(conf)
+
+    def __len__(self):
+        return len(self.xyxy._arr)
+
+    def __iter__(self):
+        for b, c in zip(self.xyxy._arr, self.conf._arr):
+            yield type(
+                "_OVBoxItem",
+                (),
+                {"xyxy": _OpenVinoArray(b[None, :]), "conf": _OpenVinoArray([c])},
+            )()
+
+
+class _FastOpenVinoYoloDetector:
+    """Direct OpenVINO InferRequest YOLO wrapper eliminating PyTorch/Ultralytics per-frame overhead."""
+
+    def __init__(self, runtime_dir: Path, imgsz: int, class_names: list[str], batch: int = 1):
+        import threading
+        import cv2  # noqa: F401
+        import openvino as ov
+
+        self.task = "detect"
+        self.imgsz = int(imgsz)
+        self.names = dict(enumerate(class_names))
+        self.model = type("_OVMetaModel", (), {"names": dict(self.names)})()
+        self._olivesmart_batch = batch
+        self._olivesmart_runtime = "openvino-direct"
+        self._lock = threading.Lock()
+        core = ov.Core()
+        compiled = core.compile_model(str(runtime_dir / "best.xml"), "CPU", {"PERFORMANCE_HINT": "LATENCY"})
+        self._output_port = compiled.output(0)
+        self._infer_req = compiled.create_infer_request()
+
+    def predict(self, source, imgsz=None, conf=0.35, iou=0.50, max_det=3000, batch=1, verbose=False, **_):
+        import cv2
+        import numpy as np
+
+        frames = source if isinstance(source, (list, tuple)) else [source]
+        size = self.imgsz
+        results = []
+        for bgr in frames:
+            ih, iw = bgr.shape[:2]
+            scale = min(size / ih, size / iw)
+            nw, nh = int(round(iw * scale)), int(round(ih * scale))
+            dw, dh = (size - nw) / 2.0, (size - nh) / 2.0
+            resized = bgr if (iw == nw and ih == nh) else cv2.resize(bgr, (nw, nh), interpolation=cv2.INTER_LINEAR)
+            top, bottom = int(round(dh - 0.1)), int(round(dh + 0.1))
+            left, right = int(round(dw - 0.1)), int(round(dw + 0.1))
+            if top or bottom or left or right:
+                padded = cv2.copyMakeBorder(resized, top, bottom, left, right,
+                                            cv2.BORDER_CONSTANT, value=(114, 114, 114))
+            else:
+                padded = resized
+            blob = padded[:, :, ::-1].transpose(2, 0, 1).astype(np.float32) * (1.0 / 255.0)
+            inp = np.ascontiguousarray(blob[None, ...])
+            with self._lock:
+                raw_out = self._infer_req.infer({0: inp})[self._output_port][0]
+            preds = raw_out.T
+            scores = preds[:, 4]
+            mask = scores >= float(conf)
+            if not np.any(mask):
+                results.append(type("_OVResult", (), {"boxes": _OpenVinoBoxes(np.zeros((0, 4), np.float32), np.zeros((0,), np.float32))})())
+                continue
+            filt = preds[mask]
+            sc_f = scores[mask].astype(np.float32)
+            cx, cy, bw, bh = filt[:, 0], filt[:, 1], filt[:, 2], filt[:, 3]
+            x1 = np.clip((cx - bw * 0.5 - left) / scale, 0.0, float(iw))
+            y1 = np.clip((cy - bh * 0.5 - top) / scale, 0.0, float(ih))
+            x2 = np.clip((cx + bw * 0.5 - left) / scale, 0.0, float(iw))
+            y2 = np.clip((cy + bh * 0.5 - top) / scale, 0.0, float(ih))
+            nms_boxes = np.column_stack([x1, y1, x2 - x1, y2 - y1]).tolist()
+            idxs = cv2.dnn.NMSBoxes(nms_boxes, sc_f.tolist(), float(conf), float(iou))
+            if len(idxs) == 0:
+                results.append(type("_OVResult", (), {"boxes": _OpenVinoBoxes(np.zeros((0, 4), np.float32), np.zeros((0,), np.float32))})())
+                continue
+            kept_idx = np.asarray(idxs).reshape(-1)[:int(max_det)]
+            xyxy = np.column_stack([x1[kept_idx], y1[kept_idx], x2[kept_idx], y2[kept_idx]]).astype(np.float32)
+            results.append(type("_OVResult", (), {"boxes": _OpenVinoBoxes(xyxy, sc_f[kept_idx])})())
+        return results
+
+
+def load_drone_video_detector():
+    """Return fast OpenVINO direct 416px detector for drone video frames, falling back to PyTorch."""
+    entry = model_config("drone")
+    weights_version, metrics = _metadata("drone", entry)
+    runtime_path, runtime_version, runtime_fmt, runtime_batch = _resolve_runtime_target(
+        "drone", entry, metrics, runtime_key="video_416"
+    )
+    if runtime_fmt != "openvino":
+        return load_detector("drone")
+    key = (weights_version, runtime_version, "video_416")
+    cache_key = ("drone", "video_416")
+    previous_key, previous_model = _MODELS.get(cache_key, (None, None))
+    if previous_key == key:
+        return previous_model
+    import numpy as np  # noqa: F401
+    variant_meta = metrics["runtime_variants"]["video_416"]
+    imgsz = int(variant_meta.get("imgsz", 416))
+    expected_classes = entry["classes"]
+    checkpoint_classes = entry.get("checkpoint_classes", expected_classes)
+    if not isinstance(checkpoint_classes, list) or len(checkpoint_classes) != len(expected_classes):
+        raise ModelUnavailableError("drone: invalid checkpoint class mapping")
+    model = _FastOpenVinoYoloDetector(runtime_path, imgsz=imgsz, class_names=expected_classes, batch=runtime_batch)
+    _MODELS[cache_key] = (key, model)
+    return model
 
 
 def load_detector(domain):

@@ -3,7 +3,10 @@ package com.olivesmart.detection.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.olivesmart.detection.dto.ParcelAnalysisRequest;
 import com.olivesmart.detection.dto.ParcelAnalysisResponse;
+import com.olivesmart.detection.model.AnalysisRecord;
+import com.olivesmart.detection.repository.AnalysisRecordRepository;
 import com.olivesmart.detection.service.OliveDetectionService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -24,6 +27,9 @@ public class ParcelAnalysisController {
 
     private final OliveDetectionService detectionService;
 
+    @Autowired(required = false)
+    private AnalysisRecordRepository historyRepository;
+
     public ParcelAnalysisController(OliveDetectionService detectionService) {
         this.detectionService = detectionService;
     }
@@ -31,6 +37,25 @@ public class ParcelAnalysisController {
     @PostMapping("/analyser")
     public ResponseEntity<ParcelAnalysisResponse> analyserParcelle(@RequestBody ParcelAnalysisRequest request) {
         ParcelAnalysisResponse response = detectionService.analyzeParcel(request);
+        if (historyRepository != null && response != null) {
+            try {
+                AnalysisRecord rec = new AnalysisRecord();
+                rec.setAnalysisType("SATELLITE_PARCEL");
+                rec.setTotalTrees(response.totalTrees());
+                rec.setHealthyCount(response.healthyCount());
+                rec.setStressCount(response.stressCount());
+                rec.setSuspectCount(response.suspectCount());
+                rec.setUncertainCount(response.uncertainCount());
+                String ver = (response.model() != null && response.model().get("version") != null)
+                        ? String.valueOf(response.model().get("version"))
+                        : "Satellite-YOLO";
+                rec.setModelVersion(ver);
+                rec.setTransportMode("gRPC/HTTP");
+                historyRepository.save(rec);
+            } catch (Exception ignored) {
+                // Non-blocking persistence
+            }
+        }
         return ResponseEntity.ok(response);
     }
 

@@ -3,6 +3,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = __dirname;
@@ -40,15 +41,112 @@ const API_ROUTES = new Map([
     ['/api/v1/parcelles/analyser', 'POST'],
     ['/api/v1/parcelles/analyser-async', 'POST'],
     ['/api/v1/parcelles/metriques-modele', 'GET'],
-    ['/api/v1/parcelles/transport-status', 'GET']
+    ['/api/v1/parcelles/transport-status', 'GET'],
+    ['/api/v1/parcelles/historique', 'GET'],
+    ['/api/v1/parcelles/historique/save', 'POST']
+]);
+const AI_ROUTES = new Map([
+    ['/api/v1/analyze-image', 'POST'],
+    ['/api/v1/track-video-frame', 'POST'],
+    ['/api/v1/reset-video-tracker', 'POST'],
+    ['/api/v1/analyze-parcel', 'POST'],
+    ['/api/v1/model-metrics', 'GET']
 ]);
 const MAX_API_BYTES = 16 * 1024 * 1024;
+const MAX_AUTH_BYTES = 8192;
+const SESSION_COOKIE_NAME = 'olivesmart_session';
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_CACHE_BYTES = 4 * 1024 * 1024;
 const MAX_CACHE_ENTRIES = 24;
 const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.css', '.json', '.svg']);
 
+function safeEqual(a, b) {
+    const hashA = crypto.createHash('sha256').update(String(a || '')).digest();
+    const hashB = crypto.createHash('sha256').update(String(b || '')).digest();
+    return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function signSessionToken(username, secret, ttlMs = SESSION_TTL_MS) {
+    const payload = Buffer.from(JSON.stringify({ u: username, exp: Date.now() + ttlMs }), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token, secret) {
+    if (!token || typeof token !== 'string') return null;
+    const dot = token.indexOf('.');
+    if (dot <= 0) return null;
+    const payload = token.slice(0, dot);
+    const sig = token.slice(dot + 1);
+    const expectedSig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    if (sig.length !== expectedSig.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+        return null;
+    }
+    try {
+        const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (!data || typeof data.u !== 'string' || typeof data.exp !== 'number' || Date.now() > data.exp) {
+            return null;
+        }
+        return data.u;
+    } catch (_err) {
+        return null;
+    }
+}
+
+function parseCookies(req) {
+    const header = req.headers.cookie;
+    const out = {};
+    if (!header) return out;
+    for (const part of header.split(';')) {
+        const idx = part.indexOf('=');
+        if (idx > 0) {
+            const key = part.slice(0, idx).trim();
+            const val = part.slice(idx + 1).trim();
+            if (key) out[key] = decodeURIComponent(val);
+        }
+    }
+    return out;
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+    const body = Buffer.from(JSON.stringify(data), 'utf8');
+    res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': body.length,
+        'Cache-Control': 'no-store',
+        ...extraHeaders
+    });
+    res.end(body);
+}
+
+function readJsonBody(req, maxBytes = MAX_AUTH_BYTES) {
+    return new Promise((resolve, reject) => {
+        const chunks = [];
+        let total = 0;
+        req.on('data', chunk => {
+            total += chunk.length;
+            if (total > maxBytes) {
+                reject(new Error('PAYLOAD_TOO_LARGE'));
+                req.destroy();
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on('end', () => {
+            try {
+                const raw = Buffer.concat(chunks).toString('utf8');
+                resolve(raw ? JSON.parse(raw) : {});
+            } catch (_err) {
+                reject(new Error('INVALID_JSON'));
+            }
+        });
+        req.on('error', reject);
+    });
+}
+
 function resolveApiMethod(reqPath) {
     if (API_ROUTES.has(reqPath)) return API_ROUTES.get(reqPath);
+    if (AI_ROUTES.has(reqPath)) return AI_ROUTES.get(reqPath);
     if (/^\/api\/v1\/parcelles\/jobs\/[A-Za-z0-9-]+$/.test(reqPath)) return 'GET';
     return null;
 }
@@ -125,6 +223,9 @@ function proxyApi(req, res, reqPath, gateway, timeoutMs, upstreamAgent) {
         'Accept': 'application/json',
         'Content-Type': req.headers['content-type'] || 'application/json'
     };
+    if (req.headers['content-length']) {
+        upstreamHeaders['Content-Length'] = req.headers['content-length'];
+    }
     if (acceptsGzip(req)) {
         upstreamHeaders['Accept-Encoding'] = 'gzip';
     }
@@ -187,13 +288,25 @@ function proxyApi(req, res, reqPath, gateway, timeoutMs, upstreamAgent) {
 }
 
 function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http://127.0.0.1:8080',
-    proxyTimeoutMs = 185000 } = {}) {
+    aiEngineUrl = process.env.OLIVESMART_AI_URL || 'http://127.0.0.1:8000',
+    proxyTimeoutMs = 185000,
+    authEnabled = process.env.OLIVESMART_AUTH_ENABLED === 'true' || process.env.OLIVESMART_AUTH_ENABLED === '1',
+    authUser = process.env.OLIVESMART_AUTH_USER || 'admin',
+    authPassword = process.env.OLIVESMART_AUTH_PASSWORD || 'OliveSmart2026!',
+    sessionSecret = process.env.OLIVESMART_AUTH_SECRET || crypto.randomBytes(32).toString('hex') } = {}) {
     const gateway = new URL(gatewayUrl);
     if (!['http:', 'https:'].includes(gateway.protocol)) {
         throw new Error('OLIVESMART_GATEWAY_URL must use HTTP or HTTPS');
     }
+    const aiEngine = new URL(aiEngineUrl);
+    if (!['http:', 'https:'].includes(aiEngine.protocol)) {
+        throw new Error('OLIVESMART_AI_URL must use HTTP or HTTPS');
+    }
     const agentOptions = { keepAlive: true, keepAliveMsecs: 30000, maxSockets: 32, maxFreeSockets: 8 };
     const upstreamAgent = gateway.protocol === 'https:'
+        ? new https.Agent(agentOptions)
+        : new http.Agent(agentOptions);
+    const aiAgent = aiEngine.protocol === 'https:'
         ? new https.Agent(agentOptions)
         : new http.Agent(agentOptions);
     const staticCache = new Map();
@@ -229,8 +342,53 @@ function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http
     const server = http.createServer((req, res) => {
     const startedNs = process.hrtime.bigint();
     let reqPath = req.url === '/' ? '/index.html' : req.url.split('?')[0];
+    if (reqPath === '/api/auth/status' && req.method === 'GET') {
+        if (!authEnabled) {
+            sendJson(res, 200, { authEnabled: false, authenticated: true, user: null });
+            return;
+        }
+        const cookies = parseCookies(req);
+        const user = verifySessionToken(cookies[SESSION_COOKIE_NAME], sessionSecret);
+        sendJson(res, 200, { authEnabled: true, authenticated: Boolean(user), user: user || null });
+        return;
+    }
+    if (reqPath === '/api/auth/login' && req.method === 'POST') {
+        if (!authEnabled) {
+            sendJson(res, 200, { authEnabled: false, authenticated: true, user: null });
+            return;
+        }
+        readJsonBody(req).then(body => {
+            const username = typeof body.username === 'string' ? body.username.trim() : '';
+            const password = typeof body.password === 'string' ? body.password : '';
+            if (!safeEqual(username, authUser) || !safeEqual(password, authPassword)) {
+                sendJson(res, 401, { detail: 'Identifiant ou mot de passe invalide', code: 'INVALID_CREDENTIALS' });
+                return;
+            }
+            const token = signSessionToken(authUser, sessionSecret);
+            const cookie = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`;
+            sendJson(res, 200, { authEnabled: true, authenticated: true, user: authUser }, { 'Set-Cookie': cookie });
+        }).catch(err => {
+            const status = err && err.message === 'PAYLOAD_TOO_LARGE' ? 413 : 400;
+            sendJson(res, status, { detail: 'Requête de connexion invalide' });
+        });
+        return;
+    }
+    if (reqPath === '/api/auth/logout' && req.method === 'POST') {
+        const cookie = `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+        sendJson(res, 200, { authEnabled, authenticated: false, user: null }, { 'Set-Cookie': cookie });
+        return;
+    }
     if (reqPath.startsWith('/api/')) {
-        proxyApi(req, res, reqPath, gateway, proxyTimeoutMs, upstreamAgent);
+        if (authEnabled) {
+            const cookies = parseCookies(req);
+            const user = verifySessionToken(cookies[SESSION_COOKIE_NAME], sessionSecret);
+            if (!user) {
+                sendJson(res, 401, { detail: 'Authentification requise', code: 'UNAUTHORIZED', analysisStatus: 'NOT_ANALYZED' });
+                return;
+            }
+        }
+        const isAiRoute = AI_ROUTES.has(reqPath);
+        proxyApi(req, res, reqPath, isAiRoute ? aiEngine : gateway, proxyTimeoutMs, isAiRoute ? aiAgent : upstreamAgent);
         return;
     }
     const notebookName = path.basename(reqPath);
@@ -295,6 +453,7 @@ function createServer({ gatewayUrl = process.env.OLIVESMART_GATEWAY_URL || 'http
 
     server.on('close', () => {
         upstreamAgent.destroy();
+        aiAgent.destroy();
         staticCache.clear();
     });
 

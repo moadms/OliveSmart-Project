@@ -276,6 +276,40 @@
         <circle cx="260" cy="146" r="10" fill="#74A83C"/>
     </svg>
 
+    <!-- ECRAN DE CONNEXION SECURISE (ACTIF SI OLIVESMART_AUTH_ENABLED=true) -->
+    <div id="authLoginOverlay" role="dialog" aria-modal="true" aria-label="Connexion OliveSmart"
+         class="hidden fixed inset-0 z-[6000] bg-[#062213]/95 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#DCE7DD] p-6 sm:p-8 text-[#0F291A]">
+            <div class="flex items-center gap-3 mb-5">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#22C55E] to-[#15803D] flex items-center justify-center text-white shadow-md">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                </div>
+                <div>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#189C4B] block">Accès Sécurisé</span>
+                    <h2 class="text-xl font-extrabold tracking-tight text-[#0F291A]">OliveSmart Cadastre IA</h2>
+                </div>
+            </div>
+            <p class="text-xs text-[#4C6354] mb-5">Connectez-vous pour accéder au tableau de bord géodésique et aux microservices d'analyse IA.</p>
+            <form id="authLoginForm" onsubmit="submitLoginForm(event)" class="space-y-4">
+                <div>
+                    <label for="loginUsername" class="block text-xs font-semibold text-[#0F291A] mb-1.5">Identifiant</label>
+                    <input id="loginUsername" name="username" type="text" required autocomplete="username" placeholder="admin"
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-[#C3D4C5] focus:border-[#189C4B] focus:outline-none text-sm bg-[#F8FBF8]" />
+                </div>
+                <div>
+                    <label for="loginPassword" class="block text-xs font-semibold text-[#0F291A] mb-1.5">Mot de passe</label>
+                    <input id="loginPassword" name="password" type="password" required autocomplete="current-password" placeholder="••••••••"
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-[#C3D4C5] focus:border-[#189C4B] focus:outline-none text-sm bg-[#F8FBF8]" />
+                </div>
+                <div id="loginErrorMsg" class="hidden text-xs font-semibold text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-3 py-2"></div>
+                <button id="btnLoginSubmit" type="submit"
+                        class="w-full py-2.5 rounded-xl olive-btn-primary text-white font-bold text-sm shadow-md transition cursor-pointer">
+                    Se connecter à OliveSmart
+                </button>
+            </form>
+        </div>
+    </div>
+
     <!-- PAGE D'ACCUEIL PROMOTIONNELLE AVEC VIDEO D'INTRODUCTION -->
     <div id="landingSplashPage" role="dialog" aria-modal="true" aria-label="Introduction OliveSmart IA"
          class="fixed inset-0 z-[5000] bg-[#062213] text-[#F4F8F4] flex flex-col items-center justify-center p-4 sm:p-8 transition-opacity duration-300">
@@ -361,8 +395,8 @@
                 <span class="text-[12px] font-medium text-[#9BC4AA] mt-0.5">Cadastre</span>
             </div>
 
-            <!-- Entrées dédiées sans doublon (Dashboard, Analyse, Parcelles, Images Drone, Vidéo Drone, Plans OSM, Rapports, Paramètres, Aide) -->
-            <ul class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-1 gap-1 text-[12.5px] font-medium">
+            <!-- Entrées dédiées sans doublon (Dashboard, Analyse, Parcelles, Images Drone, Vidéo Drone, Rapports, Paramètres, Aide) -->
+            <ul class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1 text-[12.5px] font-medium">
                 <li>
                     <button id="navBtnDashboard" type="button" onclick="handleSidebarNav('DASHBOARD')"
                             class="sidebar-nav-item sidebar-nav-active w-full px-3 py-1.5 rounded-xl flex items-center gap-2.5 cursor-pointer text-left">
@@ -396,13 +430,6 @@
                             class="sidebar-nav-item w-full px-3 py-1.5 rounded-xl flex items-center gap-2.5 cursor-pointer text-left">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M4 7h9a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2z"/></svg>
                         <span class="truncate">Vidéo Drone</span>
-                    </button>
-                </li>
-                <li>
-                    <button id="navBtnOsm" type="button" onclick="handleSidebarNav('OSM')"
-                            class="sidebar-nav-item w-full px-3 py-1.5 rounded-xl flex items-center gap-2.5 cursor-pointer text-left">
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 4.5-8 4.5-8-4.5L12 3zM4 12l8 4.5 8-4.5M4 16.5l8 4.5 8-4.5"/></svg>
-                        <span class="truncate">Plans OSM</span>
                     </button>
                 </li>
                 <li>
@@ -562,6 +589,7 @@
                         <button type="button" onclick="replayPlatformIntro(); toggleUserDropdown(false);" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#EFF5EF] font-medium text-[#0F291A] cursor-pointer">Revoir la présentation vidéo</button>
                         <button type="button" onclick="handleSidebarNav('RAPPORTS'); toggleUserDropdown(false);" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#EFF5EF] font-medium text-[#0F291A] cursor-pointer">Rapports &amp; Modèles IA</button>
                         <button type="button" onclick="handleSidebarNav('PARAMETRES'); toggleUserDropdown(false);" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#EFF5EF] font-medium text-[#0F291A] cursor-pointer">Calques &amp; Paramètres</button>
+                        <button id="btnLogoutSession" type="button" onclick="logoutSession(); toggleUserDropdown(false);" class="hidden w-full text-left px-3 py-2 mt-1 border-t border-[#EEF4EE] rounded-xl hover:bg-[#FEF2F2] font-semibold text-[#DC2626] cursor-pointer">Se déconnecter</button>
                     </div>
                 </div>
             </div>
@@ -794,7 +822,7 @@
 
                         <!-- 4. VUE VIDÉO DRONE -->
                         <div id="videoUploadContainer" class="hidden relative w-full h-full flex items-center justify-center overflow-hidden bg-[#141916]">
-                            <video id="videoPlayer" src="demo_drone_flight.mp4" class="w-full h-full object-contain" playsinline preload="none" muted loop></video>
+                            <video id="videoPlayer" src="demo_drone_flight.mp4" class="w-full h-full object-contain" playsinline preload="auto" muted></video>
                             <canvas id="videoRoiCanvas" class="absolute inset-0 w-full h-full cursor-crosshair"></canvas>
 
                             <div id="videoRoiBanner" class="pointer-events-none absolute top-3 left-3 max-w-[55%] bg-[#062213]/80 backdrop-blur-md text-white px-2.5 py-1 rounded-lg text-[11px] font-medium z-20 border border-white/15 shadow">
@@ -1236,22 +1264,45 @@
             <section id="fullPageAide" class="hidden space-y-3">
                 <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-base font-extrabold text-[#0F291A]">Aide &amp; Méthodologie GeoAI</h2>
-                        <p class="text-xs text-[#4C6354]">Comprendre le tracé cadastral, l'analyse drone et la classification colorimétrique RGB.</p>
+                        <h2 class="text-base font-extrabold text-[#0F291A]">Aide, Méthodologie &amp; Métriques des Modèles Utilisés</h2>
+                        <p class="text-xs text-[#4C6354]">Guide d'utilisation, performances réelles vérifiées par SHA-256 des modèles YOLO11s et portée de l'indicateur RGB.</p>
                     </div>
-                    <button type="button" onclick="handleSidebarNav('DASHBOARD')" class="olive-btn-secondary px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer">
-                        ← Retour Dashboard
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button id="btnAideRefreshMetrics" type="button" onclick="loadVerifiedModelMetrics(true)" class="olive-btn-secondary px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+                            ↻ Actualiser métriques
+                        </button>
+                        <button type="button" onclick="handleSidebarNav('DASHBOARD')" class="olive-btn-secondary px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer">
+                            ← Retour Dashboard
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Métriques vérifiées des modèles IA utilisés -->
+                <div id="aideModelMetricsSection" class="glass-card rounded-2xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-[#0F291A]">Métriques vérifiées des modèles IA utilisés</h3>
+                            <p class="text-[11px] text-[#4C6354]">Mesures issues des exports certifiés (<code>metrics.json</code> + empreinte <code>weights_sha256</code>) utilisés par le pipeline.</p>
+                        </div>
+                        <span id="aideModelsStatusBadge" class="mono text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#EFF5EF] text-[#4C6354] border border-[#DCE7DD]">
+                            Chargement des métriques...
+                        </span>
+                    </div>
+                    <div id="aideModelMetricsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+                        <div class="rounded-xl border border-[#DCE7DD] bg-[#F6FAF6] p-3.5 text-[#4C6354]">
+                            Récupération des métriques des modèles Satellite et Drone...
+                        </div>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-[#4C6354]">
                     <div class="glass-card rounded-2xl p-4 space-y-2">
                         <h3 class="text-sm font-bold text-[#0F291A]">1. Délimitation de parcelle</h3>
-                        <p>Ouvrez l'onglet <strong>Parcelles</strong> pour choisir un verger type (Haouz, Meknès), tracer 6 sommets au clic, saisir vos coordonnées GPS WGS84 ou déplacer directement les points numérotés <strong>1..6</strong> sur la carte.</p>
+                        <p>Utilisez <strong>✎ Tracer</strong> ou <strong>✕ Supprimer</strong> directement au-dessus de la carte, glissez les sommets <strong>1..6</strong>, cliquez un sommet pour le supprimer, ou ouvrez <strong>Parcelles</strong> pour les vergers types et coordonnées GPS WGS84.</p>
                     </div>
                     <div class="glass-card rounded-2xl p-4 space-y-2">
                         <h3 class="text-sm font-bold text-[#0F291A]">2. Détection Satellite &amp; Drone</h3>
-                        <p>Utilisez <strong>Analyse</strong> ou le bouton <strong>Analyser YOLO</strong> pour exécuter la détection sur tuiles satellite. Dans <strong>Images Drone</strong>, chargez une orthophoto ou un vol vidéo pour ajuster la zone ROI (<code>S1..S4</code>).</p>
+                        <p>Utilisez <strong>Analyse</strong> ou <strong>▶ Analyser YOLO</strong> sur imagerie satellite (ESRI, Google Satellite, Plan OSM via le bouton calques sur la carte). Dans <strong>Images Drone</strong> / <strong>Vidéo Drone</strong>, chargez une orthophoto ou un vol pour ajuster la zone ROI (<code>S1..S4</code>).</p>
                     </div>
                     <div class="glass-card rounded-2xl p-4 space-y-2">
                         <h3 class="text-sm font-bold text-[#0F291A]">3. Proxy Santé RGB (ExG/GCC)</h3>
@@ -1354,6 +1405,10 @@
         let lastTrackedFrame = null;
         let videoResetEpoch = 0;
         let pendingLoopReset = false;
+        let videoSyncHold = false;
+        let lastTrackedVideoTime = 0;
+        let lastRenderedTrackSeq = -1;
+        let videoTrackSeq = 0;
 
         let map = null;
         let miniMap = null;
@@ -1395,7 +1450,6 @@
         function syncSidebarNavHighlight(activeKey) {
             const ids = {
                 DASHBOARD: 'navBtnDashboard',
-                OSM: 'navBtnOsm',
                 PARCELLES: 'navBtnParcelles',
                 DRONE: 'navBtnDrone',
                 VIDEO: 'navBtnVideo',
@@ -1404,7 +1458,7 @@
                 PARAMETRES: 'navBtnParametres',
                 AIDE: 'navBtnAide'
             };
-            const effectiveKey = activeKey === 'GOOGLE_SAT' ? 'DASHBOARD' : activeKey;
+            const effectiveKey = (activeKey === 'GOOGLE_SAT' || activeKey === 'OSM') ? 'DASHBOARD' : activeKey;
             Object.entries(ids).forEach(([key, id]) => {
                 const el = document.getElementById(id);
                 if (!el || !el.classList) return;
@@ -1514,8 +1568,18 @@
             }
             if (section === 'RAPPORTS') {
                 renderReportsInventoryTable();
-                loadVerifiedModelMetrics();
+                if (typeof loadVerifiedModelMetrics === 'function') loadVerifiedModelMetrics();
                 return;
+            }
+            if (section === 'AIDE') {
+                const cached = (typeof loadVerifiedModelMetrics === 'function' && loadVerifiedModelMetrics._cache)
+                    ? loadVerifiedModelMetrics._cache.payload
+                    : null;
+                if (cached && typeof renderAideModelMetrics === 'function') {
+                    renderAideModelMetrics(cached);
+                } else if (typeof loadVerifiedModelMetrics === 'function') {
+                    loadVerifiedModelMetrics();
+                }
             }
         }
 
@@ -2562,6 +2626,144 @@
             if (typeof updateDashboardVisuals === 'function') updateDashboardVisuals([], 0);
         }
 
+        function renderAideModelMetrics(models, errorMsg = null) {
+            const grid = document.getElementById('aideModelMetricsGrid');
+            const badge = document.getElementById('aideModelsStatusBadge');
+            if (!grid) return;
+
+            const esc = (v) => String(v === undefined || v === null ? '' : v)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+            const fmtPct = (val) => (typeof val === 'number' && Number.isFinite(val))
+                ? (val * 100).toFixed(1) + '%'
+                : '—';
+            const fmtNum = (val, digits = 2) => (typeof val === 'number' && Number.isFinite(val))
+                ? val.toFixed(digits)
+                : '—';
+
+            if (errorMsg || !models || (!models.satellite && !models.drone)) {
+                if (badge) {
+                    badge.textContent = 'Métriques indisponibles';
+                    badge.className = 'mono text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#FEE2E2] text-[#B91C1C] border border-[#FCA5A5]';
+                }
+                grid.innerHTML =
+                    '<div class="lg:col-span-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-4 text-[#991B1B] space-y-1">' +
+                        '<div class="font-bold">Impossible de charger les métriques vérifiées depuis le service IA.</div>' +
+                        '<div class="mono text-[11px]">' + esc(errorMsg || 'Démarrer le moteur IA (:8000) puis cliquer sur Actualiser métriques.') + '</div>' +
+                    '</div>';
+                return;
+            }
+
+            const renderMetricTile = (label, value, hint = '') =>
+                '<div class="rounded-xl bg-white border border-[#DCE7DD] p-2.5">' +
+                    '<div class="text-[10px] font-semibold uppercase tracking-wide text-[#5A7062]">' + esc(label) + '</div>' +
+                    '<div class="text-base font-extrabold text-[#0F291A] mono mt-0.5">' + esc(value) + '</div>' +
+                    (hint ? '<div class="text-[10px] text-[#788E80] mt-0.5">' + esc(hint) + '</div>' : '') +
+                '</div>';
+
+            const renderDomainCard = (domainKey, title, roleText, m) => {
+                if (!m || m.status === 'MODEL_UNAVAILABLE' || !m.version) {
+                    return '<div class="rounded-2xl border border-[#FCA5A5] bg-[#FEF2F2] p-4 space-y-2">' +
+                        '<div class="flex items-center justify-between gap-2">' +
+                            '<h4 class="font-extrabold text-sm text-[#991B1B]">' + esc(title) + '</h4>' +
+                            '<span class="mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEE2E2] text-[#B91C1C]">INDISPONIBLE</span>' +
+                        '</div>' +
+                        '<p class="text-[11px] text-[#7F1D1D] mono">' + esc((m && m.error) || 'Checkpoint non vérifié ou absent.') + '</p>' +
+                    '</div>';
+                }
+
+                const shaShort = m.weights_sha256 ? (String(m.weights_sha256).slice(0, 12) + '…') : 'non renseigné';
+                const arch = (m.architecture || 'yolo11s').toUpperCase();
+
+                if (domainKey === 'satellite') {
+                    const val = (m.training && m.training.multi_domain_validation) ? m.training.multi_domain_validation : {};
+                    const inf = m.inference || {};
+                    const totals = (m.training && m.training.dataset_manifest && m.training.dataset_manifest.totals) ? m.training.dataset_manifest.totals : {};
+                    const trainInfo = totals.train ? (totals.train.tiles + ' tuiles (' + totals.train.boxes + ' boîtes)') : '—';
+                    const valInfo = totals.val ? (totals.val.tiles + ' tuiles (' + totals.val.boxes + ' boîtes)') : '—';
+                    const rtLabel = (m.runtime && m.runtime.format) ? m.runtime.format.toUpperCase() : 'PyTorch CPU';
+                    const note = (Array.isArray(m.limitations) && m.limitations[2]) ? m.limitations[2] : (m.warning || 'Proxy RGB relatif à la parcelle.');
+
+                    return '<div class="rounded-2xl border border-[#DCE7DD] bg-[#F7FBF7] p-4 space-y-3">' +
+                        '<div class="flex flex-wrap items-start justify-between gap-2">' +
+                            '<div>' +
+                                '<h4 class="font-extrabold text-sm text-[#0F291A]">' + esc(title) + '</h4>' +
+                                '<p class="text-[11px] text-[#4C6354]">' + esc(roleText) + '</p>' +
+                            '</div>' +
+                            '<span class="mono text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#E9F7EE] text-[#13823D] border border-[#B5DFC4]">VÉRIFIÉ · ' + esc(arch) + '</span>' +
+                        '</div>' +
+                        '<div class="flex flex-wrap gap-1.5 text-[10px] mono text-[#4C6354]">' +
+                            '<span class="bg-white border border-[#DCE7DD] rounded-md px-2 py-0.5">Version: <strong class="text-[#0F291A]">' + esc(m.version) + '</strong></span>' +
+                            '<span class="bg-white border border-[#DCE7DD] rounded-md px-2 py-0.5">SHA256: <strong class="text-[#0F291A]">' + esc(shaShort) + '</strong></span>' +
+                            '<span class="bg-white border border-[#DCE7DD] rounded-md px-2 py-0.5">Runtime: <strong class="text-[#189C4B]">' + esc(rtLabel) + '</strong></span>' +
+                        '</div>' +
+                        '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">' +
+                            renderMetricTile('mAP50 (Val)', fmtPct(val.best_map50), 'Epoch ' + (val.best_epoch || '—') + '/' + (val.epochs_completed || '—')) +
+                            renderMetricTile('mAP50-95', fmtPct(val.best_map50_95), 'Fit: ' + (val.fit_status || 'healthy')) +
+                            renderMetricTile('Score F1', fmtPct(val.best_f1), 'Équilibre P/R') +
+                            renderMetricTile('Précision', fmtPct(val.best_precision), 'Multi-domaine') +
+                            renderMetricTile('Rappel', fmtPct(val.best_recall), 'Détection houppiers') +
+                            renderMetricTile('GSD / Conf.', (inf.target_gsd_m !== undefined ? inf.target_gsd_m + ' m/px' : '—'), 'Conf ' + (inf.conf ?? '—') + ' · IoU ' + (inf.nms_iou ?? '—')) +
+                        '</div>' +
+                        '<div class="text-[11px] text-[#4C6354] bg-white rounded-xl border border-[#DCE7DD] px-3 py-2 space-y-1">' +
+                            '<div><strong>Corpus :</strong> Train ' + esc(trainInfo) + ' · Val ' + esc(valInfo) + '</div>' +
+                            '<div class="text-[10.5px] text-[#5A7062]">' + esc(note) + '</div>' +
+                        '</div>' +
+                    '</div>';
+                }
+
+                const rtVid = (m.runtime_variants && m.runtime_variants.video_416 && m.runtime_variants.video_416.format)
+                    ? (m.runtime_variants.video_416.format.toUpperCase() + ' 416px')
+                    : 'PyTorch CPU';
+                const mek = m.meknes_val_tile1440 || {};
+                const vid = m.meknes_sim_video_frames || {};
+                const spade = m.spade_external_tile1440 || {};
+
+                return '<div class="rounded-2xl border border-[#DCE7DD] bg-[#F7FBF7] p-4 space-y-3">' +
+                    '<div class="flex flex-wrap items-start justify-between gap-2">' +
+                        '<div>' +
+                            '<h4 class="font-extrabold text-sm text-[#0F291A]">' + esc(title) + '</h4>' +
+                            '<p class="text-[11px] text-[#4C6354]">' + esc(roleText) + '</p>' +
+                        '</div>' +
+                        '<span class="mono text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#E9F7EE] text-[#13823D] border border-[#B5DFC4]">VÉRIFIÉ · ' + esc(arch) + '</span>' +
+                    '</div>' +
+                    '<div class="flex flex-wrap gap-1.5 text-[10px] mono text-[#4C6354]">' +
+                        '<span class="bg-white border border-[#DCE7DD] rounded-md px-2 py-0.5">Version: <strong class="text-[#0F291A]">' + esc(m.version) + '</strong></span>' +
+                        '<span class="bg-white border border-[#DCE7DD] rounded-md px-2 py-0.5">SHA256: <strong class="text-[#0F291A]">' + esc(shaShort) + '</strong></span>' +
+                        '<span class="bg-white border border-[#DCE7DD] rounded-md px-2 py-0.5">Vidéo: <strong class="text-[#189C4B]">' + esc(rtVid) + '</strong></span>' +
+                    '</div>' +
+                    '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">' +
+                        renderMetricTile('AP50 (OTD Test)', fmtPct(m.AP50), (m.scenes || '—') + ' scènes · ' + (m.objects || '—') + ' arbres') +
+                        renderMetricTile('mAP50-95 (OTD)', fmtPct(m['mAP50-95']), 'MAE ' + fmtNum(m.count_MAE_per_scene) + ' / scène') +
+                        renderMetricTile('Score F1 (OTD)', fmtPct(m.F1), 'FP nég. ' + fmtNum(m.negative_FP_per_scene, 1) + ' / scène') +
+                        renderMetricTile('Précision / Rappel', fmtPct(m.precision) + ' / ' + fmtPct(m.recall), 'Conf. ' + (m.confidence ?? '—')) +
+                        renderMetricTile('Meknès 1440px', fmtPct(mek.AP50), 'F1 ' + fmtPct(mek.F1) + ' (' + (mek.scenes || '—') + ' scènes)') +
+                        renderMetricTile('Vidéo (Sim.)', fmtPct(vid.AP50), 'F1 ' + fmtPct(vid.F1) + ' (' + (vid.scenes || '—') + ' frames)') +
+                    '</div>' +
+                    '<div class="text-[11px] text-[#4C6354] bg-white rounded-xl border border-[#DCE7DD] px-3 py-2 space-y-1">' +
+                        '<div><strong>Transfert externe SPADE OC2 :</strong> AP50 ' + esc(fmtPct(spade.AP50)) + ' (hors domaine).</div>' +
+                        '<div class="text-[10.5px] text-[#5A7062]">' + esc(m.warning || '') + '</div>' +
+                    '</div>' +
+                '</div>';
+            };
+
+            const satOk = Boolean(models.satellite && models.satellite.version && models.satellite.status !== 'MODEL_UNAVAILABLE');
+            const drOk = Boolean(models.drone && models.drone.version && models.drone.status !== 'MODEL_UNAVAILABLE');
+            if (badge) {
+                badge.textContent = 'Satellite: ' + (satOk ? 'Vérifié' : 'Indisp.') + ' · Drone: ' + (drOk ? 'Vérifié' : 'Indisp.');
+                badge.className = (satOk && drOk)
+                    ? 'mono text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#E9F7EE] text-[#13823D] border border-[#B5DFC4]'
+                    : 'mono text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] border border-[#FCD34D]';
+            }
+
+            grid.innerHTML =
+                renderDomainCard('satellite', 'Modèle Satellite (Parcelles ESRI / GeoAI)', 'Tuiles satellite z18/z19 · filtrage spectral ExG/GCC', models.satellite) +
+                renderDomainCard('drone', 'Modèle Drone V3 Unifié (Photo & Vidéo Live)', 'OTD + Meknès 1440px + suivi flux optique RANSAC', models.drone);
+        }
+
         async function loadVerifiedModelMetrics(forceRefresh = false) {
             const cache = loadVerifiedModelMetrics._cache || (loadVerifiedModelMetrics._cache = {
                 promise: null,
@@ -2575,6 +2777,7 @@
 
             if (!forceRefresh && cache.payload && (now - cache.ts) < 10000) {
                 if (output && !output.textContent) output.textContent = JSON.stringify(cache.payload, null, 2);
+                if (typeof renderAideModelMetrics === 'function') renderAideModelMetrics(cache.payload);
                 updateAnalysisAvailability();
                 return cache.payload;
             }
@@ -2625,6 +2828,7 @@
                     modelAvailability = Object.fromEntries(['drone', 'satellite'].map(domain =>
                         [domain, Boolean(models[domain].version && models[domain].status !== 'MODEL_UNAVAILABLE')]));
                     if (output) output.textContent = JSON.stringify(models, null, 2);
+                    if (typeof renderAideModelMetrics === 'function') renderAideModelMetrics(models);
 
                     let statusText =
                         'Drone : ' + (modelAvailability.drone ? 'vérifié' : 'indisp.') +
@@ -2648,6 +2852,7 @@
                     modelAvailability = { satellite: null, drone: null };
                     if (output) output.textContent = 'Metriques indisponibles : ' + error.message;
                     if (statusEl) statusEl.textContent = 'Service IA non joignable ou réponse invalide';
+                    if (typeof renderAideModelMetrics === 'function') renderAideModelMetrics(null, error.message);
                 } finally {
                     cache.promise = null;
                 }
@@ -2709,7 +2914,7 @@
                     modelAvailability.satellite = false;
                 } else if (!e.status || [502, 503].includes(e.status)) {
                     try {
-                        responsePayload = await requestAI('http://localhost:8000/api/v1/analyze-parcel', {
+                        responsePayload = await requestAI('/api/v1/analyze-parcel', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ vertices: currentVertices })
@@ -3188,7 +3393,7 @@
                     throw new Error("Image non encore chargée.");
                 }
                 const roiToSend = (imageRoiPoints.length >= 3) ? imageRoiPoints : [];
-                const data = await requestAI('http://localhost:8000/api/v1/analyze-image', {
+                const data = await requestAI('/api/v1/analyze-image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -3211,6 +3416,20 @@
                 redrawImageCanvas();
 
                 updateStatisticsDisplay(imageDetectedTrees);
+                fetch('/api/v1/parcelles/historique/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        analysisType: 'DRONE_IMAGE',
+                        totalTrees: imageDetectedTrees.length,
+                        healthyCount: imageDetectedTrees.filter(t => t.health === 'SAIN').length,
+                        stressCount: imageDetectedTrees.filter(t => t.health === 'STRESS').length,
+                        suspectCount: imageDetectedTrees.filter(t => t.health === 'SUSPECT').length,
+                        uncertainCount: imageDetectedTrees.filter(t => t.isUncertain).length,
+                        modelVersion: data.model?.version || 'Drone-YOLO',
+                        transportMode: 'HTTP'
+                    })
+                }).catch(() => {});
                 const subEl = document.getElementById('resSubtitle');
                 if (subEl) {
                     const warnNote = data.model?.imageWarning ? (' · ' + data.model.imageWarning) : '';
@@ -3499,7 +3718,7 @@
                 redrawVideoCanvas([]);
             }
             try {
-                await fetch('http://localhost:8000/api/v1/reset-video-tracker', {
+                await fetch('/api/v1/reset-video-tracker', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ session_id: videoSessionId })
@@ -3555,13 +3774,133 @@
             }
         }
 
+        function formatVideoClock(sec) {
+            const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+            const m = Math.floor(safe / 60);
+            const s = Math.floor(safe % 60);
+            return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+        }
+
+        function captureVideoSnapAndBase64(videoEl, maxDim = 480, quality = 0.65) {
+            const vw = videoEl.videoWidth || 640;
+            const vh = videoEl.videoHeight || 480;
+            if (vw < 2 || vh < 2) return null;
+            const scale = Math.min(1, maxDim / Math.max(vw, vh));
+            const cw = Math.max(2, Math.round(vw * scale));
+            const ch = Math.max(2, Math.round(vh * scale));
+            if (!window._vidCapCanvases) window._vidCapCanvases = [null, null];
+            window._vidCapBufIdx = 1 - (window._vidCapBufIdx || 0);
+            let c = window._vidCapCanvases[window._vidCapBufIdx];
+            if (!c) {
+                c = document.createElement('canvas');
+                window._vidCapCanvases[window._vidCapBufIdx] = c;
+            }
+            if (c.width !== cw || c.height !== ch) {
+                c.width = cw;
+                c.height = ch;
+            }
+            const cctx = c.getContext('2d', { alpha: false, desynchronized: true });
+            cctx.drawImage(videoEl, 0, 0, cw, ch);
+            return { snapCanvas: c, b64: c.toDataURL('image/jpeg', quality) };
+        }
+
+        function applyVideoTrackPayload(data, snapCanvas, syncedVideoTime, durSec) {
+            lastTrackedFrame = snapCanvas;
+            lastTrackRes = data;
+            lastTrackedVideoTime = Number.isFinite(syncedVideoTime) ? syncedVideoTime : 0;
+            videoTrackSeq += 1;
+            activeTreesList = data.tracks || [];
+            redrawVideoCanvas(activeTreesList);
+
+            const hudCount = document.getElementById('videoTrackingCount');
+            if (hudCount) hudCount.innerText = data.inFrameCount ?? 0;
+            const hudUnique = document.getElementById('videoUniqueCount');
+            if (hudUnique) hudUnique.innerText = data.cumulativeUniqueTrees ?? 0;
+            const hudFps = document.getElementById('videoFps');
+            if (hudFps) hudFps.innerText = (data.fps ?? 'non mesure') + ' FPS';
+
+            const timeEl = document.getElementById('videoTimeDisplay');
+            if (timeEl) {
+                timeEl.innerText = liveMediaStream
+                    ? 'LIVE STREAM'
+                    : (formatVideoClock(lastTrackedVideoTime) + ' / ' + formatVideoClock(durSec || 9));
+            }
+
+            const resTot = document.getElementById('resTotalTrees');
+            if (resTot) resTot.innerText = String(data.cumulativeUniqueTrees ?? 0);
+            const resSub = document.getElementById('resSubtitle');
+            if (resSub) resSub.innerText = 'Modèle ' + data.model?.version + '. ' + (data.model?.videoWarning || '') + ' Santé : proxy RGB.';
+            const elS = document.getElementById('resSains');
+            if (elS) elS.innerText = data.cumulativeHealthy ?? 0;
+            const elSt = document.getElementById('resStress');
+            if (elSt) elSt.innerText = data.cumulativeStress ?? 0;
+            const elSu = document.getElementById('resSuspects');
+            if (elSu) elSu.innerText = data.cumulativeSuspect ?? 0;
+            const elUn = document.getElementById('resUncertain');
+            if (elUn) elUn.innerText = data.cumulativeUncertain ?? 0;
+            const elConf = document.getElementById('resConfidence');
+            if (elConf && data.meanConfidence !== undefined) elConf.innerText = (data.meanConfidence * 100).toFixed(1) + '%';
+            const elInf = document.getElementById('resInferenceTime');
+            if (elInf) elInf.innerHTML = (data.inferenceTimeMs ?? 'non mesure') + ' ms';
+            if (typeof updateDashboardVisuals === 'function') {
+                updateDashboardVisuals(activeTreesList, data.cumulativeUniqueTrees ?? 0);
+            }
+        }
+
         async function toggleVideoTest() {
             const video = document.getElementById('videoPlayer');
             if (!video) return;
 
-            if (video.paused) {
-                if (!lastTrackRes) await resetVideoTrackerServer(true);
-                if (!liveMediaStream) video.playbackRate = 0.45;
+            if (video.paused || video.ended) {
+                if (video.ended) {
+                    video.currentTime = 0;
+                    lastTrackRes = null;
+                }
+                if (!lastTrackRes) {
+                    await resetVideoTrackerServer(true);
+                    if (!liveMediaStream && video.readyState < 2) {
+                        await new Promise(resolve => {
+                            const done = () => {
+                                video.removeEventListener('loadeddata', done);
+                                resolve();
+                            };
+                            video.addEventListener('loadeddata', done, { once: true });
+                            setTimeout(done, 2000);
+                        });
+                    }
+                    const cap0 = captureVideoSnapAndBase64(video, 480, 0.65);
+                    if (cap0) {
+                        document.getElementById('videoRoiBanner').innerText = 'Synchronisation image initiale avec YOLO11s...';
+                        const epoch0 = videoResetEpoch;
+                        try {
+                            inFlightTrackReq = true;
+                            const roi0 = (videoRoiPoints.length >= 3) ? videoRoiPoints : [];
+                            const res0 = await fetch('/api/v1/track-video-frame', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    session_id: videoSessionId,
+                                    image_base64: cap0.b64,
+                                    roi_points: roi0,
+                                    detector: document.getElementById('videoDetector').value,
+                                    reset: true
+                                })
+                            });
+                            if (res0.ok && epoch0 === videoResetEpoch) {
+                                const data0 = await res0.json();
+                                if (epoch0 === videoResetEpoch) {
+                                    applyVideoTrackPayload(data0, cap0.snapCanvas, video.currentTime, video.duration);
+                                }
+                            }
+                        } catch (e0) {
+                            console.warn('[Video Frame0 Warn]', e0);
+                        } finally {
+                            inFlightTrackReq = false;
+                        }
+                    }
+                }
+                videoSyncHold = false;
+                if (!liveMediaStream) video.playbackRate = 0.72;
                 await video.play();
                 isVideoRunning = true;
                 document.getElementById('videoPlayIcon').innerText = '⏸';
@@ -3570,9 +3909,10 @@
                 document.getElementById('btnAnalyzeText').innerText = 'Mettre en pause le tracking vidéo';
                 const qText = document.getElementById('btnQuickAnalyzeText');
                 if (qText) qText.textContent = 'Pause vidéo';
-                document.getElementById('videoRoiBanner').innerText = 'Images analysées affichées avec leurs cadres (pas du temps réel) ; IDs susceptibles de fragmentation.';
+                document.getElementById('videoRoiBanner').innerText = 'Suivi synchronisé YOLO11s + Optical Flow (lecture verrouillée sur les détections).';
                 startVideoTrackingLoop();
             } else {
+                videoSyncHold = false;
                 video.pause();
                 isVideoRunning = false;
                 document.getElementById('videoPlayIcon').innerText = '▶';
@@ -3587,6 +3927,9 @@
 
         function restartVideoTest() {
             const video = document.getElementById('videoPlayer');
+            videoSyncHold = false;
+            lastTrackedVideoTime = 0;
+            lastRenderedTrackSeq = -1;
             resetVideoTrackerServer(true);
             if (video) {
                 if (!liveMediaStream) {
@@ -3600,8 +3943,14 @@
                 document.getElementById('btnAnalyzeText').innerText = 'Lancer le test vidéo (YOLO11s + Tracking) →';
                 const hudCount = document.getElementById('videoTrackingCount');
                 const hudUnique = document.getElementById('videoUniqueCount');
+                const hudFps = document.getElementById('videoFps');
+                const timeEl = document.getElementById('videoTimeDisplay');
+                const infEl = document.getElementById('resInferenceTime');
                 if (hudCount) hudCount.innerText = '0';
                 if (hudUnique) hudUnique.innerText = '0';
+                if (hudFps) hudFps.innerText = '-- FPS';
+                if (timeEl) timeEl.innerText = '00:00 / ' + formatVideoClock(video.duration || 9);
+                if (infEl) infEl.innerText = 'En attente';
                 redrawVideoCanvas([]);
             }
         }
@@ -3611,45 +3960,23 @@
             const canvas = document.getElementById('videoRoiCanvas');
             if (!video || !canvas) return;
 
-            let _vidCapBufIdx = 0;
-            let _vidEmaMs = 260;
-            const _vidCapCanvases = [null, null];
-            function captureVideoSnapAndBase64(videoEl, maxDim = 480, quality = 0.72) {
-                const vw = videoEl.videoWidth || 640;
-                const vh = videoEl.videoHeight || 480;
-                if (vw < 2 || vh < 2) return null;
-                const scale = Math.min(1, maxDim / Math.max(vw, vh));
-                const cw = Math.max(2, Math.round(vw * scale));
-                const ch = Math.max(2, Math.round(vh * scale));
-                const idx = _vidCapBufIdx;
-                _vidCapBufIdx = 1 - _vidCapBufIdx;
-                let c = _vidCapCanvases[idx];
-                if (!c) {
-                    c = document.createElement('canvas');
-                    _vidCapCanvases[idx] = c;
-                }
-                if (c.width !== cw || c.height !== ch) {
-                    c.width = cw;
-                    c.height = ch;
-                }
-                const cctx = c.getContext('2d', { alpha: false, desynchronized: true });
-                cctx.drawImage(videoEl, 0, 0, cw, ch);
-                return { snapCanvas: c, b64: c.toDataURL('image/jpeg', quality) };
-            }
+            let _vidEmaMs = 130;
+            let _lastRoiSig = '';
 
             async function sendFrameToTracker() {
-                if (inFlightTrackReq || video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
-                const cap = captureVideoSnapAndBase64(video, 480, 0.72);
+                if (inFlightTrackReq || !isVideoRunning || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
+                const cap = captureVideoSnapAndBase64(video, 480, 0.65);
                 const frameB64 = cap ? cap.b64 : '';
                 if (!frameB64) return;
                 const reqEpoch = videoResetEpoch;
+                const reqVideoTime = video.currentTime;
                 const shouldReset = pendingLoopReset;
                 pendingLoopReset = false;
                 inFlightTrackReq = true;
                 lastTrackSendMs = performance.now();
                 try {
                     const roiToSend = (videoRoiPoints.length >= 3) ? videoRoiPoints : [];
-                    const res = await fetch('http://localhost:8000/api/v1/track-video-frame', {
+                    const res = await fetch('/api/v1/track-video-frame', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -3664,43 +3991,19 @@
                     if (reqEpoch === videoResetEpoch) {
                         const data = await res.json();
                         if (reqEpoch !== videoResetEpoch) return;
-                        lastTrackedFrame = cap.snapCanvas;
-                        lastTrackRes = data;
                         if (typeof data.inferenceTimeMs === 'number' && !liveMediaStream) {
-                            _vidEmaMs = (_vidEmaMs * 0.65) + (data.inferenceTimeMs * 0.35);
-                            const targetRate = Math.max(0.32, Math.min(0.75, 145 / Math.max(120, _vidEmaMs)));
-                            if (Math.abs((video.playbackRate || 0.45) - targetRate) >= 0.08) {
+                            const alpha = data.inferenceTimeMs > _vidEmaMs ? 0.35 : 0.12;
+                            _vidEmaMs = (_vidEmaMs * (1 - alpha)) + (data.inferenceTimeMs * alpha);
+                            const targetRate = Math.max(0.45, Math.min(0.95, 115 / Math.max(120, _vidEmaMs)));
+                            if (Math.abs((video.playbackRate || 0.72) - targetRate) >= 0.06) {
                                 video.playbackRate = Number(targetRate.toFixed(2));
                             }
                         }
-                        activeTreesList = data.tracks || [];
-                        redrawVideoCanvas(data.tracks || []);
-
-                        const hudCount = document.getElementById('videoTrackingCount');
-                        if (hudCount) hudCount.innerText = data.inFrameCount ?? 0;
-                        const hudUnique = document.getElementById('videoUniqueCount');
-                        if (hudUnique) hudUnique.innerText = data.cumulativeUniqueTrees ?? 0;
-                        const hudFps = document.getElementById('videoFps');
-                        if (hudFps) hudFps.innerText = (data.fps ?? 'non mesure') + ' FPS';
-
-                        const resTot = document.getElementById('resTotalTrees');
-                        if (resTot) resTot.innerText = String(data.cumulativeUniqueTrees ?? 0);
-                        const resSub = document.getElementById('resSubtitle');
-                        if (resSub) resSub.innerText = 'Modèle ' + data.model?.version + '. ' + (data.model?.videoWarning || '') + ' Santé : proxy RGB.';
-                        const elS = document.getElementById('resSains');
-                        if (elS) elS.innerText = data.cumulativeHealthy ?? 0;
-                        const elSt = document.getElementById('resStress');
-                        if (elSt) elSt.innerText = data.cumulativeStress ?? 0;
-                        const elSu = document.getElementById('resSuspects');
-                        if (elSu) elSu.innerText = data.cumulativeSuspect ?? 0;
-                        const elUn = document.getElementById('resUncertain');
-                        if (elUn) elUn.innerText = data.cumulativeUncertain ?? 0;
-                        const elConf = document.getElementById('resConfidence');
-                        if (elConf && data.meanConfidence !== undefined) elConf.innerText = (data.meanConfidence * 100).toFixed(1) + '%';
-                        const elInf = document.getElementById('resInferenceTime');
-                        if (elInf) elInf.innerHTML = (data.inferenceTimeMs ?? 'non mesure') + ' ms';
-                        if (typeof updateDashboardVisuals === 'function') {
-                            updateDashboardVisuals(activeTreesList, data.cumulativeUniqueTrees ?? 0);
+                        applyVideoTrackPayload(data, cap.snapCanvas, reqVideoTime, video.duration);
+                        lastRenderedTrackSeq = videoTrackSeq;
+                        if (videoSyncHold && isVideoRunning && video.paused && !video.ended && currentActiveTab === 'UPLOAD_VIDEO') {
+                            videoSyncHold = false;
+                            video.play().catch(() => {});
                         }
                     }
                 } catch (err) {
@@ -3719,36 +4022,39 @@
                     }
                 } finally {
                     inFlightTrackReq = false;
+                    if (isVideoRunning && !video.ended && currentActiveTab === 'UPLOAD_VIDEO') {
+                        setTimeout(sendFrameToTracker, 0);
+                    }
                 }
             }
 
             function frameLoop() {
-                if (video.paused || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
+                if (!isVideoRunning || video.ended || currentActiveTab !== 'UPLOAD_VIDEO') return;
 
                 if (!liveMediaStream && lastVideoTime > 0.5 && video.currentTime + 0.5 < lastVideoTime) {
                     pendingLoopReset = true;
+                    lastTrackedVideoTime = 0;
                 }
                 lastVideoTime = video.currentTime;
 
-                redrawVideoCanvas((lastTrackRes && lastTrackRes.tracks) ? lastTrackRes.tracks : []);
-
-                if (!inFlightTrackReq && (performance.now() - lastTrackSendMs >= 16)) {
-                    sendFrameToTracker();
+                const roiSig = videoRoiPoints.map(p => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';');
+                if (lastRenderedTrackSeq !== videoTrackSeq || roiSig !== _lastRoiSig) {
+                    _lastRoiSig = roiSig;
+                    lastRenderedTrackSeq = videoTrackSeq;
+                    redrawVideoCanvas((lastTrackRes && lastTrackRes.tracks) ? lastTrackRes.tracks : []);
                 }
 
-                if (!liveMediaStream) {
-                    const curM = Math.floor(video.currentTime / 60);
-                    const curS = Math.floor(video.currentTime % 60);
-                    const durM = Math.floor((video.duration || 6) / 60);
-                    const durS = Math.floor((video.duration || 6) % 60);
-                    const timeEl = document.getElementById('videoTimeDisplay');
-                    if (timeEl) {
-                        timeEl.innerText = (curM < 10 ? '0' : '') + curM + ':' + (curS < 10 ? '0' : '') + curS + ' / ' +
-                                           (durM < 10 ? '0' : '') + durM + ':' + (durS < 10 ? '0' : '') + durS;
-                    }
-                } else {
-                    const timeEl = document.getElementById('videoTimeDisplay');
-                    if (timeEl) timeEl.innerText = 'LIVE STREAM';
+                // Verrouillage anti-décalage strict : ne jamais laisser <video> dépasser la frame analysée de plus de 0.10s (~3 frames)
+                if (!liveMediaStream && !videoSyncHold && inFlightTrackReq && (video.currentTime - lastTrackedVideoTime) > 0.10) {
+                    videoSyncHold = true;
+                    video.pause();
+                } else if (videoSyncHold && !inFlightTrackReq && isVideoRunning && !video.ended) {
+                    videoSyncHold = false;
+                    video.play().catch(() => {});
+                }
+
+                if (!inFlightTrackReq) {
+                    sendFrameToTracker();
                 }
 
                 requestAnimationFrame(frameLoop);
@@ -3964,9 +4270,15 @@
             }, 120);
         }
 
-        document.getElementById('tabMapSat').addEventListener('click', () => { switchTab('MAP_SAT'); handleSidebarNav('DASHBOARD'); });
+        const returnToMapLayer = (tab) => {
+            currentSidebarSection = 'DASHBOARD';
+            syncSidebarNavHighlight('DASHBOARD');
+            setDockedPanelsVisibility('DASHBOARD');
+            switchTab(tab);
+        };
+        document.getElementById('tabMapSat').addEventListener('click', () => returnToMapLayer('MAP_SAT'));
         if (document.getElementById('tabMapGoogle')) {
-            document.getElementById('tabMapGoogle').addEventListener('click', () => { switchTab('MAP_GOOGLE'); handleSidebarNav('DASHBOARD'); });
+            document.getElementById('tabMapGoogle').addEventListener('click', () => returnToMapLayer('MAP_GOOGLE'));
         }
         if (document.getElementById('tabUploadImage')) {
             document.getElementById('tabUploadImage').addEventListener('click', () => switchTab('UPLOAD_IMAGE'));
@@ -3974,8 +4286,8 @@
         if (document.getElementById('tabUploadVideo')) {
             document.getElementById('tabUploadVideo').addEventListener('click', () => switchTab('UPLOAD_VIDEO'));
         }
-        document.getElementById('tabYoloHd').addEventListener('click', () => { switchTab('YOLO_HD'); handleSidebarNav('DASHBOARD'); });
-        document.getElementById('tabMapOsm').addEventListener('click', () => { switchTab('MAP_OSM'); handleSidebarNav('OSM'); });
+        document.getElementById('tabYoloHd').addEventListener('click', () => returnToMapLayer('YOLO_HD'));
+        document.getElementById('tabMapOsm').addEventListener('click', () => returnToMapLayer('MAP_OSM'));
 
         const searchInput = document.getElementById('mapSearchInput');
         if (searchInput) {
@@ -4533,6 +4845,17 @@
         document.getElementById('btnLoadMeknesSample')?.addEventListener('click', loadMeknesSample);
         document.getElementById('btnLoadOtdSample')?.addEventListener('click', loadOtdSample);
         document.getElementById('videoPlayer')?.addEventListener('loadedmetadata', () => redrawVideoCanvas([]));
+        document.getElementById('videoPlayer')?.addEventListener('ended', () => {
+            videoSyncHold = false;
+            isVideoRunning = false;
+            document.getElementById('videoPlayIcon').innerText = '▶';
+            document.getElementById('videoPlayText').innerText = 'Relancer';
+            document.getElementById('btnAnalyzeIcon').innerText = '▶';
+            document.getElementById('btnAnalyzeText').innerText = 'Relancer la vidéo drone →';
+            const qText = document.getElementById('btnQuickAnalyzeText');
+            if (qText) qText.textContent = 'Relancer';
+            document.getElementById('videoRoiBanner').innerText = 'Analyse vidéo terminée — cliquez Relancer pour rejouer.';
+        });
         const btnResetExp = document.getElementById('btnResetExperimentalMode');
         if (btnResetExp) {
             btnResetExp.addEventListener('click', () => {
@@ -4667,6 +4990,75 @@
             syncIntroAudioUi();
         }
 
+        async function checkAuthStatus() {
+            const overlay = document.getElementById('authLoginOverlay');
+            const logoutBtn = document.getElementById('btnLogoutSession');
+            if (!overlay) return true;
+            try {
+                const resp = await fetch('/api/auth/status', { cache: 'no-store' });
+                if (!resp.ok) return true;
+                const data = await resp.json();
+                if (data.authEnabled && !data.authenticated) {
+                    overlay.classList.remove('hidden');
+                    if (logoutBtn) logoutBtn.classList.add('hidden');
+                    return false;
+                }
+                overlay.classList.add('hidden');
+                if (logoutBtn && data.authEnabled) logoutBtn.classList.remove('hidden');
+                return true;
+            } catch (_err) {
+                return true;
+            }
+        }
+
+        async function submitLoginForm(event) {
+            event.preventDefault();
+            const usernameEl = document.getElementById('loginUsername');
+            const passwordEl = document.getElementById('loginPassword');
+            const errEl = document.getElementById('loginErrorMsg');
+            const btnEl = document.getElementById('btnLoginSubmit');
+            if (errEl) errEl.classList.add('hidden');
+            if (btnEl) btnEl.disabled = true;
+            try {
+                const resp = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: usernameEl ? usernameEl.value : '',
+                        password: passwordEl ? passwordEl.value : ''
+                    })
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    if (errEl) {
+                        errEl.textContent = data.detail || 'Identifiant ou mot de passe invalide';
+                        errEl.classList.remove('hidden');
+                    }
+                    return;
+                }
+                document.getElementById('authLoginOverlay')?.classList.add('hidden');
+                document.getElementById('btnLogoutSession')?.classList.remove('hidden');
+                if (passwordEl) passwordEl.value = '';
+                loadVerifiedModelMetrics();
+            } catch (_err) {
+                if (errEl) {
+                    errEl.textContent = 'Erreur réseau lors de la connexion.';
+                    errEl.classList.remove('hidden');
+                }
+            } finally {
+                if (btnEl) btnEl.disabled = false;
+            }
+        }
+
+        async function logoutSession() {
+            try {
+                await fetch('/api/auth/logout', { method: 'POST' });
+            } finally {
+                document.getElementById('btnLogoutSession')?.classList.add('hidden');
+                document.getElementById('authLoginOverlay')?.classList.remove('hidden');
+            }
+        }
+
         // Exposer les variables clés sur window pour l'automatisation et les tests
         window.getVertices = () => currentVertices;
         window.setVertices = (newV) => {
@@ -4688,12 +5080,17 @@
         window.resetParcelPolygon = resetParcelPolygon;
         window.switchTab = switchTab;
         window.handleSidebarNav = handleSidebarNav;
+        window.submitLoginForm = submitLoginForm;
+        window.logoutSession = logoutSession;
 
-        window.addEventListener('DOMContentLoaded', () => {
+        window.addEventListener('DOMContentLoaded', async () => {
+            const authed = await checkAuthStatus();
             initPromoLanding();
             initMap();
             showPreAnalysisState();
-            loadVerifiedModelMetrics();
+            if (authed) {
+                loadVerifiedModelMetrics();
+            }
         });
     </script>
 
