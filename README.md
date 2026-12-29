@@ -74,12 +74,11 @@ Main design goals:
 
 ## Live Demo
 
-### Full End-to-End Video Walkthrough (`02:54`)
+### Demo Video (`02:54`)
 
-Click to watch the complete **2m 54s** screen recording of the running platform across all four workflows (with play/pause controls and timeline scrubbing):
+Full walkthrough recording of the running platform across all four workflows:
 
-- **[Watch Full Original HD Video (02:54) on Google Drive](https://drive.google.com/file/d/1FdPpzhJs8CVzU-uhxhc45RPen-9d2i8F/view?usp=sharing)**
-- **[Watch / Download Repository Video Copy (`assets/olivesmart_demo.mp4` — 8.9 MB)](assets/olivesmart_demo.mp4)**
+https://github.com/user-attachments/assets/96516a5c-e574-456a-92a4-e7728af305a1
 
 | Timestamp | Workflow | Actions Shown |
 | :---: | :--- | :--- |
