@@ -414,7 +414,7 @@ Developed by the **ERIS Team** — *Ecole Marocaine des Sciences de l'Ingenieur 
 
 ### Team & Email:
 - **Moad Moussaoui:** [moussaoui9881@gmail.com](mailto:moussaoui9881@gmail.com)
-- **Noussaire Benassou:** [noussaire.benassou@emsi-edu.ma](mailto:noussaire.benassou@emsi-edu.ma)
+- **Nousaire Benassou:** [nousaire.benassou@emsi-edu.ma](mailto:noussaire.benassou@emsi-edu.ma)
 - **Ibrahim Aboud:** [ibrahim.aboud@emsi-edu.ma](mailto:ibrahim.aboud@emsi-edu.ma)
 - **Academic Supervisor — Pr. Mohamed Lachgar:** [m.lachgar@uca.ac.ma](mailto:m.lachgar@uca.ac.ma)
 
